@@ -9,6 +9,8 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.13.2] — 2026-11-29
+
 ### Fixed
 
 - Feature grid icons were black since 2.13.0: passing extra attributes to `renderIconSvg()` (here `aria-hidden`) replaced the icon's stroke and fill. The icon's own presentation now applies unless the caller sets `fill` or `stroke`.
