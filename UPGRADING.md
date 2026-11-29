@@ -3,6 +3,18 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.13.1 to 2.13.2
+
+Patch release, no API or data format changes.
+
+1. Deploy the complete core. Changed: `includes/content-loader.php`;
+   `tests/icon-placement-check.js` (CI only).
+2. Sites on 2.13.0 or 2.13.1 showed the icons of `renderFeatureGrid()` in black. They pick up
+   the text colour again after the update; no content change is needed.
+3. `renderIconSvg($key, $attributes)` now keeps the icon's own `fill`, `stroke` and stroke
+   width when `$attributes` holds other attributes such as `class` or `aria-hidden`. A
+   template that relied on getting a bare `<svg>` this way passes `fill` or `stroke` itself.
+
 ## Upgrading from 2.13.0 to 2.13.1
 
 Patch release, no API or data format changes.

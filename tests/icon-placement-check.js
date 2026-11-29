@@ -193,6 +193,8 @@ async function checkLazyDecorativeIcons(browser, base) {
         await guest.goto(base + '/placements/');
         const svgs = guest.locator('.feature-card__icon > svg');
         assert.equal(await guest.locator('main svg:is([tabindex], [role])').count(), 0);
+        // Extra attributes such as aria-hidden must not replace the icon's own stroke and fill.
+        assert.deepEqual(await svgs.nth(0).evaluate(el => [el.getAttribute('fill'), el.getAttribute('stroke'), el.getAttribute('aria-hidden')]), ['none', 'currentColor', 'true']);
         assert.equal(await svgs.nth(0).getAttribute('data-nb-reverse'), 'false');
         assert.equal(await svgs.nth(1).getAttribute('data-nb-play'), null);
         assert.equal(await guest.locator('[data-icon="useanimations-mail"] > svg').getAttribute('data-nb-play'), 'static');
