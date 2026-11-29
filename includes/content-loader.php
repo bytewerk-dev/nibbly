@@ -1414,14 +1414,17 @@ function renderIconSvg($iconId, $attributes = '', $playback = []) {
     $viewBox = htmlspecialchars($icon['viewBox'] ?? '0 0 24 24', ENT_QUOTES, 'UTF-8');
     $attributes = trim((string)$attributes);
     $svg = $icon['svg'];
-    if ($attributes === '') {
+    // The icon's own presentation applies unless the caller sets fill or stroke. Other
+    // attributes, such as aria-hidden or a class, are added to it.
+    if (!preg_match('/(?:^|\s)(?:fill|stroke)\s*=/i', $attributes)) {
         if (($icon['style'] ?? 'stroke') === 'fill') {
-            $attributes = 'fill="currentColor"';
+            $presentation = 'fill="currentColor"';
             $svg = preg_replace('/\s+stroke\s*=\s*(["\'])currentColor\1/i', '', $svg);
         } else {
             $strokeWidth = $icon['strokeWidth'] !== '' ? $icon['strokeWidth'] : getIconSetSettings()['strokeWidth'];
-            $attributes = 'fill="none" stroke="currentColor" stroke-width="' . htmlspecialchars($strokeWidth, ENT_QUOTES, 'UTF-8') . '" stroke-linecap="round" stroke-linejoin="round"';
+            $presentation = 'fill="none" stroke="currentColor" stroke-width="' . htmlspecialchars($strokeWidth, ENT_QUOTES, 'UTF-8') . '" stroke-linecap="round" stroke-linejoin="round"';
         }
+        $attributes = trim($presentation . ' ' . $attributes);
     }
 
     return '<svg viewBox="' . $viewBox . '" ' . $attributes . nibblyIconPlaybackAttrs($playback) . '>' . $svg . '</svg>';
