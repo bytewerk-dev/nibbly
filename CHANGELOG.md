@@ -16,6 +16,7 @@ Git milestones and the gaps in publication records.
 ### Fixed
 
 - Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
+- Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file.
 
 ## [2.13.3] — 2026-11-30
 
