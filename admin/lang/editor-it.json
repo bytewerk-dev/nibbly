@@ -83,6 +83,8 @@
     "section.delete_confirm": "Eliminare questa sezione ({type})?",
     "section.reload_hint": "La pagina verrà ricaricata dopo l'eliminazione.",
     "item.delete": "Elimina elemento",
+    "list.max_reached": "Questo elenco ha al massimo {max} voci.",
+    "list.min_reached": "Questo elenco richiede almeno {min} voci.",
     "item.delete_confirm": "Eliminare questo elemento?",
     "history.title": "Cronologia modifiche",
     "history.clear": "Cancella cronologia",

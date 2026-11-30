@@ -2998,6 +2998,18 @@ body.edit-mode-active .nibbly-editor-drag-handle:focus-visible {
     box-shadow: inset 0 -3px 0 var(--editor-field, #1d4ed8);
 }
 
+/* Items side by side: the drop marker sits on the left or right edge */
+.editable-list-item.drag-over-left {
+    box-shadow: inset 3px 0 0 var(--editor-field, #1d4ed8);
+}
+
+.editable-list-item.drag-over-right {
+    box-shadow: inset -3px 0 0 var(--editor-field, #1d4ed8);
+}
+
+/* editableListAttrs(..., ['min' => n, 'max' => m]): no "add" at max, no "delete" at min */
+
+
 /* Add button per item (circular + at bottom edge, visible on hover) */
 .list-item-add-btn {
     position: absolute;
@@ -4493,4 +4505,11 @@ body.edit-mode-active .news-post-page__hero--hidden::after {
 .news-block-tools .overlay-btn.is-active {
     background: #fff;
     color: var(--editor-block, #0d9488);
+}
+
+/* editableListAttrs(..., ['min' => n, 'max' => m]): no "add" at max, no "delete" at min.
+   As specific as the hardened control rules above, and after them. */
+body.edit-mode-active .list-item-add-btn.list-limit-hidden,
+body.edit-mode-active .nibbly-editor-control-btn.list-delete-btn.list-limit-hidden {
+    display: none !important;
 }

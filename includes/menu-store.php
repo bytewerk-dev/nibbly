@@ -816,6 +816,16 @@ function nibblyFooterCleanLeaf($value, string $role, bool $html, &$error) {
  */
 function nibblyFooterSanitizeValue(array $field, $value, $old, ?string &$error = null) {
     if ($value === $old) return $old;
+    // A link group with 'min' / 'max' in its supports keeps that many entries
+    if (($field['type'] ?? '') === 'linkgroup' && is_array($value)) {
+        $count = count($value);
+        $min = $field['supports']['min'] ?? null;
+        $max = $field['supports']['max'] ?? null;
+        if (($min !== null && $count < (int)$min) || ($max !== null && $count > (int)$max)) {
+            $error = sprintf('This list needs between %d and %d entries (now %d)', (int)($min ?? 0), (int)($max ?? $count), $count);
+            return $old;
+        }
+    }
     $html = !empty($field['html']);
     $walk = function ($new, $old, string $role) use (&$walk, $html, &$error) {
         if ($new === $old) return $old;

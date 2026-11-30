@@ -2434,6 +2434,7 @@
     "menus.add_entry": "Eintrag hinzufügen",
     "menus.add_submit": "Hinzufügen",
     "menus.add_link": "Link hinzufügen",
+    "menus.group_limits": "Zwischen {min} und {max} Einträgen.",
     "menus.entry_kind": "Art des Eintrags",
     "menus.kind_page": "Vorhandene Seite",
     "menus.kind_link": "Freier Link",

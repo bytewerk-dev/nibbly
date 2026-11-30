@@ -83,6 +83,8 @@
     "section.delete_confirm": "¿Eliminar esta sección ({type})?",
     "section.reload_hint": "La página se recargará después de eliminar.",
     "item.delete": "Eliminar elemento",
+    "list.max_reached": "Esta lista tiene como máximo {max} entradas.",
+    "list.min_reached": "Esta lista necesita al menos {min} entradas.",
     "item.delete_confirm": "¿Eliminar este elemento?",
     "history.title": "Historial de cambios",
     "history.clear": "Borrar historial",

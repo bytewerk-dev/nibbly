@@ -83,6 +83,8 @@
     "section.delete_confirm": "Usunąć tę sekcję ({type})?",
     "section.reload_hint": "Strona zostanie przeładowana po usunięciu.",
     "item.delete": "Usuń element",
+    "list.max_reached": "Ta lista ma najwyżej {max} pozycji.",
+    "list.min_reached": "Ta lista wymaga co najmniej {min} pozycji.",
     "item.delete_confirm": "Usunąć ten element?",
     "history.title": "Historia zmian",
     "history.clear": "Wyczyść historię",

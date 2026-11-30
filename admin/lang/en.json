@@ -2434,6 +2434,7 @@
     "menus.add_entry": "Add entry",
     "menus.add_submit": "Add",
     "menus.add_link": "Add link",
+    "menus.group_limits": "Between {min} and {max} entries.",
     "menus.entry_kind": "Type of entry",
     "menus.kind_page": "Existing page",
     "menus.kind_link": "Custom link",

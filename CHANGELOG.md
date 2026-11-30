@@ -9,6 +9,14 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- Editable lists can set how many items they need: `editableListAttrs($page, $key, $defaults, ['min' => 4, 'max' => 8])`. The visual editor hides "add" at the maximum and "delete" at the minimum (hidden items count) and refuses both with a notice. Footer link groups take the same limits as `supports` (`'min'`, `'max'`) in `nibblyRegisterFooterField()`: Menus & Footer shows the allowed range, hides add/remove at the limits, and saving refuses a list outside it.
+
+### Changed
+
+- Visual editor: items of a list that sit side by side (a row, or the rows of a grid) are reordered by the horizontal position of the pointer, with the drop marker on the left or right edge. Columns keep the vertical behaviour.
+
 ## [2.13.2] — 2026-11-29
 
 ### Fixed

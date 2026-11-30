@@ -1614,9 +1614,14 @@ the admin-only wrapper helpers:
 For repeating content (feature cards, team members, etc.):
 
 ```php
-editableListAttrs($page, $listKey, $defaults = [])
+editableListAttrs($page, $listKey, $defaults = [], $options = [])
 // Returns data-editable-list + data-list-page + data-list-key attributes.
 // Add to the wrapper element: <div <?php echo editableListAttrs(...); ?>>
+// $options ['min' => 4, 'max' => 8]: the visual editor hides "add" at max and "delete" at
+// min (hidden items count) and refuses both with a notice. What visitors get beyond max is
+// the template's choice (e.g. array_slice of editableListItems()).
+// Items laid out side by side (a row or a grid) are reordered by the pointer's horizontal
+// position, a column by the vertical one.
 
 editableListItemAttrs($page, $listKey, $index)
 // Returns data-list-page + data-list-key + data-list-index attributes.
@@ -2050,7 +2055,7 @@ nibblyRegisterMenu('service-nav', [
 nibblyRegisterFooterField('social', [
     'type' => 'linkgroup', 'label' => ['en' => 'Social links', 'de' => 'Social-Media-Links'],
     'template' => 'includes/footer.php',
-    'supports' => ['add' => true, 'remove' => true, 'order' => true, 'hidden' => true], // hidden: the template must skip entries with "hidden": true
+    'supports' => ['add' => true, 'remove' => true, 'order' => true, 'hidden' => true, 'min' => 2, 'max' => 6], // hidden: the template must skip entries with "hidden": true; min/max: allowed number of entries
 ]);
 ```
 

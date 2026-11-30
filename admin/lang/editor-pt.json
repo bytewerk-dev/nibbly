@@ -83,6 +83,8 @@
     "section.delete_confirm": "Excluir esta seção ({type})?",
     "section.reload_hint": "A página será recarregada após a exclusão.",
     "item.delete": "Excluir item",
+    "list.max_reached": "Esta lista tem no máximo {max} entradas.",
+    "list.min_reached": "Esta lista precisa de pelo menos {min} entradas.",
     "item.delete_confirm": "Excluir este item?",
     "history.title": "Histórico de alterações",
     "history.clear": "Limpar histórico",

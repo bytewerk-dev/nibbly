@@ -83,6 +83,8 @@
     "section.delete_confirm": "Bu bölüm ({type}) silinsin mi?",
     "section.reload_hint": "Silme sonrası sayfa yeniden yüklenecek.",
     "item.delete": "Öğeyi sil",
+    "list.max_reached": "Bu liste en fazla {max} giriş içerir.",
+    "list.min_reached": "Bu liste en az {min} giriş gerektirir.",
     "item.delete_confirm": "Bu öğe silinsin mi?",
     "history.title": "Değişiklik geçmişi",
     "history.clear": "Geçmişi temizle",

@@ -83,6 +83,8 @@
     "section.delete_confirm": "Opravdu smazat tuto sekci ({type})?",
     "section.reload_hint": "Stránka se po smazání znovu načte.",
     "item.delete": "Smazat položku",
+    "list.max_reached": "Tento seznam má nejvýše {max} položek.",
+    "list.min_reached": "Tento seznam potřebuje alespoň {min} položek.",
     "item.delete_confirm": "Opravdu smazat tuto položku?",
     "history.title": "Historie změn",
     "history.clear": "Vymazat historii",

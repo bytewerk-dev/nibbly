@@ -5946,7 +5946,7 @@
                     if (!EditorConfig.editMode) { e.preventDefault(); return; }
                     if (item.dataset.dragArmed !== 'true') { e.preventDefault(); return; }
                     const currentIndex = parseInt(item.dataset.listIndex, 10);
-                    listDragState = { element: item, index: currentIndex, page, listKey };
+                    listDragState = { element: item, index: currentIndex, page, listKey, horizontal: listIsHorizontal(listContainer) };
                     item.classList.add('dragging');
                     e.dataTransfer.effectAllowed = 'move';
                     e.dataTransfer.setData('text/plain', currentIndex.toString());
@@ -5958,7 +5958,7 @@
                     if (e.target !== item) return;
                     item.classList.remove('dragging');
                     document.querySelectorAll('.editable-list-item').forEach(el => {
-                        el.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+                        el.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom', 'drag-over-left', 'drag-over-right');
                     });
                     listDragState = { element: null, index: null, page: null, listKey: null };
                     document.querySelectorAll('iframe').forEach(f => f.style.pointerEvents = '');
@@ -5972,12 +5972,11 @@
                     if (listDragState.listKey !== listKey) return;
 
                     const rect = item.getBoundingClientRect();
-                    const midY = rect.top + rect.height / 2;
-                    item.classList.remove('drag-over-top', 'drag-over-bottom');
-                    if (e.clientY < midY) {
-                        item.classList.add('drag-over-top');
+                    item.classList.remove('drag-over-top', 'drag-over-bottom', 'drag-over-left', 'drag-over-right');
+                    if (listDragState.horizontal) {
+                        item.classList.add(e.clientX < rect.left + rect.width / 2 ? 'drag-over-left' : 'drag-over-right');
                     } else {
-                        item.classList.add('drag-over-bottom');
+                        item.classList.add(e.clientY < rect.top + rect.height / 2 ? 'drag-over-top' : 'drag-over-bottom');
                     }
                 });
 
@@ -5989,20 +5988,22 @@
                 });
 
                 item.addEventListener('dragleave', () => {
-                    item.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+                    item.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom', 'drag-over-left', 'drag-over-right');
                 });
 
                 item.addEventListener('drop', (e) => {
                     e.preventDefault();
-                    item.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+                    item.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom', 'drag-over-left', 'drag-over-right');
 
                     if (listDragState.listKey !== listKey) return;
 
                     const fromIndex = listDragState.index;
                     const currentIndex = parseInt(item.dataset.listIndex, 10);
                     const rect = item.getBoundingClientRect();
-                    const midY = rect.top + rect.height / 2;
-                    let toIndex = e.clientY < midY ? currentIndex : currentIndex + 1;
+                    const before = listDragState.horizontal
+                        ? e.clientX < rect.left + rect.width / 2
+                        : e.clientY < rect.top + rect.height / 2;
+                    let toIndex = before ? currentIndex : currentIndex + 1;
                     if (fromIndex < toIndex) toIndex--;
 
                     if (fromIndex === toIndex) return;
@@ -6040,7 +6041,68 @@
                 });
                 item.appendChild(addItemBtn);
             });
+            updateListLimitControls(listContainer);
         });
+    }
+
+    // --- List limits (editableListAttrs(..., ['min' => n, 'max' => m])) ---
+
+    function listContainerFor(page, listKey) {
+        return Array.from(document.querySelectorAll('[data-editable-list]'))
+            .find(el => el.dataset.listPage === page && el.dataset.listKey === listKey) || null;
+    }
+
+    function listLimits(container) {
+        const read = name => {
+            const value = container ? parseInt(container.dataset['list' + name], 10) : NaN;
+            return Number.isFinite(value) && value >= 0 ? value : null;
+        };
+        return { min: read('Min'), max: read('Max') };
+    }
+
+    function listItemCount(page, listKey) {
+        const items = getNestedObj(EditorConfig.contentData[page] || {}, listKey);
+        if (!items) return 0;
+        return Array.isArray(items) ? items.length : Object.keys(items).filter(k => !isNaN(Number(k))).length;
+    }
+
+    // Hidden items count: they stay in the list and can be shown again
+    function updateListLimitControls(container) {
+        const { min, max } = listLimits(container);
+        if (min === null && max === null) return;
+        const count = Array.from(container.querySelectorAll('[data-list-index]'))
+            .filter(el => el.closest('[data-editable-list]') === container).length;
+        container.querySelectorAll('.list-item-add-btn').forEach(btn => {
+            if (btn.closest('[data-editable-list]') === container) btn.classList.toggle('list-limit-hidden', max !== null && count >= max);
+        });
+        container.querySelectorAll('.list-delete-btn').forEach(btn => {
+            if (btn.closest('[data-editable-list]') === container) btn.classList.toggle('list-limit-hidden', min !== null && count <= min);
+        });
+    }
+
+    function listLimitBlocks(page, listKey, change) {
+        const { min, max } = listLimits(listContainerFor(page, listKey));
+        const count = listItemCount(page, listKey);
+        if (change > 0 && max !== null && count >= max) {
+            showToast(t('list.max_reached', { max }), 'info');
+            return true;
+        }
+        if (change < 0 && min !== null && count <= min) {
+            showToast(t('list.min_reached', { min }), 'info');
+            return true;
+        }
+        return false;
+    }
+
+    // A list whose items sit side by side (a row, or a grid's rows) is reordered by the
+    // horizontal position of the pointer; a column by the vertical one.
+    function listIsHorizontal(container) {
+        const items = Array.from(container.querySelectorAll('[data-list-index]'))
+            .filter(el => el.closest('[data-editable-list]') === container && el.offsetParent !== null);
+        if (items.length < 2) return false;
+        const a = items[0].getBoundingClientRect();
+        const b = items[1].getBoundingClientRect();
+        return Math.abs(a.top - b.top) < Math.min(a.height, b.height) / 2;
     }
 
     // --- Comparison table row hide buttons ---
@@ -6330,6 +6392,7 @@
     }
 
     function deleteListItem(page, listKey, index) {
+        if (listLimitBlocks(page, listKey, -1)) return;
         showConfirmDialog(
             t('item.delete'),
             t('item.delete_confirm'),
@@ -6352,6 +6415,7 @@
     }
 
     function addListItem(page, listKey, defaults) {
+        if (listLimitBlocks(page, listKey, 1)) return;
         pushUndoState();
 
         const pageData = EditorConfig.contentData[page];
@@ -6373,6 +6437,7 @@
     }
 
     function addListItemAfter(page, listKey, defaults, afterIndex) {
+        if (listLimitBlocks(page, listKey, 1)) return;
         pushUndoState();
 
         const pageData = EditorConfig.contentData[page];
