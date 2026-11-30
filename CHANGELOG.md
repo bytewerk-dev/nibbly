@@ -9,6 +9,14 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Changed
+
+- News: large archives load faster. A post index (`nibblyNewsPostMetaIndex()`, cached in `content/news/.index-cache.json`) holds the metadata of every post; `loadNewsPosts()` filters, sorts and pages on it and reads only the posts it returns in full, so results stay the same (text, gallery, blocks included). Finding a post by slug, tag counts, the sitemap and the dashboard post list use the index as well. The index is rebuilt when a post file is added, removed or changed (count, modification time and size). Measured with 1,914 posts: a page of 13 posts in 17 ms instead of 82 ms, half the memory.
+
+### Fixed
+
+- Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
+
 ## [2.13.3] — 2026-11-30
 
 ### Added

@@ -190,6 +190,65 @@ function nibblyNewsAllPosts(bool $fresh = false): array {
     return $cache = $posts;
 }
 
+/** Fields of the post index: enough to find, filter, sort, link and list posts, never their text. */
+const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'author', 'excerpt', 'image', 'imageAlt',
+    'imageCaption', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
+    'wpId', 'lastModified', 'seo'];
+
+/**
+ * Index of all posts (hidden ones included), each with "_file": the fields of NIBBLY_NEWS_INDEX_FIELDS
+ * only. Stored in content/news/.index-cache.json and rebuilt when a post file is added, removed or
+ * changed (count, newest modification time and total size of the files), so large archives are not
+ * decoded in full on every request. Checked once per request ($fresh checks again). Load a whole
+ * post with nibblyNewsLoadPostFile().
+ */
+function nibblyNewsPostMetaIndex(bool $fresh = false): array {
+    static $cache = null;
+    if ($cache !== null && !$fresh) return $cache;
+    $dir = nibblyNewsRoot() . '/content/news/';
+    $files = is_dir($dir) ? (glob($dir . '*.json') ?: []) : [];
+    $maxMtime = 0;
+    $bytes = 0;
+    foreach ($files as $file) {
+        $maxMtime = max($maxMtime, (int)@filemtime($file));
+        $bytes += (int)@filesize($file);
+    }
+    $signature = count($files) . ':' . $maxMtime . ':' . $bytes;
+
+    $cachePath = $dir . '.index-cache.json';
+    if (!$fresh && is_file($cachePath)) {
+        $stored = json_decode((string)@file_get_contents($cachePath), true);
+        if (is_array($stored) && ($stored['signature'] ?? null) === $signature && is_array($stored['posts'] ?? null)) {
+            return $cache = $stored['posts'];
+        }
+    }
+    $posts = [];
+    $fields = array_flip(NIBBLY_NEWS_INDEX_FIELDS);
+    foreach ($files as $file) {
+        $post = json_decode((string)file_get_contents($file), true);
+        if (!is_array($post)) continue;
+        $row = array_intersect_key($post, $fields);
+        $row['_file'] = basename($file);
+        $posts[] = $row;
+    }
+    if (is_dir($dir) && is_writable($dir)) {
+        require_once __DIR__ . '/json-store.php';
+        @nibblyJsonAtomicWrite($cachePath, ['signature' => $signature, 'posts' => $posts]);
+    }
+    return $cache = $posts;
+}
+
+/** The whole record of one post file of content/news/ (with "_file"), or null. */
+function nibblyNewsLoadPostFile(string $file): ?array {
+    $file = basename($file);
+    if ($file === '' || $file[0] === '.' || !str_ends_with($file, '.json')) return null;
+    $path = nibblyNewsRoot() . '/content/news/' . $file;
+    $post = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+    if (!is_array($post)) return null;
+    $post['_file'] = $file;
+    return $post;
+}
+
 /**
  * The published post with this slug in this language (hidden posts count as missing),
  * including an unapplied preview change set when one is active.
@@ -198,11 +257,11 @@ function nibblyNewsFindPost(string $slug, ?string $lang = null): ?array {
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
     $lang = $lang ?? $defaultLang;
     $found = null;
-    foreach (nibblyNewsAllPosts() as $post) {
+    foreach (nibblyNewsPostMetaIndex() as $post) {
         if (($post['slug'] ?? '') !== $slug || !empty($post['hidden'])) continue;
         if (($post['lang'] ?? $defaultLang) !== $lang) continue;
-        $found = $post;
-        break;
+        $found = nibblyNewsLoadPostFile((string)$post['_file']);
+        if ($found !== null) break;
     }
     foreach (function_exists('nibblyNewsOverlay') ? nibblyNewsOverlay() : [] as $overlayPost) {
         if (is_array($overlayPost) && ($overlayPost['slug'] ?? '') === $slug && ($overlayPost['lang'] ?? $defaultLang) === $lang) {
@@ -441,7 +500,7 @@ function nibblyNewsTagCounts(?string $lang = null): array {
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
     $lang = $lang ?? $defaultLang;
     $counts = [];
-    foreach (nibblyNewsAllPosts() as $post) {
+    foreach (nibblyNewsPostMetaIndex() as $post) {
         if (!empty($post['hidden']) || ($post['lang'] ?? $defaultLang) !== $lang) continue;
         foreach (nibblyNewsSlugList($post['tags'] ?? []) as $tag) $counts[$tag] = ($counts[$tag] ?? 0) + 1;
     }

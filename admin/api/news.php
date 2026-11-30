@@ -90,17 +90,12 @@ switch ($action) {
     // The list carries metadata only (no content, gallery or SEO): with hundreds of posts the full records
     // run to several megabytes. The editor loads one post with load-news-post.
     case 'load-news':
-        $newsDir = dirname(CONTENT_PATH) . '/news/';
-        if (!is_dir($newsDir)) {
-            jsonResponse(true, []);
-        }
-
         $filterLang = $_GET['lang'] ?? '';
 
+        // The post index carries every field of a list item (includes/news-helper.php)
         $posts = [];
-        foreach (glob($newsDir . '*.json') as $file) {
-            $post = json_decode(file_get_contents($file), true);
-            if (!is_array($post)) continue;
+        foreach (nibblyNewsPostMetaIndex(true) as $post) {
+            unset($post['_file']);
             $post = nibblyNewsApiNormalize($post);
 
             // Filter by language if requested

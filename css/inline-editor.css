@@ -712,7 +712,8 @@ body.edit-mode-active .section-add-buttons:has(.section-add-btn-toggle[aria-expa
 
 .section-type-picker {
     position: absolute;
-    z-index: 1000;
+    /* Above fixed site headers and sticky bars (often z-index 1000+), with the editor's own layers */
+    z-index: 10002;
     min-width: 320px;
     max-width: 420px;
     background: rgba(35, 40, 45, 0.97);

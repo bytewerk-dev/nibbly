@@ -1713,6 +1713,7 @@ renderBreadcrumb($page, $basePath) // Breadcrumb trail from JSON "breadcrumb" fi
 loadContent($page)               // Returns full JSON array for a page
 getContentValue($page, $key)     // Returns a single top-level value
 loadNewsPosts($limit, $lang, $options) // Sorted news posts; filters category/tag/flag/flagNot/year/decade, paging page/perPage/offset, withTotal
+nibblyNewsPostMetaIndex()        // Metadata of every post (cached in content/news/.index-cache.json); filter and list on it, nibblyNewsLoadPostFile($row['_file']) reads one post in full
 nibblyNewsUrl($post)             // Public post URL from settings news.urlPattern (never build "/news/{slug}" by hand)
 nibblyNewsArchiveUrl($type, $value) // Archive URL: category, tag, year, decade (settings news.archive)
 nibblyNewsCategories()           // Category definitions (content/news-categories.json), nibblyNewsCategoryName($slug)
