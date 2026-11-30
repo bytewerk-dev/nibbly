@@ -3,6 +3,20 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.13.2 to 2.13.3
+
+Small release with editor additions; all of them are optional and backwards compatible. No data
+migration.
+
+1. Deploy the complete core. Changed: `includes/content-loader.php`, `includes/menu-adapters.php`,
+   `includes/menu-store.php`, `js/inline-editor.js`, `css/inline-editor.css`,
+   `admin/dashboard/scripts/menus.php`, `admin/lang/*.json`; new `tests/list-limits-smoke.php`,
+   `tests/list-limits-check.py` and `tests/list-limits-check.js` (CI only).
+2. `editableListAttrs()` takes an optional fourth argument `['min' => n, 'max' => m]`; existing
+   calls are unchanged. Footer link groups accept `'min'` / `'max'` in `supports`.
+3. Lists whose items sit side by side are now reordered by the horizontal pointer position.
+   Sites that styled the drop markers can also style `.drag-over-left` / `.drag-over-right`.
+
 ## Upgrading from 2.13.1 to 2.13.2
 
 Patch release, no API or data format changes.
