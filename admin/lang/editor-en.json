@@ -94,6 +94,8 @@
     "section.delete_confirm": "Really delete this section ({type})?",
     "section.reload_hint": "Page will reload after deletion.",
     "item.delete": "Delete item",
+    "list.max_reached": "This list has at most {max} entries.",
+    "list.min_reached": "This list needs at least {min} entries.",
     "item.delete_confirm": "Really delete this item?",
     "history.title": "Change history",
     "history.clear": "Clear history",

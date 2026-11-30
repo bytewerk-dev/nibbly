@@ -1516,6 +1516,7 @@
     "menus.add_entry": "Adicionar entrada",
     "menus.add_submit": "Adicionar",
     "menus.add_link": "Adicionar ligação",
+    "menus.group_limits": "Entre {min} e {max} entradas.",
     "menus.entry_kind": "Tipo de entrada",
     "menus.kind_page": "Página existente",
     "menus.kind_link": "Ligação personalizada",

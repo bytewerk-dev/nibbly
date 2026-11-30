@@ -1516,6 +1516,7 @@
     "menus.add_entry": "Dodaj pozycję",
     "menus.add_submit": "Dodaj",
     "menus.add_link": "Dodaj link",
+    "menus.group_limits": "Od {min} do {max} pozycji.",
     "menus.entry_kind": "Rodzaj pozycji",
     "menus.kind_page": "Istniejąca strona",
     "menus.kind_link": "Własny link",

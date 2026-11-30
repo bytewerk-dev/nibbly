@@ -1516,6 +1516,7 @@
     "menus.add_entry": "Giriş ekle",
     "menus.add_submit": "Ekle",
     "menus.add_link": "Bağlantı ekle",
+    "menus.group_limits": "{min} ile {max} arasında giriş.",
     "menus.entry_kind": "Giriş türü",
     "menus.kind_page": "Mevcut sayfa",
     "menus.kind_link": "Özel bağlantı",

@@ -51,6 +51,17 @@ function nibblyRegisterFooterField(string $path, array $definition): void {
     $type = $definition['type'] ?? 'text';
     if (!in_array($type, ['text', 'link', 'linkgroup', 'image', 'contact'], true)) return;
     $store = &nibblyMenuAdapterStore();
+    $supports = array_replace(
+        ['add' => $type === 'linkgroup', 'remove' => $type === 'linkgroup', 'order' => $type === 'linkgroup', 'hidden' => false],
+        is_array($definition['supports'] ?? null) ? $definition['supports'] : []
+    );
+    // Link groups may set how many entries they need: 'min' / 'max' (whole numbers)
+    foreach (['min', 'max'] as $limit) {
+        if (array_key_exists($limit, $supports)) {
+            $supports[$limit] = is_numeric($supports[$limit]) && (int)$supports[$limit] >= 0 ? (int)$supports[$limit] : null;
+            if ($supports[$limit] === null) unset($supports[$limit]);
+        }
+    }
     $store['footer'][$path] = [
         'path' => $path,
         'type' => $type,
@@ -58,10 +69,7 @@ function nibblyRegisterFooterField(string $path, array $definition): void {
         'html' => !empty($definition['html']),
         'multiline' => !empty($definition['multiline']),
         'template' => is_string($definition['template'] ?? null) ? $definition['template'] : '',
-        'supports' => array_replace(
-            ['add' => $type === 'linkgroup', 'remove' => $type === 'linkgroup', 'order' => $type === 'linkgroup', 'hidden' => false],
-            is_array($definition['supports'] ?? null) ? $definition['supports'] : []
-        ),
+        'supports' => $supports,
         'default' => $definition['default'] ?? null,
     ];
 }

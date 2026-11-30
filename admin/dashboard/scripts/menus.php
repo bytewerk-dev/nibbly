@@ -518,7 +518,8 @@
                 return `<ol class="mf-list mf-list--group" data-mf-group="${esc(field.path)}">
                     ${list.length ? list.map((entry, i) => renderGroupEntry(field, entry, i, list.length, fid)).join('') : `<li class="mf-empty">${esc(tr('empty'))}</li>`}
                 </ol>
-                ${s.add ? `<button type="button" class="btn btn-secondary btn-sm" data-mf-group-add="${esc(field.path)}">${icon('plus')}<span>${esc(tr('add_link'))}</span></button>` : ''}`;
+                ${s.min != null || s.max != null ? `<p class="form-hint">${esc(tr('group_limits', { min: s.min ?? 0, max: s.max ?? '∞' }))}</p>` : ''}
+                ${s.add && !(s.max != null && list.length >= s.max) ? `<button type="button" class="btn btn-secondary btn-sm" data-mf-group-add="${esc(field.path)}">${icon('plus')}<span>${esc(tr('add_link'))}</span></button>` : ''}`;
             }
             return `<div class="mf-leafs">${leafInputs(fid, value, [], field)}</div>`;
         }
@@ -558,7 +559,7 @@
                     <div class="mf-row__actions">
                         ${s.order ? `<button type="button" class="btn btn-secondary btn-sm" data-mf-group-move="-1"${index === 0 ? ' disabled' : ''}>${icon('up')}<span>${esc(tr('move_up'))}</span></button>
                         <button type="button" class="btn btn-secondary btn-sm" data-mf-group-move="1"${index === count - 1 ? ' disabled' : ''}>${icon('moveDown')}<span>${esc(tr('move_down'))}</span></button>` : ''}
-                        ${s.remove ? `<button type="button" class="btn btn-secondary btn-sm mf-remove" data-mf-group-remove>${icon('trash')}<span>${esc(tr('remove'))}</span></button>` : ''}
+                        ${s.remove && !(s.min != null && count <= s.min) ? `<button type="button" class="btn btn-secondary btn-sm mf-remove" data-mf-group-remove>${icon('trash')}<span>${esc(tr('remove'))}</span></button>` : ''}
                     </div>` : ''}
                 </div>
             </li>`;

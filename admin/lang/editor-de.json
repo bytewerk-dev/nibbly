@@ -94,6 +94,8 @@
     "section.delete_confirm": "Diesen Abschnitt ({type}) wirklich löschen?",
     "section.reload_hint": "Die Seite wird nach dem Löschen neu geladen.",
     "item.delete": "Eintrag löschen",
+    "list.max_reached": "Diese Liste hat höchstens {max} Einträge.",
+    "list.min_reached": "Diese Liste braucht mindestens {min} Einträge.",
     "item.delete_confirm": "Diesen Eintrag wirklich löschen?",
     "history.title": "Änderungsverlauf",
     "history.clear": "Verlauf löschen",

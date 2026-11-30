@@ -1516,6 +1516,7 @@
     "menus.add_entry": "Aggiungi voce",
     "menus.add_submit": "Aggiungi",
     "menus.add_link": "Aggiungi link",
+    "menus.group_limits": "Tra {min} e {max} voci.",
     "menus.entry_kind": "Tipo di voce",
     "menus.kind_page": "Pagina esistente",
     "menus.kind_link": "Link personalizzato",

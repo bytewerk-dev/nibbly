@@ -871,15 +871,25 @@ function editableListGroupItemAttrs($page, $listKey, $index, $schema = [], $defa
  * @param string $page      JSON page name (e.g. 'en_home')
  * @param string $listKey   Dot-notation key to the items object (e.g. 'features.items')
  * @param array  $defaults  Default values for new items (e.g. ['title' => 'New', 'desc' => ''])
+ * @param array  $options   'min' / 'max': how many items the list may have. The visual editor
+ *                          hides "add" at max and "delete" at min (hidden items count); the
+ *                          template decides what visitors get beyond max.
  * @return string HTML attributes string or empty
  */
-function editableListAttrs($page, $listKey, $defaults = []) {
+function editableListAttrs($page, $listKey, $defaults = [], array $options = []) {
     if (!isAdminLoggedIn()) return '';
 
+    $limits = '';
+    foreach (['min', 'max'] as $limit) {
+        if (isset($options[$limit]) && is_numeric($options[$limit]) && (int)$options[$limit] >= 0) {
+            $limits .= ' data-list-' . $limit . '="' . (int)$options[$limit] . '"';
+        }
+    }
     return ' data-editable-list'
         . ' data-list-page="' . htmlspecialchars($page) . '"'
         . ' data-list-key="' . htmlspecialchars($listKey) . '"'
-        . ' data-list-defaults="' . htmlspecialchars(json_encode($defaults, JSON_UNESCAPED_UNICODE)) . '"';
+        . ' data-list-defaults="' . htmlspecialchars(json_encode($defaults, JSON_UNESCAPED_UNICODE)) . '"'
+        . $limits;
 }
 
 /**
