@@ -3086,5 +3086,10 @@
     "settings.list_thumbnails_events": "Events",
     "settings.list_thumbnails_people": "People",
     "lists.image": "Image",
-    "lists.no_image": "No featured image"
+    "lists.no_image": "No featured image",
+    "ai.refresh_model_list": "Fetch current list",
+    "ai.openrouter_models_cached": "OpenRouter: {count} text models · As of {date} · Cached (up to 24 hours). Newest models first.",
+    "ai.openrouter_models_updated": "OpenRouter: {count} text models · Last fetched: {date}. Newest models first.",
+    "ai.openrouter_models_failed": "Could not update OpenRouter: {message}. Previous suggestions remain available.",
+    "ai.openrouter_models_invalid": "Invalid model list"
 }

@@ -2453,6 +2453,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.models'); ?></legend>
+                        <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadOpenRouterModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
                         <p class="form-hint ai-section-hint" id="aiModelsHint" aria-live="polite"></p>
                         <div class="ai-model-columns">
                             <div class="ai-model-col" id="aiModelCol_chat">

@@ -10,6 +10,7 @@
 <?php if ($hb->isAdmin): ?>
 <?php echo $hb->shot('settings-ai.webp', 'KI-Einstellungen mit Anbieter, API-Schlüssel, Funktionen und Limits', '<b>KI-Einstellungen.</b> Anbieter und Schlüssel, welche Funktionen aktiv sind, Monatsbudget und was Redakteure dürfen.'); ?>
 <dl class="hb-fields">
+  <div><dt>Modellliste</dt><dd>Bei OpenRouter werden die verfügbaren Text- und Bildmodelle vom Anbieter geladen und bis zu 24 Stunden zwischengespeichert. Neuere Modelle stehen zuerst. <b>Aktuelle Liste einlesen</b> lädt die Liste sofort neu; Anzahl und Zeitstempel stehen darunter. Deine gewählten Modelle bleiben dabei unverändert. Schlägt das Laden fehl, bleiben die bisherigen Vorschläge verfügbar und eine Meldung erklärt den Fehler.</dd></div>
   <div><dt>Funktionen</dt><dd>Assistent, Text- und SEO-Generierung, Bildgenerierung, und ob der Chat im Visuellen Editor und im Dashboard erscheint.</dd></div>
   <div><dt>Limits</dt><dd>Monatsbudget und Anfragen pro Tag schützen vor unerwarteten Kosten. <?php echo $hb->ui('Verbrauch diesen Monat'); ?> zeigt den Stand.</dd></div>
   <div><dt>Was Redakteure dürfen</dt><dd>Legt fest, was der Assistent für Redakteure tun darf, etwa veröffentlichen, Bilder erzeugen oder neue Seiten anlegen.</dd></div>

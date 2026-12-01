@@ -810,21 +810,47 @@
 
     // Load the live OpenRouter catalog through the server cache; the static
     // preset list stays as fallback when the request fails or is pending.
-    function loadOpenRouterModels() {
-        if (aiOpenRouterModelsCache || aiOpenRouterModelsLoading) return;
+    function aiOpenRouterModelStatus() {
+        if (aiCurrentProvider() !== 'openrouter') return;
+        var hint = aiById('aiModelsHint');
+        var data = aiOpenRouterModelsCache;
+        if (!hint || !data) return;
+        var date = new Date(data.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined);
+        hint.textContent = t(data.cached ? 'ai.openrouter_models_cached' : 'ai.openrouter_models_updated', {
+            count: data.textModels.length, date: date
+        });
+    }
+
+    function loadOpenRouterModels(force) {
+        if (aiOpenRouterModelsLoading) return;
+        if (aiOpenRouterModelsCache && !force) { aiOpenRouterModelStatus(); return; }
         aiOpenRouterModelsLoading = true;
+        var button = aiById('aiRefreshModelsBtn');
+        if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+        if (aiCurrentProvider() === 'openrouter') aiById('aiModelsHint').textContent = t('ai.models_loading');
         var formData = new FormData();
         formData.append('action', 'ai-openrouter-models');
         formData.append('csrf_token', CSRF_TOKEN);
-        fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
+        if (force) formData.append('refresh', '1');
+        return fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
             .then(function(response) { return response.json(); })
             .then(function(result) {
-                if (!result.success || !result.data) return;
+                if (!result.success || !Array.isArray(result.data?.textModels) || !Array.isArray(result.data?.imageModels)) {
+                    throw new Error(result.message || t('ai.openrouter_models_invalid'));
+                }
                 aiOpenRouterModelsCache = result.data;
                 applyOpenRouterModels();
+                aiOpenRouterModelStatus();
             })
-            .catch(function() { /* keep static fallback */ })
-            .finally(function() { aiOpenRouterModelsLoading = false; });
+            .catch(function(error) {
+                if (aiCurrentProvider() === 'openrouter') {
+                    aiById('aiModelsHint').textContent = t('ai.openrouter_models_failed', { message: error.message });
+                }
+            })
+            .finally(function() {
+                aiOpenRouterModelsLoading = false;
+                if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+            });
     }
 
     function applyOpenRouterModels() {
@@ -1142,6 +1168,8 @@
     }
 
     function updateAiModelPlaceholders(provider) {
+        var refreshButton = aiById('aiRefreshModelsBtn');
+        if (refreshButton) refreshButton.hidden = provider !== 'openrouter';
         var preset = aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
         var chatInput = aiById('aiChatModel');
         var textInput = aiById('aiTextModel');

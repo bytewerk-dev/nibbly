@@ -428,14 +428,17 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
     if (!$forceRefresh && is_file($cachePath)) {
         $cache = json_decode((string)file_get_contents($cachePath), true);
         if (is_array($cache)
+            && ($cache['catalogVersion'] ?? 0) === 2
             && (time() - (int)($cache['fetchedAt'] ?? 0)) < 86400
             && is_array($cache['textModels'] ?? null)) {
-            return $cache;
+            return array_merge($cache, ['cached' => true]);
         }
     }
 
     $response = nibblyApiHttpGetJson('https://openrouter.ai/api/v1/models');
-    $preferredVendors = ['openai', 'anthropic', 'google', 'mistralai', 'meta-llama', 'deepseek', 'x-ai', 'qwen'];
+    if (!is_array($response['data'] ?? null) || !$response['data']) {
+        throw new RuntimeException('OpenRouter returned an empty or invalid model catalog.');
+    }
     $textModels = [];
     $imageModels = [];
     foreach ((is_array($response['data'] ?? null) ? $response['data'] : []) as $model) {
@@ -477,13 +480,14 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
             $imageModels[] = [
                 'id' => $id,
                 'name' => $name,
+                'created' => (int)($model['created'] ?? 0),
                 'imageCostCents' => $perImageUsd > 0 ? round($perImageUsd * 100, 4) : null,
                 'imageCostEstimated' => $estimated
             ];
             continue;
         }
-        $vendor = strtolower((string)strtok($id, '/'));
-        if (!in_array($vendor, $preferredVendors, true)) {
+        // Text generation only; no vendor allowlist or alphabetical result limit.
+        if (!in_array('text', $outputs, true) && !str_contains($outputPart, 'text')) {
             continue;
         }
         $pricing = is_array($model['pricing'] ?? null) ? $model['pricing'] : [];
@@ -491,19 +495,25 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
         $textModels[] = [
             'id' => $id,
             'name' => $name,
+            'created' => (int)($model['created'] ?? 0),
             'promptCentsPerMillion' => (int)round(((float)($pricing['prompt'] ?? 0)) * 100000000),
             'completionCentsPerMillion' => (int)round(((float)($pricing['completion'] ?? 0)) * 100000000)
         ];
     }
-    usort($textModels, fn(array $a, array $b) => strcmp($a['id'], $b['id']));
-    usort($imageModels, fn(array $a, array $b) => strcmp($a['id'], $b['id']));
+    if (!$textModels && !$imageModels) {
+        throw new RuntimeException('OpenRouter returned no usable models.');
+    }
+    $newestFirst = fn(array $a, array $b) => ($b['created'] <=> $a['created']) ?: strnatcasecmp($a['id'], $b['id']);
+    usort($textModels, $newestFirst);
+    usort($imageModels, $newestFirst);
     $result = [
         'fetchedAt' => time(),
-        'textModels' => array_slice($textModels, 0, 150),
-        'imageModels' => array_slice($imageModels, 0, 50)
+        'catalogVersion' => 2,
+        'textModels' => $textModels,
+        'imageModels' => $imageModels
     ];
     @file_put_contents($cachePath, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
-    return $result;
+    return array_merge($result, ['cached' => false]);
 }
 
 function nibblyAuditCountMissingAlt($node): int {

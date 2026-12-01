@@ -9264,6 +9264,11 @@ button.icon-manager-card__preview,
     margin-top: var(--nb-label-offset);
 }
 
+#aiRefreshModelsBtn:not([hidden]) {
+    display: flex;
+    width: fit-content;
+}
+
 .ai-local-toggle,
 .ai-section-hint {
     margin-top: var(--nb-space-3);

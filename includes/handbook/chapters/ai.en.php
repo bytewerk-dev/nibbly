@@ -10,6 +10,7 @@
 <?php if ($hb->isAdmin): ?>
 <?php echo $hb->shot('settings-ai.webp', 'AI settings with provider, API key, features and limits', '<b>AI settings.</b> Provider and key, which features are active, monthly budget and what editors may do.'); ?>
 <dl class="hb-fields">
+  <div><dt>Model list</dt><dd>For OpenRouter, available text and image models are loaded from the provider and cached for up to 24 hours, with newer models first. <b>Fetch current list</b> refreshes it immediately; the count and timestamp appear underneath. Your selected models stay unchanged. If loading fails, previous suggestions remain available and a message explains the error.</dd></div>
   <div><dt>Features</dt><dd>Assistant, text and SEO generation, image generation, and whether the chat appears in the Visual Editor and in the dashboard.</dd></div>
   <div><dt>Limits</dt><dd>A monthly budget and requests per day protect against unexpected costs. <?php echo $hb->ui('Usage this month'); ?> shows where you stand.</dd></div>
   <div><dt>What editors may do</dt><dd>Sets what the assistant may do for editors, such as publishing, generating images or creating new pages.</dd></div>

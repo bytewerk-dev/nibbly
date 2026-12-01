@@ -3086,5 +3086,10 @@
     "settings.list_thumbnails_events": "Veranstaltungen",
     "settings.list_thumbnails_people": "Personen",
     "lists.image": "Bild",
-    "lists.no_image": "Kein Beitragsbild"
+    "lists.no_image": "Kein Beitragsbild",
+    "ai.refresh_model_list": "Aktuelle Liste einlesen",
+    "ai.openrouter_models_cached": "OpenRouter: {count} Textmodelle · Stand: {date} · Zwischenspeicher (max. 24 Stunden). Neueste Modelle zuerst.",
+    "ai.openrouter_models_updated": "OpenRouter: {count} Textmodelle · Zuletzt eingelesen: {date}. Neueste Modelle zuerst.",
+    "ai.openrouter_models_failed": "OpenRouter konnte nicht aktualisiert werden: {message}. Die bisherigen Vorschläge bleiben verfügbar.",
+    "ai.openrouter_models_invalid": "Ungültige Modellliste"
 }
