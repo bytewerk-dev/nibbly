@@ -15,3 +15,5 @@
 /* Actions sit outside the scrolling result area, including at the end of long jobs. */
 .nb-seo-bulk>footer{display:block}.nb-bulk-footer-actions .nb-bulk-actions{margin:8px 0 0}.nb-bulk-footer-actions:empty{display:none}.nb-seo-bulk [role=status]:not(:empty){display:block;margin-top:8px}.nb-bulk-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px}.nb-bulk-actions [data-results-filter]{width:auto;margin-left:8px}.nb-bulk-results>article>details{margin-top:12px}.nb-bulk-results>article>details ul{padding-left:22px;list-style:disc}.nb-seo-bulk .nb-bulk-footer-actions [data-bulk=apply]:not(:disabled){background:var(--nb-primary,#4158a0);border-color:var(--nb-primary,#4158a0);color:var(--nb-text-on-primary,#fff)}
 @media(max-width:600px){.nb-seo-bulk>footer{padding:10px 16px}.nb-bulk-footer-actions .nb-bulk-actions{gap:6px}.nb-bulk-footer-actions .btn{font-size:12px;min-height:32px}.nb-bulk-actions label:has([data-results-filter]){flex-wrap:wrap}}
+
+.nb-bulk-results dt label{display:flex;align-items:flex-start;gap:8px}.nb-bulk-results dt input{margin-top:2px}.nb-bulk-results ul{padding-left:22px;list-style:disc}

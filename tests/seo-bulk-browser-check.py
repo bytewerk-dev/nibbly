@@ -5,8 +5,12 @@ from support import Site,ROOT,write_json
 class Provider(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_POST(self):
-  self.rfile.read(int(self.headers['Content-Length']))
+  body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
   answer={'seo':{'title':'A useful search title','description':'A useful description of the topic.'},'notes':['Clarify the main heading.']}
+  context=json.loads(body['messages'][-1]['content'].split('Page data:\n',1)[1])
+  if 'fragments' in context:
+   fs=[f for f in context['fragments'] if f['text']=='A useful topic.']
+   answer={'changes':[{'id':f['id'],'after':'A clearer useful topic.','reason':'Clarity.'} for f in fs],'unresolved':['Choose an image.']}
   data=json.dumps({'choices':[{'message':{'content':json.dumps(answer)},'finish_reason':'stop'}],'usage':{'prompt_tokens':10,'completion_tokens':20}}).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
 server=ThreadingHTTPServer(('127.0.0.1',0),Provider);threading.Thread(target=server.serve_forever,daemon=True).start()

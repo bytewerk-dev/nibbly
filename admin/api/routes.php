@@ -97,6 +97,8 @@ return [
     'load-seo-bulk-job' => 'seo-bulk',
     'seo-bulk-create' => 'seo-bulk',
     'seo-bulk-step' => 'seo-bulk',
+    'seo-bulk-batch' => 'seo-bulk',
+    'seo-bulk-content' => 'seo-bulk',
     'seo-bulk-select' => 'seo-bulk',
     'seo-bulk-apply' => 'seo-bulk',
     'seo-bulk-retry' => 'seo-bulk',

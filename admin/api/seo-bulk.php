@@ -8,7 +8,7 @@ try {
         $jobs=[];
         foreach (glob(nibblySeoBulkRoot().'/*.json') ?: [] as $file) {
             $job=json_decode((string)file_get_contents($file),true);
-            if (is_array($job) && ($job['owner'] ?? '')===nibblySeoBulkOwner()) $jobs[]=['id'=>$job['id'],'updated'=>$job['updated'],'count'=>count($job['rows']),'states'=>array_count_values(array_column($job['rows'],'status'))];
+            if (is_array($job) && ($job['owner'] ?? '')===nibblySeoBulkOwner()) $jobs[]=['id'=>$job['id'],'updated'=>$job['updated'],'count'=>count($job['rows']),'task'=>$job['task'] ?? 'seo','states'=>array_count_values(array_column($job['rows'],'status'))];
         }
         usort($jobs,static fn($a,$b)=>strcmp($b['updated'],$a['updated'])); jsonResponse(true,array_slice($jobs,0,30));
     }
@@ -18,7 +18,12 @@ try {
     if (!$lock) throw new RuntimeException('Could not lock job');
     try {
         $job=nibblySeoBulkLoad($id);
-        if ($action==='seo-bulk-step') nibblySeoBulkStep($job,(int)($_POST['index'] ?? -1));
+        if ($action==='seo-bulk-content') {
+            $next=nibblySeoBulkCreateContent($job,json_decode($_POST['indexes'] ?? '[]',true,512,JSON_THROW_ON_ERROR));
+            foreach ($job['rows'] as &$row) if (in_array($row['key'],array_column($next['rows'],'key'),true)) $row['contentJob']=$next['id'];
+            unset($row); nibblySeoBulkStore($job); $job=$next;
+        } elseif ($action==='seo-bulk-batch') nibblySeoBulkBatch($job,json_decode($_POST['indexes'] ?? '[]',true,512,JSON_THROW_ON_ERROR));
+        elseif ($action==='seo-bulk-step') nibblySeoBulkStep($job,(int)($_POST['index'] ?? -1));
         elseif ($action==='seo-bulk-apply' || $action==='seo-bulk-select') {
             if (!nibblyCopilotCan('applyField')) throw new RuntimeException('Forbidden');
             if ($action==='seo-bulk-apply') nibblySeoBulkApply($job,(int)($_POST['index'] ?? -1));
@@ -26,7 +31,18 @@ try {
                 $selected=json_decode($_POST['selected'] ?? '[]',true,512,JSON_THROW_ON_ERROR);
                 if (!is_array($selected)) throw new RuntimeException('Invalid selection');
                 foreach ($job['rows'] as $i=>&$row) if (in_array($row['status'],['ready','save-error','applying'],true)) $row['selected']=in_array($i,$selected,true);
-                unset($row); nibblySeoBulkStore($job);
+                unset($row);
+                if (($job['task'] ?? '')==='content' && isset($_POST['changes'])) {
+                    $choices=json_decode($_POST['changes'],true,512,JSON_THROW_ON_ERROR);
+                    if (!is_array($choices)) throw new RuntimeException('Invalid text selection');
+                    foreach ($job['rows'] as $i=>&$row) if (in_array($row['status'],['ready','save-error'],true)) {
+                        foreach ($row['changes'] as &$change) $change['selected']=in_array($change['id'],$choices[$i] ?? [],true);
+                        unset($change);
+                        if (!array_filter($row['changes'],static fn($c)=>!empty($c['selected']))) $row['selected']=false;
+                    }
+                    unset($row);
+                }
+                nibblySeoBulkStore($job);
             }
         } elseif ($action==='seo-bulk-retry') {
             foreach ($job['rows'] as &$row) if (in_array($row['status'],['error','running'],true)) { $row['status']='pending'; unset($row['error']); }

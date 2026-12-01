@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Exercise bulk SEO with a local provider: review, recovery, conflicts and per-file backups."""
-import json,tempfile,threading,hashlib,subprocess
+import json,tempfile,threading,hashlib,subprocess,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from support import Site,Client,ROOT,write_json
-calls=[];fail_titles={'Topic 04'}
+calls=[];fail_titles={'Topic 04'};active=0;peak=0;activity_lock=threading.Lock()
 class Provider(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_POST(self):
+  global active,peak
+  with activity_lock: active+=1;peak=max(peak,active)
+  time.sleep(.15)
   body=json.loads(self.rfile.read(int(self.headers['Content-Length'])));calls.append(body)
   context=json.loads(body['messages'][-1]['content'].split('Page data:\n',1)[1])
   answer={'seo':{k:('New '+k+' '+context['title']) for k in ['title','description','ogTitle','ogDescription','answerSummary']},'notes':['Check readability.']}
+  if 'fragments' in context:
+   fs=[f for f in context['fragments'] if f['text']=='Content to preserve.']
+   answer={'changes':[{'id':f['id'],'after':'Clearer content to preserve.','reason':'Improve clarity.'} for f in fs],'unresolved':['Image selection needs an editor.']}
   if context['title'] in fail_titles:answer={}
   if 'seo' in answer:answer['seo']['robots']='index, follow'
   payload=json.dumps({'choices':[{'message':{'content':json.dumps(answer)},'finish_reason':'stop'}],'usage':{'prompt_tokens':10,'completion_tokens':20}}).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload)
+  with activity_lock: active-=1
 server=ThreadingHTTPServer(('127.0.0.1',0),Provider);threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
  with tempfile.TemporaryDirectory(prefix='nibbly-seo-bulk-') as folder:
@@ -71,6 +78,38 @@ try:
    errorjob=ok('seo-bulk-step',id=errorjob['id'],index=0);assert errorjob['rows'][0]['status']=='error'
    errorjob=ok('seo-bulk-step',id=errorjob['id'],index=1);assert errorjob['rows'][1]['status']=='ready'
    fail_titles.clear();errorjob=ok('seo-bulk-retry',id=errorjob['id']);errorjob=ok('seo-bulk-step',id=errorjob['id'],index=0);assert errorjob['rows'][0]['status']=='ready'
+   # Hard cap, actual parallel provider calls, and no content writes during generation.
+   _,r=c.api('seo-bulk-create',keys=json.dumps([f'en_bulk{i}' for i in range(51)]),fields='["title"]',mode='rewrite');assert not r['success']
+   batch=ok('seo-bulk-create',keys=json.dumps([f'en_bulk{i}' for i in range(10,20)]),fields='["title"]',mode='rewrite')
+   batch=ok('seo-bulk-batch',id=batch['id'],indexes=json.dumps(list(range(10))))
+   assert all(r['status']=='ready' for r in batch['rows']),batch
+   assert peak>=2,('Provider calls were sequential',peak)
+   assert all(paths[f'en_bulk{i}'].read_bytes()==original[f'en_bulk{i}'] for i in range(10,20))
+   _,r=c.api('seo-bulk-batch',id=batch['id'],indexes=json.dumps(list(range(11))));assert not r['success']
+   # Content job uses current revisions, keeps notes, supports per-fragment selection.
+   content=ok('seo-bulk-content',id=batch['id'],indexes='[0,1]');assert content['task']=='content'
+   content=ok('seo-bulk-batch',id=content['id'],indexes='[0,1]')
+   assert all(r['status']=='ready' and r['changes'] and r['unresolved'] for r in content['rows']),content
+   assert paths['en_bulk10'].read_bytes()==original['en_bulk10']
+   content=ok('seo-bulk-select',id=content['id'],selected='[0,1]',changes=json.dumps({'0':[], '1':[content['rows'][1]['changes'][0]['id']]}))
+   assert not content['rows'][0]['selected'] and content['rows'][1]['selected']
+   content=ok('seo-bulk-apply',id=content['id'],index=0);assert paths['en_bulk10'].read_bytes()==original['en_bulk10']
+   content=ok('seo-bulk-apply',id=content['id'],index=1);assert content['rows'][1]['status']=='applied',content
+   result=json.loads(paths['en_bulk11'].read_text());before=json.loads(original['en_bulk11'])
+   assert result['sections'][0]['content']=='<h2>Topic</h2><p>Clearer content to preserve.</p>'
+   result.pop('lastModified');result['sections']=before['sections'];assert result==before,'Unrelated JSON changed'
+   assert (site.root/'backups'/content['rows'][1]['backup']).read_bytes()==original['en_bulk11']
+   # A failed parallel row does not discard successful siblings.
+   fail_titles.add('Topic 30')
+   mixed=ok('seo-bulk-create',keys='["en_bulk30","en_bulk31"]',fields='["title"]',mode='rewrite')
+   mixed=ok('seo-bulk-batch',id=mixed['id'],indexes='[0,1]');assert [r['status'] for r in mixed['rows']]==['error','ready']
+   fail_titles.clear()
+   # The same API works on hosting without subprocess support, one row at a time.
+   fallback=ok('seo-bulk-create',keys='["en_bulk40","en_bulk41"]',fields='["title"]',mode='rewrite')
+   site.start(ini={'disable_functions':'proc_open'});c=Client(site).login()
+   fallback=ok('seo-bulk-batch',id=fallback['id'],indexes='[0,1]')
+   assert fallback['parallelism']==1 and [r['status'] for r in fallback['rows']]==['ready','pending'],fallback
+   print('PASS content preview, selection, exact backups, JSON shapes, 50-entry cap and concurrent calls:',peak)
    print('PASS bulk SEO: catalog >50, text model, missing/rewrite, preview, exact backups page/news, selection, conflicts, replay/recovery, backup failure, permissions, CSRF and resume')
   finally:site.close()
 finally:server.shutdown();server.server_close()
