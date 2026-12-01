@@ -118,8 +118,8 @@
         const tbody = document.getElementById('newsListBody');
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
         const otherLangs = Object.keys(SITE_LANGUAGES).filter(lang => lang !== newsViewLang);
-        const colCount = 2 + otherLangs.length;
-        document.querySelector('#newsListTable thead tr').innerHTML = `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
+        const colCount = 2 + otherLangs.length + Number(NbListThumbnails.enabled('news'));
+        document.querySelector('#newsListTable thead tr').innerHTML = NbListThumbnails.header('news') + `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
             + otherLangs.map(lang => `<th class="page-list-col-lang">${escapeHtml(SITE_LANGUAGES[lang])}</th>`).join('');
 
         renderNewsFilterLinks(document.getElementById('newsFilterLinks'), false);
@@ -164,6 +164,7 @@
 
             const tr = document.createElement('tr');
             tr.className = 'page-list-row';
+            tr.insertAdjacentHTML('afterbegin', NbListThumbnails.cell('news', post.image));
 
             // Title cell
             const tdTitle = document.createElement('td');

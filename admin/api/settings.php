@@ -50,7 +50,8 @@ switch ($action) {
             'dashboard' => [
                 'itemsPerPage' => 50,
                 'iconManagerItemsPerPage' => 50,
-                'mediaItemsPerPage' => 25
+                'mediaItemsPerPage' => 25,
+                'thumbnails' => ['pages' => true, 'news' => true, 'events' => true, 'people' => true]
             ],
             'media' => nibblyMediaSettingsDefaults(),
             'news' => (static function (): array { require_once dirname(__DIR__, 2) . '/includes/news-helper.php'; return nibblyNewsSettingsDefaults() + ['feed' => true, 'feedItems' => 20]; })(),

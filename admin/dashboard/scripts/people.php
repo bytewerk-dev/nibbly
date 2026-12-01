@@ -64,7 +64,7 @@ window.NbPeople = (() => {
             </div>
         </div>
         <p id="peopleMessage" role="status" class="people-message"></p>
-        <div class="page-list-table-wrap"><table class="page-list-table people-table"><thead><tr><th class="page-list-col-title">${esc(tr('name'))}</th><th>${esc(tr('role'))} / ${esc(tr('organization'))}</th><th>${esc(tr('groups'))}</th><th>${esc(tr('status'))}</th></tr></thead><tbody id="peopleRows"></tbody></table></div>
+        <div class="page-list-table-wrap"><table class="page-list-table people-table"><thead><tr>${NbListThumbnails.header('people')}<th class="page-list-col-title">${esc(tr('name'))}</th><th>${esc(tr('role'))} / ${esc(tr('organization'))}</th><th>${esc(tr('groups'))}</th><th>${esc(tr('status'))}</th></tr></thead><tbody id="peopleRows"></tbody></table></div>
         </div>`;
         document.getElementById('peopleSearch').oninput=e=>{search=e.target.value;rows();};
         renderFilterLinks(document.getElementById('peopleFilterLinks'),[
@@ -74,16 +74,6 @@ window.NbPeople = (() => {
                 ...groups.map(g=>({value:g,label:g,count:live.filter(p=>(p.groups||[]).includes(g)).length,active:group===g,onSelect(){group=g;list();}}))]}
         ]);
         rows();
-    }
-    // Portrait thumbnail: the profile photo, else the initials
-    function thumb(p) {
-        const photo=(p.photo||'').trim();
-        if (photo && !/^(javascript|data|vbscript):/i.test(photo)) {
-            const src=/^(https?:|\/)/i.test(photo)?(photo.startsWith('/')?'..'+photo:photo):'../'+photo;
-            return `<img class="people-thumb" src="${esc(src)}" alt="" loading="lazy">`;
-        }
-        const initials=(p.name||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
-        return `<span class="people-thumb people-thumb--initials" aria-hidden="true">${esc(initials)}</span>`;
     }
     function rowActions(p) {
         const link=(action,iconName,label,danger)=>`<a href="#" class="page-list-row-action${danger?' page-list-row-action--danger':''}" data-people="${action}" data-id="${p.id}">${icon(iconName,12,'2')} ${esc(label)}</a>`;
@@ -98,7 +88,7 @@ window.NbPeople = (() => {
     function rows() {
         const filtered=people.filter(p=>(status==='all'?p.status!=='trash':p.status===status)&&(status==='trash'||!group||(p.groups||[]).includes(group))&&[p.name,...Object.values(p.translations||{}).flatMap(v=>[v.role,v.organization]),...(p.groups||[])].join(' ').toLocaleLowerCase().includes(search.toLocaleLowerCase()));
         filtered.sort((a,b)=>(Number(a.order)-Number(b.order))||a.name.localeCompare(b.name));
-        document.getElementById('peopleRows').innerHTML=filtered.map(p=>`<tr class="page-list-row"><td class="page-list-col-title"><div class="people-name-cell">${thumb(p)}<div><a href="#" class="page-list-title-link" data-people="${p.status==='trash'?'restore':'edit'}" data-id="${p.id}">${esc(p.name)}</a>${translated(p,language)?'':`<span class="nb-untranslated">${esc(t('filter.not_translated'))}</span>`}${rowActions(p)}</div></div></td><td>${esc([text(p,'role'),text(p,'organization')].filter(Boolean).join(' · '))}</td><td>${esc((p.groups||[]).join(', '))}</td><td><span class="people-status people-status--${esc(p.status)}">${esc(tr(p.status))}</span></td></tr>`).join('')||`<tr><td colspan="4">${esc(tr('empty'))}</td></tr>`;
+        document.getElementById('peopleRows').innerHTML=filtered.map(p=>`<tr class="page-list-row">${NbListThumbnails.cell('people',p.photo)}<td class="page-list-col-title"><div class="people-name-cell"><div><a href="#" class="page-list-title-link" data-people="${p.status==='trash'?'restore':'edit'}" data-id="${p.id}">${esc(p.name)}</a>${translated(p,language)?'':`<span class="nb-untranslated">${esc(t('filter.not_translated'))}</span>`}${rowActions(p)}</div></div></td><td>${esc([text(p,'role'),text(p,'organization')].filter(Boolean).join(' · '))}</td><td>${esc((p.groups||[]).join(', '))}</td><td><span class="people-status people-status--${esc(p.status)}">${esc(tr(p.status))}</span></td></tr>`).join('')||`<tr><td colspan="${4 + Number(NbListThumbnails.enabled('people'))}">${esc(tr('empty'))}</td></tr>`;
     }
     function field(key, type='text', localized=false) {
         const value=localized ? current.translations[language]?.[key]||'' : (key==='groups'?(current.groups||[]).join(', '):current[key]??'');

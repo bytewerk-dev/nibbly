@@ -13668,3 +13668,14 @@ details[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
     .ce-chevron::before, .section-toggle-btn::before, details > summary::before { transition: none; }
 }
+
+/* Optional shared image column for pages, news, events and people. */
+.page-list-table .nb-list-image-col { width: 72px; min-width: 72px; padding: 10px 12px; box-sizing: border-box; }
+.nb-list-thumbnail { position: relative; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden; border-radius: var(--nb-radius-sm, 6px); background: var(--nb-bg-muted, #f3f3f3); color: var(--nb-text-muted, #777); }
+.nb-list-thumbnail__image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nb-list-thumbnail-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+@media (max-width: 600px) {
+    .page-list-table .nb-list-image-col { width: 52px; min-width: 52px; padding: 8px; }
+    .nb-list-thumbnail { width: 36px; height: 36px; }
+    .nb-list-thumbnail-settings { grid-template-columns: 1fr; }
+}

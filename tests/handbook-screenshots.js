@@ -303,6 +303,11 @@ const SHOTS = [
         await dashboard(page, 'settings/theme', '#settingsPanel-theme');
         await shot(page, 'settings-design');
     }],
+    ['settings-list-thumbnails', async ({ page }) => {
+        await dashboard(page, 'settings/theme', '#settingsPanel-theme');
+        await page.locator('.nb-list-thumbnail-settings').scrollIntoViewIfNeeded();
+        await shot(page, 'settings-list-thumbnails', ['.nb-list-thumbnail-settings']);
+    }],
     ['settings-modules', async ({ page }) => {
         await dashboard(page, 'settings/modules', '#settingsPanel-modules');
         await shot(page, 'settings-modules', ['#moduleHandbook + .toggle-slider']);
@@ -351,7 +356,7 @@ const SHOTS = [
         console.log(lang + ':');
         const failed = [];
         for (const [name, take] of SHOTS) {
-            if (only && !(only === 'directory' ? ['pages','page-editor','content-reference','sortable-list'].includes(name) : name.includes(only))) continue;
+            if (only && !(only === 'list-thumbnails' ? ['pages','news','events','people','settings-list-thumbnails'].includes(name) : only === 'directory' ? ['pages','page-editor','content-reference','sortable-list'].includes(name) : name.includes(only))) continue;
             try {
                 await take({ page, guest });
             } catch (error) {

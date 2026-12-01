@@ -371,7 +371,7 @@
         const tbody = document.getElementById('pageListBody');
 
         // Build header: Title | Content type | Date | lang columns...
-        thead.innerHTML = '';
+        thead.innerHTML = NbListThumbnails.header('pages');
         const thTitle = document.createElement('th');
         thTitle.className = 'page-list-col-title page-list-sortable';
         thTitle.dataset.sort = 'title';
@@ -433,6 +433,7 @@
             const viewSlug = pageVersionSlug(page, viewLang);
             const tr = document.createElement('tr');
             tr.className = 'page-list-row';
+            tr.insertAdjacentHTML('afterbegin', NbListThumbnails.cell('pages', viewInfo.image));
 
             // Title cell — slug above, title below, hover actions underneath
             const tdTitle = document.createElement('td');
@@ -599,7 +600,7 @@
         });
 
         if (visiblePages.length === 0) {
-            nbRenderEmptyRow(tbody, 3 + otherLangs.length, pageListSearchQuery
+            nbRenderEmptyRow(tbody, 3 + otherLangs.length + Number(NbListThumbnails.enabled('pages')), pageListSearchQuery
                 ? t(pageListSearchScope === 'content' ? 'pages.search_none_content' : 'pages.search_none_title')
                 : t('pages.no_pages'));
         }

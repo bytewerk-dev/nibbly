@@ -1372,11 +1372,19 @@ function sanitizeDashboardSettings(array $settings): array {
         $value = is_numeric($value) ? (int)$value : 50;
         return max(10, min(500, $value));
     };
-    return array_intersect_key([
+    $sanitized = array_intersect_key([
         'itemsPerPage' => $sanitizePageSize($dashboard['itemsPerPage'] ?? 50),
         'iconManagerItemsPerPage' => $sanitizePageSize($dashboard['iconManagerItemsPerPage'] ?? 50),
         'mediaItemsPerPage' => $sanitizePageSize($dashboard['mediaItemsPerPage'] ?? 25),
     ], $dashboard);
+    if (isset($dashboard['thumbnails']) && is_array($dashboard['thumbnails'])) {
+        foreach (['pages', 'news', 'events', 'people'] as $kind) {
+            if (isset($dashboard['thumbnails'][$kind]) && is_bool($dashboard['thumbnails'][$kind])) {
+                $sanitized['thumbnails'][$kind] = $dashboard['thumbnails'][$kind];
+            }
+        }
+    }
+    return $sanitized;
 }
 
 function normalizePageVisibility(array $contentData, ?array $existingData = null): array {
@@ -2153,6 +2161,7 @@ function buildPageList() {
             'lang' => $lang,
             'slug' => $slug,
             'title' => $title,
+            'image' => $data['image'] ?? '',
             'lastModified' => $lastModified,
             'visibility' => ($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public',
             'seoHealth' => buildPageSeoHealth($lang, $slug, is_array($data) ? $data : []),
@@ -2229,6 +2238,7 @@ function buildPageList() {
                     'exists' => true,
                     'slug' => $langData[$lang]['slug'],
                     'title' => $langData[$lang]['title'],
+                    'image' => $langData[$lang]['image'],
                     'lastModified' => $langData[$lang]['lastModified'],
                     'visibility' => $langData[$lang]['visibility'],
                     'seoHealth' => $langData[$lang]['seoHealth'],

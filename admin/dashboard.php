@@ -1763,6 +1763,18 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             </div>
                         </div>
                     </fieldset>
+                    <fieldset class="settings-section settings-section--compact">
+                        <legend><?php echo t('settings.list_thumbnails'); ?></legend>
+                        <p class="settings-description settings-description--compact"><?php echo t('settings.list_thumbnails_desc'); ?></p>
+                        <div class="nb-list-thumbnail-settings">
+                            <?php foreach (['pages', 'news', 'events', 'people'] as $_thumbnailKind): ?>
+                            <label class="toggle-label">
+                                <span><?php echo t('settings.list_thumbnails_' . $_thumbnailKind); ?></span>
+                                <div class="toggle-switch"><input type="checkbox" id="settingsThumbnails-<?php echo $_thumbnailKind; ?>" checked><span class="toggle-slider"></span></div>
+                            </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
                     <div class="settings-actions theme-form-actions">
                         <button type="button" class="btn btn-secondary" id="resetThemeBtn">&#x21BA; <?php echo t('settings.reset_colors'); ?></button>
                         <button type="submit" class="btn btn-primary" id="saveThemeBtn"><?php echo t('settings.save_theme'); ?></button>
@@ -3482,6 +3494,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
     <script>
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/list-thumbnails.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-writing.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/pages.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-directory.php'; ?>

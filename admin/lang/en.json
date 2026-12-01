@@ -3078,5 +3078,13 @@
     "reference.post_categories": "Post category",
     "reference.all_post_categories": "All post categories",
     "reference.page_categories": "Page categories",
-    "reference.all_page_categories": "All page categories"
+    "reference.all_page_categories": "All page categories",
+    "settings.list_thumbnails": "Thumbnails in content lists",
+    "settings.list_thumbnails_desc": "Show the image column separately for each list. This setting applies to all users.",
+    "settings.list_thumbnails_pages": "Pages",
+    "settings.list_thumbnails_news": "News posts",
+    "settings.list_thumbnails_events": "Events",
+    "settings.list_thumbnails_people": "People",
+    "lists.image": "Image",
+    "lists.no_image": "No featured image"
 }

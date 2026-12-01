@@ -106,6 +106,7 @@
         const tbody = document.getElementById('eventsListBody');
         if (!tbody) return;
         tbody.innerHTML = '';
+        NbListThumbnails.setHeader(document.querySelector('#eventsListTable thead tr'), 'events');
 
         if (eventsData && eventsData.lastModified) {
             const d = new Date(eventsData.lastModified);
@@ -117,7 +118,7 @@
         const events = (eventsData && eventsData.events) || [];
         renderEventsFilterLinks(document.getElementById('eventsFilterLinks'), false);
         if (events.length === 0) {
-            nbRenderEmptyRow(tbody, 4, t('events.no_events'), { label: t('events.new_event'), onClick: addNewEvent });
+            nbRenderEmptyRow(tbody, 4 + Number(NbListThumbnails.enabled('events')), t('events.no_events'), { label: t('events.new_event'), onClick: addNewEvent });
             renderAdminListFooter('eventsListFooter', 'events', 0, getDashboardPageSize(), renderEventsList, 'eventsListFooterTop');
             return;
         }
@@ -155,6 +156,7 @@
 
             const tr = document.createElement('tr');
             tr.className = 'page-list-row';
+            tr.insertAdjacentHTML('afterbegin', NbListThumbnails.cell('events', event.image));
             const tdTitle = document.createElement('td');
             tdTitle.className = 'page-list-cell-title';
 

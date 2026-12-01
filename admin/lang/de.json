@@ -3078,5 +3078,13 @@
     "reference.post_categories": "Beitragsrubrik",
     "reference.all_post_categories": "Alle Beitragsrubriken",
     "reference.page_categories": "Seitenkategorien",
-    "reference.all_page_categories": "Alle Seitenkategorien"
+    "reference.all_page_categories": "Alle Seitenkategorien",
+    "settings.list_thumbnails": "Vorschaubilder in Inhaltslisten",
+    "settings.list_thumbnails_desc": "Die Bild-Spalte für jede Liste getrennt anzeigen. Diese Einstellung gilt für alle Benutzer.",
+    "settings.list_thumbnails_pages": "Seiten",
+    "settings.list_thumbnails_news": "Newsbeiträge",
+    "settings.list_thumbnails_events": "Veranstaltungen",
+    "settings.list_thumbnails_people": "Personen",
+    "lists.image": "Bild",
+    "lists.no_image": "Kein Beitragsbild"
 }
