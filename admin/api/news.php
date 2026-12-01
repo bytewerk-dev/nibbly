@@ -156,10 +156,24 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid JSON format');
         }
 
+        // Only an existing undated post may retain an explicitly empty date.
+        // Imported posts can lack a publication date; editing their text must not
+        // require inventing one. Check the stored record, not client metadata.
+        $oldId = $post['id'] ?? '';
+        if (!is_string($oldId) || ($oldId !== '' && !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $oldId))) {
+            jsonResponse(false, null, 'Invalid news ID');
+        }
+        $newsDir = dirname(CONTENT_PATH) . '/news/';
+        $existingPath = $newsDir . $oldId . '.json';
+        $existingPost = $oldId !== '' && is_file($existingPath)
+            ? json_decode((string)file_get_contents($existingPath), true) : null;
+        $keepUndated = array_key_exists('date', $post) && $post['date'] === ''
+            && is_array($existingPost) && trim((string)($existingPost['date'] ?? '')) === '';
+
         // Validate required fields
         $title = trim($post['title'] ?? '');
         $date = trim($post['date'] ?? '');
-        if (empty($title) || empty($date)) {
+        if (empty($title) || (empty($date) && !$keepUndated)) {
             jsonResponse(false, null, 'Date and title are required');
         }
 
@@ -174,7 +188,7 @@ switch ($action) {
         }
 
         // Validate date format
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        if (!$keepUndated && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             jsonResponse(false, null, 'Invalid date format');
         }
 
@@ -191,12 +205,8 @@ switch ($action) {
             $postId .= '-' . $lang;
         }
 
-        // If editing an existing post with a different ID, delete the old file
-        $oldId = $post['id'] ?? '';
-        if (!is_string($oldId) || ($oldId !== '' && !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $oldId))) {
-            jsonResponse(false, null, 'Invalid news ID');
-        }
-        $newsDir = dirname(CONTENT_PATH) . '/news/';
+        // Undated imports retain their existing ID across repeated editor saves.
+        if ($keepUndated) $postId = $oldId;
         if (!is_dir($newsDir)) {
             mkdir($newsDir, 0755, true);
         }
