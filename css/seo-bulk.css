@@ -20,3 +20,7 @@
 
 .nb-bulk-recent .info-banner__inner{grid-template-columns:auto minmax(0,1fr)}.nb-bulk-recent .info-banner__title{white-space:normal}.nb-bulk-recent__jobs{max-height:180px;overflow:auto}.nb-bulk-recent__job{display:flex;align-items:center;gap:var(--nb-space-3,12px);padding:4px 0}.nb-bulk-recent__job .info-banner__cta{flex-shrink:0}
 @media(max-width:600px){.nb-bulk-recent__job{align-items:flex-start;flex-direction:column;gap:6px}}
+
+/* Reuse the theme notice layout with its red palette. */
+.nb-bulk-recent{--nb-warning-subtle:var(--nb-danger-subtle);--nb-warning:var(--nb-danger);--nb-warning-text:var(--nb-danger-text);--nb-warning-text-strong:var(--nb-danger-text)}
+.nb-bulk-recent .info-banner__inner{grid-template-columns:22px minmax(0,1fr)}
