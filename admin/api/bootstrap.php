@@ -428,7 +428,7 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
     if (!$forceRefresh && is_file($cachePath)) {
         $cache = json_decode((string)file_get_contents($cachePath), true);
         if (is_array($cache)
-            && ($cache['catalogVersion'] ?? 0) === 2
+            && ($cache['catalogVersion'] ?? 0) === 3
             && (time() - (int)($cache['fetchedAt'] ?? 0)) < 86400
             && is_array($cache['textModels'] ?? null)) {
             return array_merge($cache, ['cached' => true]);
@@ -455,7 +455,9 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
         $modality = (string)($arch['modality'] ?? '');
         $outputPart = str_contains($modality, '->') ? explode('->', $modality, 2)[1] : '';
         $producesImages = in_array('image', $outputs, true) || str_contains($outputPart, 'image');
-        if ($producesImages) {
+        // Auto routers advertise image output too, but are not concrete image models.
+        $isAutoRouter = preg_match('~^openrouter/auto(?:$|[-:])~i', $id) === 1;
+        if ($producesImages && !$isAutoRouter) {
             $pricing = is_array($model['pricing'] ?? null) ? $model['pricing'] : [];
             // Prefer an explicit per-output-image price (USD). Some models
             // report a per-image-token figure here that is far below a real
@@ -508,7 +510,7 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
     usort($imageModels, $newestFirst);
     $result = [
         'fetchedAt' => time(),
-        'catalogVersion' => 2,
+        'catalogVersion' => 3,
         'textModels' => $textModels,
         'imageModels' => $imageModels
     ];

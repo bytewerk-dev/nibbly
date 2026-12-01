@@ -860,7 +860,10 @@
             AI_TEXT_MODEL_PRESETS.openrouter.suggestions = data.textModels.map(function(model) { return model.id; });
         }
         if (Array.isArray(data.imageModels) && data.imageModels.length) {
-            AI_IMAGE_MODEL_OPTIONS.openrouter = data.imageModels.map(function(model) {
+            // Also filter older cached catalogs before populating either image picker.
+            AI_IMAGE_MODEL_OPTIONS.openrouter = data.imageModels.filter(function(model) {
+                return !/^openrouter\/auto(?:$|[-:])/i.test(model.id);
+            }).map(function(model) {
                 return { value: model.id, label: model.name || model.id };
             });
         }

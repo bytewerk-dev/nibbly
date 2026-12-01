@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
   const refresh=/name="refresh"\r?\n\r?\n1/.test(body);
   requests.push({refresh});
   await new Promise(resolve=>setTimeout(resolve,200));
-  await route.fulfill({contentType:'application/json',body:JSON.stringify(fail?{success:false,message:'Temporary outage'}:{success:true,data:{fetchedAt:1796126400,cached:!refresh,textModels:[{id:refresh?'openai/latest-model':'openai/cached-model'}],imageModels:[]}})});
+  await route.fulfill({contentType:'application/json',body:JSON.stringify(fail?{success:false,message:'Temporary outage'}:{success:true,data:{fetchedAt:1796126400,cached:!refresh,textModels:[{id:refresh?'openai/latest-model':'openai/cached-model'}],imageModels:['openrouter/auto','openrouter/auto-code','openrouter/auto-beta','google/test-image'].map(id=>({id,name:id}))}})});
  });
  try{
   const base=process.env.REVIEW_URL;
@@ -21,6 +21,7 @@ const assert=require('node:assert/strict');
   await page.goto(base+'/admin/dashboard.php#settings/ai');
   const button=page.locator('#aiRefreshModelsBtn');await button.waitFor({state:'visible'});
   await page.waitForFunction(()=>aiOpenRouterModelsCache!==null&&!aiOpenRouterModelsLoading);
+  assert.deepEqual(await page.locator('#aiImageModelPicker option').evaluateAll(options=>options.map(o=>o.value)),['google/test-image']);
   const original=await page.locator('#aiChatModel').inputValue();assert.equal(original,'openai/selected-model');
   assert.match(await page.locator('#aiModelsHint').textContent(),/Cached/);
   await button.click();assert.equal(await button.isDisabled(),true);
