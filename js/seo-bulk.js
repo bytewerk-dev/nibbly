@@ -35,7 +35,7 @@
         state.dialog.querySelector('.nb-bulk-footer-actions').replaceChildren();
         const types=[...new Set(state.catalog.map(x=>x.type))].sort(), langs=[...new Set(state.catalog.map(x=>x.lang))].sort();
         const typeLabel=value=>value==='news'?t('news_type'):(window.NB_SEO_LISTS?.typeLabels?.[value]?.label || value);
-        state.body.innerHTML=`<p>${esc(t('intro'))}</p><form>
+        state.body.innerHTML=`${state.jobs.length?`<details class="nb-bulk-recent info-banner info-banner--contained" open><summary><strong>${esc(t('recent'))}</strong></summary><div class="nb-bulk-recent__jobs">${state.jobs.map(j=>`<p><button class="btn btn-secondary btn-sm" data-job="${esc(j.id)}">${esc(t(j.task==='content'?'content_review':'seo_review'))} · ${esc(new Date(j.updated).toLocaleString())} · ${j.count} ${esc(t('entries'))} · ${esc(Object.entries(j.states||{}).map(([k,v])=>v+' '+t(k)).join(', '))}</button></p>`).join('')||esc(t('no_jobs'))}</div></details>`:''}<p>${esc(t('intro'))}</p><form>
             <div class="nb-bulk-filters">
             <label>${esc(t('scope'))}<select name="scope">${state.filtered?option('filtered',t('filtered')):''}${option('pages',t('pages'))}${option('news',t('news'))}${option('all',t('all'))}</select></label>
             <label>${esc(t('type'))}<select name="type">${option('',t('all_types'))}${types.map(x=>option(x,typeLabel(x))).join('')}</select></label>
@@ -46,7 +46,7 @@
             <label class="nb-bulk-mode">${esc(t('mode'))}<select name="mode">${option('missing',t('missing'))}${option('rewrite',t('rewrite'))}</select></label>
             <fieldset><legend>${esc(t('fields'))}</legend><div class="nb-bulk-actions">${fields.map(f=>`<label><input type="checkbox" name="fields" value="${f}" ${['title','description'].includes(f)?'checked':''}> ${esc(t(f))}</label>`).join('')}</div></fieldset>
             <p class="nb-bulk-hint">${esc(t('cost'))}</p>${button('create','create')}
-            </form><details class="nb-bulk-recent"><summary>${esc(t('recent'))}</summary>${state.jobs.map(j=>`<p><button class="btn btn-secondary btn-sm" data-job="${esc(j.id)}">${esc(t(j.task==='content'?'content_review':'seo_review'))} · ${esc(new Date(j.updated).toLocaleString())} · ${j.count} ${esc(t('entries'))} · ${esc(Object.entries(j.states||{}).map(([k,v])=>v+' '+t(k)).join(', '))}</button></p>`).join('')||esc(t('no_jobs'))}</details>`;
+            </form>`;
         const form=state.body.querySelector('form'); form.onsubmit=e=>e.preventDefault();
         for(const [key,value] of Object.entries(state.preset||{})) if(form.elements[key]&&[...form.elements[key].options].some(o=>o.value===value)) form.elements[key].value=value;
         state.body.querySelector('[data-batch-size]').value=String(limit());selectFirst();renderPicker();
