@@ -182,7 +182,12 @@
             titleLink.className = 'page-list-title-link';
             titleLink.textContent = post.title || t('news.untitled');
             titleLink.onclick = (e) => { e.preventDefault(); editPost(post.id); };
-            tdTitle.appendChild(titleLink);
+            const titleRow = document.createElement('div');
+            titleRow.className = 'page-list-title-row';
+            titleRow.appendChild(titleLink);
+            const seoBadge = createSeoHealthBadge(post.seoHealth, 'page-list');
+            if (seoBadge) titleRow.appendChild(seoBadge);
+            tdTitle.appendChild(titleRow);
 
             // Status badge
             if (post.hidden) {

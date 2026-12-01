@@ -87,7 +87,7 @@ switch ($action) {
         jsonResponse(true, $saved, 'Categories saved');
         break;
 
-    // The list carries metadata only (no content, gallery or SEO): with hundreds of posts the full records
+    // The list carries metadata and a compact SEO assessment only (no content, gallery or raw SEO): with hundreds of posts the full records
     // run to several megabytes. The editor loads one post with load-news-post.
     case 'load-news':
         $filterLang = $_GET['lang'] ?? '';
@@ -95,13 +95,18 @@ switch ($action) {
         // The post index carries every field of a list item (includes/news-helper.php)
         $posts = [];
         foreach (nibblyNewsPostMetaIndex(true) as $post) {
+            $postFile = $post['_file'];
             unset($post['_file']);
             $post = nibblyNewsApiNormalize($post);
 
             // Filter by language if requested
             if ($filterLang && $post['lang'] !== $filterLang) continue;
 
-            $posts[] = nibblyNewsApiListItem($post);
+            $item = nibblyNewsApiListItem($post);
+            // Inspect the full article for image alternatives; keep its content out of the list response.
+            $fullPost = nibblyNewsLoadPostFile($postFile) ?? $post;
+            $item['seoHealth'] = nibblySeoHealth(nibblySeoNewsContext($fullPost));
+            $posts[] = $item;
         }
 
         // Sort by date descending

@@ -40,13 +40,10 @@ flock($lock, LOCK_UN); fclose($lock);
 
 $lang = (string)($data['lang'] ?? (preg_match('/^([a-z]{2})_/', $key, $m) ? $m[1] : SITE_LANG_DEFAULT));
 $segments = nibblyPageToolsSegments($data);
-$healthData = $data;
-if ($isNews) {
-    require_once dirname(__DIR__, 2) . '/includes/news-helper.php';
-    $healthData['description'] = $data['excerpt'] ?? '';
-    $healthData['seo'] = ($data['seo'] ?? []) + ['canonical'=>rtrim(nibblySeoBaseUrl(), '/') . nibblyNewsUrl($data), 'ogImage'=>$data['image'] ?? ''];
-}
-$health = nibblySeoHealth(nibblySeoContext(['contentPage'=>$isNews?'':$key,'currentLang'=>$lang,'currentPage'=>$isNews ? ($data['slug'] ?? '') : ($data['path'] ?? ''), 'pageTitle'=>$data['title'] ?? '', 'pageDescription'=>$healthData['description'] ?? '', 'data'=>$healthData]));
+$health = nibblySeoHealth($isNews ? nibblySeoNewsContext($data) : nibblySeoContext([
+    'contentPage'=>$key, 'currentLang'=>$lang, 'currentPage'=>$data['path'] ?? '',
+    'pageTitle'=>$data['title'] ?? '', 'pageDescription'=>$data['description'] ?? '', 'data'=>$data,
+]));
 $rendered = nibblyPageToolsRenderedFacts((string)($_POST['rendered'] ?? $_GET['rendered'] ?? ''));
 $health = nibblyPageToolsRenderedHealth($health, $rendered);
 if ($action === 'load-page-tools' || $isWrite) {

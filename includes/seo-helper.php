@@ -220,6 +220,25 @@ function nibblySeoMissingImageAlts(array $data): int {
     return $missing;
 }
 
+/** News titles are rendered as H1 by the article template, outside the editable sections. */
+function nibblySeoNewsContext(array $post): array {
+    require_once __DIR__ . '/news-helper.php';
+    $post['description'] = $post['excerpt'] ?? '';
+    $post['seo'] = (is_array($post['seo'] ?? null) ? $post['seo'] : []) + [
+        'canonical' => rtrim(nibblySeoBaseUrl(), '/') . nibblyNewsUrl($post),
+        'ogImage' => $post['image'] ?? '',
+    ];
+    $context = nibblySeoContext([
+        'currentLang' => $post['lang'] ?? (defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en'),
+        'currentPage' => $post['slug'] ?? '',
+        'pageTitle' => $post['title'] ?? '',
+        'pageDescription' => $post['description'],
+        'data' => $post,
+    ]);
+    $context['hasH1'] = trim((string)($post['title'] ?? '')) !== '' || nibblySeoPageHasH1($post);
+    return $context;
+}
+
 function nibblySeoHealth(array $context): array {
     $score = 100;
     $issues = [];
@@ -238,7 +257,7 @@ function nibblySeoHealth(array $context): array {
 
     if (empty($context['canonical'])) $warn(t('seo.canonical_missing'), 12);
     if (stripos($context['robots'] ?? '', 'noindex') !== false) $warn(t('seo.noindex'), 20);
-    if (!empty($context['data']['sections']) && !nibblySeoPageHasH1($context['data'] ?? [])) {
+    if (!empty($context['data']['sections']) && !($context['hasH1'] ?? nibblySeoPageHasH1($context['data'] ?? []))) {
         $warn(t('seo.h1_missing'), 14);
     }
     if (empty($context['ogImage'])) $warn(t('seo.image_missing'), 8);
