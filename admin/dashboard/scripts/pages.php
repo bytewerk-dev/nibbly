@@ -1918,6 +1918,7 @@
         if (btn) {
             btn.setAttribute('aria-expanded', open ? 'true' : 'false');
             btn.title = open ? t('editor.collapse_section') : t('editor.expand_section');
+            btn.setAttribute('aria-label', btn.title);
         }
     }
 
@@ -2352,13 +2353,18 @@
         });
     }
 
+    function setEditorDisclosureState(header, open) {
+        header.querySelector('.ce-chevron')?.classList.toggle('is-open', open);
+        const control = header.matches('[role="button"]') ? header : header.querySelector('button.ce-chevron');
+        control?.setAttribute('aria-expanded', String(open));
+    }
+
     // Toggle a collapsible group
     function toggleGroup(header) {
         const body = header.nextElementSibling;
-        const chevron = header.querySelector('.ce-chevron');
         const isOpen = body.style.display !== 'none';
         body.style.display = isOpen ? 'none' : 'block';
-        chevron.textContent = isOpen ? '▶' : '▼';
+        setEditorDisclosureState(header, !isOpen);
         header.parentElement.classList.toggle('ce-group--open', !isOpen);
     }
 
@@ -2374,9 +2380,8 @@
         document.querySelectorAll('#sectionsContainer .ce-group-header').forEach(header => {
             const body = header.nextElementSibling;
             if (!body) return;
-            const chevron = header.querySelector('.ce-chevron');
             body.style.display = allExpanded ? 'block' : 'none';
-            if (chevron) chevron.textContent = allExpanded ? '▼' : '▶';
+            setEditorDisclosureState(header, allExpanded);
             header.parentElement.classList.toggle('ce-group--open', allExpanded);
         });
 
@@ -2384,9 +2389,8 @@
         document.querySelectorAll('#sectionsContainer .ce-array-item-header').forEach(header => {
             const body = header.nextElementSibling;
             if (!body || !body.classList.contains('ce-array-item-body')) return;
-            const chevron = header.querySelector('.ce-chevron');
             body.style.display = allExpanded ? 'block' : 'none';
-            if (chevron) chevron.textContent = allExpanded ? '▼' : '▶';
+            setEditorDisclosureState(header, allExpanded);
         });
     }
 
@@ -2411,8 +2415,8 @@
         if (isArray) countLabel = `<span class="ce-group-count">${t('editor.items', {count: Object.keys(value).length})}</span>`;
         else if (isObject) countLabel = `<span class="ce-group-count">${t('editor.fields', {count: Object.keys(value).length})}</span>`;
 
-        div.innerHTML = `<div class="ce-group-header" onclick="toggleGroup(this)">
-            <span class="ce-chevron">▶</span>
+        div.innerHTML = `<div class="ce-group-header" role="button" tabindex="0" aria-expanded="false" onclick="toggleGroup(this)" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(this); }">
+            <span class="ce-chevron" aria-hidden="true"></span>
             <span class="ce-group-title">${escapeHtml(groupLabel)}</span>
             ${countLabel}
         </div>
@@ -2484,7 +2488,7 @@
         if (isObject) {
             // Show a preview of the first string value
             const preview = getObjectPreview(item);
-            header.innerHTML = `<span class="ce-chevron" style="cursor:pointer;" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">▶</span>
+            header.innerHTML = `<button type="button" class="ce-chevron" aria-expanded="false" aria-label="${escapeHtml(preview || String(index + 1))}" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))"></button>
                 <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index + 1} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
         } else {
             header.innerHTML = `<span class="ce-array-item-label">${index + 1}</span>`;
@@ -2568,10 +2572,9 @@
     function toggleArrayItemBody(header) {
         const body = header.nextElementSibling;
         if (!body || !body.classList.contains('ce-array-item-body')) return;
-        const chevron = header.querySelector('.ce-chevron');
         const isOpen = body.style.display !== 'none';
         body.style.display = isOpen ? 'none' : 'block';
-        if (chevron) chevron.textContent = isOpen ? '▶' : '▼';
+        setEditorDisclosureState(header, !isOpen);
     }
 
     // Get a preview string from an object (first short string value)

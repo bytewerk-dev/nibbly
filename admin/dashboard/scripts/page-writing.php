@@ -97,7 +97,7 @@
         allGroups.filter(group=>group.querySelector(':scope > .ce-group-body > .ce-array-list')).forEach(group=>{
             group.classList.add('ce-group--open');
             group.querySelector(':scope > .ce-group-body').style.display='';
-            group.querySelector(':scope > .ce-group-header > .ce-chevron').textContent='▼';
+            setEditorDisclosureState(group.querySelector(':scope > .ce-group-header'), true);
         });
         const groups=allGroups.filter(group=>!group.querySelector(':scope > .ce-group-body > .ce-array-list'));
         if(groups.length) {const disclosure=details(t('editor.writing.more_fields')); groups[0].before(disclosure); groups.forEach(group=>disclosure.append(group));}

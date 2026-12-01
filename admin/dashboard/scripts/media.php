@@ -510,7 +510,7 @@
             <div class="section-header">
                 <div class="section-heading">
                     <button type="button" class="section-drag-handle" draggable="true" title="${t('editor.drag_section')}" aria-label="${t('editor.drag_section')}">⋮⋮</button>
-                    <button type="button" class="section-toggle-btn" onclick="toggleSectionOpen(${index})" aria-expanded="true" title="${t('editor.collapse_section')}">▾</button>
+                    <button type="button" class="section-toggle-btn" onclick="toggleSectionOpen(${index})" aria-expanded="true" title="${t('editor.collapse_section')}" aria-label="${t('editor.collapse_section')}"></button>
                     <span class="section-index-label">${index + 1}</span>
                     <span class="section-type ${section.type}">${typeLabel}</span>
                     <span class="section-title-preview" title="${escapeHtml(fullTitle)}">${preview ? escapeHtml(preview) : 'Section ' + (index + 1)}</span>

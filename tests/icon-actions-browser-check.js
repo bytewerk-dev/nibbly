@@ -19,6 +19,32 @@ const assert=require('node:assert/strict');
   await Promise.all([page.waitForURL('**/admin/dashboard.php'),page.locator('button[type=submit]').click()]);
   await page.goto(base+'/admin/dashboard.php#page/en_controls');
   await page.locator('[data-list-path="featured"]').waitFor({state:'attached'});
+  const group=page.locator('[data-group-path="featured"] > .ce-group-header');
+  await group.focus();
+  const initial=await group.getAttribute('aria-expanded');
+  await group.press('Enter');
+  assert.equal(await group.getAttribute('aria-expanded'),String(initial!=='true'));
+  await group.press('Space');
+  assert.equal(await group.getAttribute('aria-expanded'),initial);
+  if(initial!=='true')await group.click();
+  const fold=page.locator('[data-list-path="featured"] button.ce-chevron').first();
+  await fold.click();assert.equal(await fold.getAttribute('aria-expanded'),'true');
+  await fold.click();assert.equal(await fold.getAttribute('aria-expanded'),'false');
+  // Bulk expansion must update each marker, including the nested list entries.
+  await page.evaluate(()=>{allExpanded=false;toggleAllGroups();});
+  assert.equal(await fold.getAttribute('aria-expanded'),'true');
+  const section=page.locator('.section-toggle-btn').first();
+  await section.click();assert.equal(await section.getAttribute('aria-expanded'),'false');
+  await section.click();assert.equal(await section.getAttribute('aria-expanded'),'true');
+  const summary=page.locator('summary:visible').first();
+  const wasOpen=await summary.evaluate(el=>el.parentElement.open);
+  await summary.click();assert.equal(await summary.evaluate(el=>el.parentElement.open),!wasOpen);
+  await summary.click();
+  const glyphs=await page.locator('.ce-chevron,.section-toggle-btn,summary').evaluateAll(els=>els.map(el=>{
+   const s=getComputedStyle(el,'::before');return {mask:s.maskImage,w:s.width,h:s.height};
+  }));
+  for(const glyph of glyphs){assert.match(glyph.mask,/m6/);assert.equal(glyph.w,'12px');assert.equal(glyph.h,'12px');}
+  console.log('PASS disclosures: common chevrons, keyboard toggles, list/section states, bulk expansion and native details');
   await page.evaluate(()=>document.querySelectorAll('.collapsed').forEach(el=>el.classList.remove('collapsed')));
   for(const [preset,radius] of [['pop',24],['soft',6],['studio',3],['console',0]]){
    await page.evaluate(({preset,radius})=>applyTheme({preset,buttonRadius:radius}),{preset,radius});
