@@ -1906,7 +1906,7 @@ WordPress but not Nibbly. It is core behaviour; do not copy it into a site.
   `cd tests && npm install && npx playwright install chromium`); it builds a
   disposable install with the starter content, drives
   `tests/handbook-screenshots.js` and converts to WebP with PHP's GD. Add a
-  shot there by name and reference it from the chapter.
+  shot there by name and reference it from the chapter. Use `python3 tests/handbook-screenshots.py de directory` (and `en directory`) for the page tree, editor, content-reference and sortable-list set; neutral hierarchy examples are created only in the disposable fixture.
 - **Site chapters (hook).** A site adds its own chapters without touching core
   in the site-owned folder `includes/site-handbook/`:
 

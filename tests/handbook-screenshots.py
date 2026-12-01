@@ -28,7 +28,7 @@ from server_process import start_server, stop_server
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "includes" / "handbook" / "img"
 LANGUAGES = ("de", "en")
-SKIP = {".git", "node_modules", "backups", "server.log"}
+SKIP = {".git", "node_modules", "backups", "server.log", "local-only", "not-for-git", "__pycache__"}
 # Site data a checkout may hold; the setup wizard writes fresh copies
 SITE_FILES = ("admin/config.php", "admin/smtp-config.php", "includes/nav-config.php",
               "content/settings.json", "content/users.json", "content/events.json",
@@ -72,6 +72,7 @@ def take(lang: str, only: str) -> None:
             shots.mkdir()
             environment = dict(os.environ,
                                HANDBOOK_URL=f"http://127.0.0.1:{port}",
+                               HANDBOOK_ROOT=str(site),
                                HANDBOOK_LANG=lang,
                                HANDBOOK_PASSWORD="Handbook-" + secrets.token_urlsafe(12) + "-Aa1!",
                                HANDBOOK_SHOTS=str(shots),

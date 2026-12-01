@@ -13,3 +13,17 @@
   <p><?php echo $hb->btn('Save', 'primary'); ?> in the window applies the link to the page. Like all other changes, it goes online only when you save in the bar at the top.</p>
 </div>
 <?php echo $hb->note('Testing a link', 'In edit mode, clicking a link opens the window instead of the target page. To try it out, leave edit mode and then click the link.'); ?>
+
+<h3>Linking cards to existing content</h3>
+<div class="hb-prose">
+  <p>A <b>Content reference</b> links a card to an existing page or post. Its title and image are inherited from the destination. Add this block using the plus between sections. Some websites also use the same picker in their card lists.</p>
+</div>
+<ol class="hb-steps">
+  <li><span>In the Visual Editor, open the card with <b>Edit</b> in its toolbar. In the Content Editor, expand the corresponding section or list entry.</span></li>
+  <li><span>If needed, limit the choices to <b>Pages</b> or <b>Posts</b>. For pages, you can also choose a <b>Page type</b>. Under <b>Sections</b>, leave all selected or choose one or more. With several selected, belonging to any one of them is enough.</span></li>
+  <li><span>Select the destination under <b>Page or post</b>. Only matching, available content is listed.</span></li>
+  <li><span>Leave <b>Title</b> empty to inherit the destination’s title. Your own text applies only to this card. The card image is inherited too; <b>Choose another image</b> lets you use your own and enter its description.</span></li>
+  <li><span><b>Use original title</b> and <b>Use original image</b> remove an override. Subsequent changes to the destination are then inherited again. In the Visual Editor, apply the dialog first, then save in the top bar; in the Content Editor, save the page.</span></li>
+</ol>
+<?php echo $hb->shot('content-reference.webp', 'Content picker with section filters, destination page, custom card title and inherited image', '<b>Content reference.</b> This card has its own title; its image still comes from the linked page.'); ?>
+<?php echo $hb->note('Your selection is retained', 'Changing the filters never silently replaces an existing destination. If it falls outside the filters, a notice appears. If it is no longer available, choose another destination; visitors will not see an empty reference card.'); ?>

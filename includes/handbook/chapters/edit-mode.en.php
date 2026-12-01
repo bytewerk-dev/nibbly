@@ -30,6 +30,9 @@
 <?php echo $hb->shot('sections.webp', 'An image section in edit mode with its toolbar at the top right', '<b>A section’s toolbar.</b> The bar starts with the type name and a short hint (the title or first words of a text, the width of an image), then Edit, Hide, arrows, Merge or image tools, Delete and the handle for moving; post blocks have the same bar.'); ?>
 <?php echo $hb->note('Saved at once', 'When you add or delete a section or list item, split or merge a text block or change its style, or use the image and gallery tools, nibbly saves immediately, together with all your other open changes, and reloads the page. Everything else, including moving and hiding, waits for Save.'); ?>
 
+<h3>Lists and custom modules</h3>
+<div class="hb-prose"><p>Each entry in an editable card list has its own drag handle. Drag it to the desired position, including left or right for cards arranged side by side. In the Content Editor, numbered entries and arrows change the same order; see <?php echo $hb->ref('pages'); ?>.</p><p>Custom sections can be offered as modules, such as a download card or a form. Their toolbar works like other sections. Edit opens their available fields. Some custom layouts reload the page after saving so the display reflects the change.</p></div>
+
 <h3>Content Editor</h3>
 <div class="hb-prose">
   <p>Next to the Visual Editor is <?php echo $hb->bar('Content Editor'); ?>. It shows the same content as a form in the dashboard, field by field. That's handy for fields you can't see on the page, such as the description for search engines. For normal changes, editing right on the page is usually easier.</p>

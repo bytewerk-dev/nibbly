@@ -52,6 +52,17 @@ with tempfile.TemporaryDirectory(prefix="nibbly-handbook-") as folder:
         assert b"news" not in ids and b"events" not in ids and b"ai" in ids, ids
         assert b'<html lang="en"' in body and b"Contents" in body, "English guide"
 
+        # Updated editorial workflows and all corresponding localized screenshots are served.
+        for language, phrase in [('de', 'Suche auf aktuelle Auswahl beschränken'), ('en', 'Limit search to the current selection')]:
+            settings(site, modules={"ai": True, "news": False, "events": False}, general={"adminLanguage": language})
+            _, _, guide = admin.request("/admin/handbook")
+            assert phrase.encode() in guide
+            for image_name in ('pages.webp', 'page-editor.webp', 'content-reference.webp', 'sortable-list.webp'):
+                assert ('handbook?img=' + image_name).encode() in guide, (language, image_name)
+                status, headers, image = admin.request('/admin/handbook?img=' + image_name)
+                assert status == 200 and image[:4] == b'RIFF', (language, image_name)
+                assert image == (site.root / 'includes/handbook/img' / language / image_name).read_bytes()
+
         # Editors see only what their account can reach
         editor = Client(site).login("editor")
         _, _, body = editor.request("/admin/handbook")

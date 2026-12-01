@@ -30,6 +30,9 @@
 <?php echo $hb->shot('sections.webp', 'Ein Bildabschnitt im Bearbeitungsmodus mit seiner Werkzeugleiste oben rechts', '<b>Werkzeugleiste eines Abschnitts.</b> Am Anfang der Leiste stehen der Typname und ein Kurzhinweis (bei Text der Titel oder die ersten Wörter, bei Bildern die Breite), dann Bearbeiten, Ausblenden, Pfeile, Verbinden oder Bildwerkzeuge, Löschen und der Griff zum Verschieben; Beitragsblöcke haben dieselbe Leiste.'); ?>
 <?php echo $hb->note('Sofort gespeichert', 'Wenn du einen Abschnitt oder Listeneintrag hinzufügst oder löschst, einen Textblock teilst, verbindest oder seinen Stil wechselst oder die Bild- und Galeriewerkzeuge nutzt, speichert nibbly sofort, zusammen mit allen anderen offenen Änderungen, und lädt die Seite neu. Alles andere, auch Verschieben und Ausblenden, wartet auf Speichern.'); ?>
 
+<h3>Listen und eigene Module</h3>
+<div class="hb-prose"><p>Bei bearbeitbaren Kachellisten hat jeder Eintrag einen eigenen Griff zum Verschieben. Zieh ihn an die gewünschte Stelle; bei nebeneinander angeordneten Kacheln auch nach links oder rechts. Im Inhaltseditor kannst du dieselbe Reihenfolge über nummerierte Einträge und Pfeile ändern, siehe <?php echo $hb->ref('pages'); ?>.</p><p>Individuell gestaltete Abschnitte können als eigene Module angeboten werden, etwa eine Downloadbox oder ein Formular. Ihre Werkzeugleiste funktioniert wie bei anderen Abschnitten. „Bearbeiten“ öffnet die dafür vorgesehenen Felder. Bei manchen eigenen Layouts lädt die Seite nach dem Speichern neu, damit die Darstellung zur Änderung passt.</p></div>
+
 <h3>Inhaltseditor</h3>
 <div class="hb-prose">
   <p>Neben dem Visuellen Editor steht <?php echo $hb->bar('Inhaltseditor'); ?>. Er zeigt dieselben Inhalte als Formular im Dashboard, Feld für Feld. Das ist praktisch für Felder, die auf der Seite nicht sichtbar sind, etwa die Beschreibung für Suchmaschinen. Für normale Änderungen ist die Bearbeitung direkt auf der Seite meist einfacher.</p>
