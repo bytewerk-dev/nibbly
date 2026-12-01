@@ -3553,5 +3553,16 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script src="../js/ai-agent.js?v=<?php echo @filemtime(__DIR__ . '/../js/ai-agent.js') ?: time(); ?>"></script>
     <?php endif; ?>
     <?php endif; ?>
+    <link rel="stylesheet" href="../css/page-tools.css?v=<?php echo filemtime(__DIR__ . '/../css/page-tools.css'); ?>">
+    <script>
+    window.NB_PAGE_TOOLS_HOST = {
+        csrf: CSRF_TOKEN, api: 'api.php',
+        target(kind) {
+            if (kind === 'news') return {key: editingPostId ? 'news:' + editingPostId : null, dirty: newsHasUnsavedChanges(), url: document.getElementById('newsViewBtn')?.href, reload: () => editPost(editingPostId)};
+            return {key: currentPage, dirty: isDirty, url: document.getElementById('editorViewBtn')?.href, reload: async () => { await loadPageList(); await loadContent(false); }};
+        }
+    };
+    </script>
+    <script src="../js/page-tools.js?v=<?php echo filemtime(__DIR__ . '/../js/page-tools.js'); ?>"></script>
 </body>
 </html>

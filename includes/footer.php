@@ -854,6 +854,8 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>
+    <link rel="stylesheet" href="<?php echo $_v('css/page-tools.css'); ?>">
+    <script src="<?php echo $_v('js/page-tools.js'); ?>"></script>
     <?php if ($_aiCopilotAvailable && file_exists(__DIR__ . '/../js/ai-copilot.js')): ?>
     <script src="<?php echo $_v('js/ai-copilot.js'); ?>"></script>
     <?php if ($_aiAgentConfig !== null && file_exists(__DIR__ . '/../js/ai-agent.js')): ?>

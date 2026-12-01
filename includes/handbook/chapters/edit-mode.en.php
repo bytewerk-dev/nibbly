@@ -4,6 +4,8 @@
 </div>
 <?php echo $hb->shot('adminbar.webp', 'Home page with the bar for signed-in users; Visual Editor and Handbook are marked', '<b>The bar for signed-in users.</b> In the middle, “Visual Editor” switches on edit mode; on the left, Dashboard and Handbook lead on.'); ?>
 
+<div class="hb-prose"><p>The toolbar’s <b>Page tools</b> also provides proofreading, SEO settings and the featured image with alternative text. Save pending editor changes first. See <?php echo $hb->ref('ai'); ?>.</p></div>
+
 <h3>Switching on edit mode</h3>
 <ol class="hb-steps">
   <li><span>On the website, go to the page you want to change and click <?php echo $hb->bar('Visual Editor', 'primary'); ?> at the top.</span></li>

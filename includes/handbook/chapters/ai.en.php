@@ -7,6 +7,17 @@
   <div class="hb-card"><h4>Text and SEO</h4><p>Fills in a page's SEO title, meta description and short answer, suggests texts and translates pages, news, events and profiles into another language.</p></div>
   <div class="hb-card"><h4>Image generator</h4><p>Creates images from a description, in the dashboard and in the media library. AI images get a label as EU law requires.</p></div>
 </div>
+<h3>Page tools: proofreading, SEO and featured image</h3>
+<div class="hb-prose">
+  <p>Open a page or news post and choose <b>Page tools</b>: beside the save actions in the content editor, or beside Visual Editor in the website toolbar. Both open the same tools. Clicking the website toolbar's SEO status opens the SEO settings directly.</p>
+  <p>Save pending editor changes first. Tools work on the saved version. If someone changes it meanwhile, applying changes is blocked to prevent overwrites. Successful writes create a backup; closing the tools refreshes the editor.</p>
+</div>
+<dl class="hb-fields">
+  <div><dt>Proofreading</dt><dd>Reviews the current page's text, including nested content blocks. Long pages use several requests. Corrections and optional wording suggestions show the original, replacement and reason. Corrections start selected; wording suggestions do not. Review the selection and choose <b>Apply selected changes</b>. Links and HTML structure are preserved. Global elements, linked pages and technical fields are not included. This uses the configured Text/SEO model; each batch counts toward AI usage.</dd></div>
+  <div><dt>SEO</dt><dd>Shows the technical SEO check and, when a page preview is available, also checks the actual rendered main heading. AI suggests a title, meta description, short answer and sharing metadata, alongside concrete content improvements. <b>Copy suggestions into fields</b> only fills the form; <b>Save settings</b> writes the data. Advanced settings include sharing image, canonical URL and indexing. AI never changes indexing settings. Scores do not guarantee rankings; noindex may be intentional on an unpublished prototype.</dd></div>
+  <div><dt>Featured image</dt><dd>Choose an image from the media library and edit its alternative text. News also provides photo credit and lead image display settings. Content images remain editable in their blocks. Suitable entry types get a hint when a featured image is missing. <b>Develop an image idea with AI</b> first suggests an editable prompt. Only <b>Generate image</b> starts an image job. Select the result as the featured image and save separately. Verify the suggested alternative text against the finished image. Closing the tools does not cancel an active job; its result remains available in the media library.</dd></div>
+</dl>
+
 <?php if ($hb->isAdmin): ?>
 <?php echo $hb->shot('settings-ai.webp', 'AI settings with provider, API key, features and limits', '<b>AI settings.</b> Provider and key, which features are active, monthly budget and what editors may do.'); ?>
 <dl class="hb-fields">

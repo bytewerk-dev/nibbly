@@ -1,0 +1,283 @@
+/* Shared saved-page tools for the dashboard and visual editor. No AI action writes automatically. */
+(function () {
+    'use strict';
+    const t = key => (window.NB_LANG || {})['page_tools.' + key] || key;
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let active = null;
+    const token = () => window.NB_PAGE_TOOLS_HOST?.csrf || document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const apiUrl = () => window.NB_ADMIN_API_URL || window.NB_PAGE_TOOLS_HOST?.api || 'api.php';
+    async function request(action, params = {}, read = false) {
+        const body = new URLSearchParams({action, ...params, csrf_token: token()});
+        const response = await fetch(apiUrl() + (read ? '?' + body : ''), read ? {cache:'no-store'} : {method:'POST', body});
+        const result = await response.json();
+        if (!result.success) throw new Error(result.message || t('error'));
+        return result.data;
+    }
+    function field(key, label, value, multiline = false, extra = '') {
+        return `<label class="nb-pt-field"><span>${esc(t(label))}</span>${multiline ? `<textarea rows="3" data-meta="${key}" ${extra}>${esc(value)}</textarea>` : `<input data-meta="${key}" value="${esc(value)}" ${extra}>`}</label>`;
+    }
+    const button = (action, label, extra = '') => `<button type="button" data-action="${action}" ${extra}>${esc(t(label))}</button>`;
+    function target(kind) {
+        if (window.NB_PAGE_TOOLS_HOST) return window.NB_PAGE_TOOLS_HOST.target(kind);
+        const news = window.__cmsNewsPost && document.querySelector('[data-news-post]')?.getAttribute('data-news-post');
+        return {key:news ? 'news:' + news : document.querySelector('meta[name="content-page"]')?.content,
+            url:location.href, dirty:window.InlineEditor?.hasUnsavedChanges?.() || false, reload:() => location.reload()};
+    }
+    function message(state, text, error = false) {
+        if (!state.root.isConnected) return;
+        const el = state.root.querySelector('.nb-pt-status');
+        el.textContent = text; el.classList.toggle('is-error', error);
+    }
+    function metadataPatch(state) {
+        const patch = {};
+        state.root.querySelectorAll('[data-meta]').forEach(input => {
+            const [group, key] = input.dataset.meta.split('.');
+            const old = key ? state.data?.metadata?.[group]?.[key] : state.data?.metadata?.[group];
+            if (input.value === String(old ?? '')) return;
+            if (key) (patch[group] ||= {})[key] = input.value;
+            else patch[group] = input.value;
+        });
+        return patch;
+    }
+    function hasMetadataChanges(state) { return Object.keys(metadataPatch(state)).length > 0; }
+    function close(state) {
+        if (state.writing) return;
+        if (hasMetadataChanges(state) && !window.confirm(t('discard'))) return;
+        state.root.remove(); active = null;
+        document.removeEventListener('keydown', state.keydown, true);
+        for (const [el, inert] of state.background) if (el.isConnected) el.inert = inert;
+        document.body.style.overflow = state.overflow;
+        if (state.changed) state.target.reload();
+        else state.opener?.focus();
+    }
+    function choosePanel(state, name) {
+        state.root.querySelector('[data-action=save]').hidden = name === 'proofread';
+        state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
+        state.root.querySelectorAll('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tab === name)));
+    }
+    function health(state) {
+        const h = state.data.health;
+        state.root.querySelector('.nb-pt-health').innerHTML = `<strong>${esc(h.label)} · ${Number(h.score)}/100</strong><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(t('health_hint'))}${h.rendered?' '+esc(t('rendered_hint')):''}</p>`;
+    }
+    function notes(state, area, result) {
+        state.root.querySelector(area).innerHTML = `<ul>${(result.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}`;
+    }
+    function imagePreview(state) {
+        const path = state.root.querySelector('[data-meta="image"]')?.value || '';
+        const preview = state.root.querySelector('.nb-pt-image');
+        preview.replaceChildren();
+        if (path && /^(\/assets\/images\/|assets\/images\/|\.\.\/assets\/images\/)/.test(path)) {
+            const img = document.createElement('img'); img.src = path; img.alt = ''; preview.append(img);
+        }
+        const hint = state.root.querySelector('.nb-pt-missing-image');
+        hint.hidden = !!path || !state.data.suggestImage;
+    }
+    async function save(state, patch) {
+        state.writing = true;
+        try {
+            const data = await request('page-tools-save', {contentPage:state.target.key, revision:state.data.revision, rendered:state.rendered||'', patch:JSON.stringify(patch)});
+            state.data = data; state.changed = true;
+            // Keep the form aligned with the actual normalized values returned by the server.
+            if (patch.metadata) state.root.querySelectorAll('[data-meta]').forEach(input => {
+                const [group, key] = input.dataset.meta.split('.');
+                input.value = (key ? data.metadata[group]?.[key] : data.metadata[group]) ?? '';
+            });
+            state.changes = []; state.root.querySelector('.nb-pt-review').replaceChildren();
+            state.root.querySelector('[data-action="apply-review"]').hidden = true;
+            health(state); message(state, t('saved'));
+        } finally { state.writing = false; }
+    }
+    async function proofread(state) {
+        if (hasMetadataChanges(state)) throw new Error(t('save_settings_first'));
+        state.changes = [];
+        state.root.querySelector('.nb-pt-review').replaceChildren();
+        const apply = state.root.querySelector('[data-action="apply-review"]'); apply.hidden = true;
+        let cursor = 0;
+        do {
+            message(state, t('review_progress').replace('{done}',cursor).replace('{total}',state.data.segmentCount));
+            const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,mode:'proofread',cursor});
+            if (!state.root.isConnected) return;
+            state.changes.push(...result.changes); cursor = result.next;
+        } while (cursor !== null);
+        state.root.querySelector('.nb-pt-review').innerHTML = state.changes.map((change,i) => `<article class="nb-pt-change"><label class="nb-pt-selection"><input type="checkbox" data-change="${i}" ${change.kind === 'correction' ? 'checked' : ''}><strong>${esc(t(change.kind))}</strong></label><p>${esc(change.reason)}</p><details><summary>${esc(t('location'))}</summary><code>${esc(change.path)}</code></details><div class="nb-pt-diff"><div><small>${esc(t('before'))}</small><p>${esc(change.before)}</p></div><div><small>${esc(t('after'))}</small><p>${esc(change.after)}</p></div></div></article>`).join('');
+        apply.hidden = !state.changes.length || !state.data.canApply;
+        message(state, state.changes.length ? t('review_done').replace('{count}', state.changes.length) : t('no_changes'));
+    }
+    function pickImage(state, key) {
+        if (!window.NbImageManager) throw new Error(t('error'));
+        window.NbImageManager.init({apiUrl:apiUrl(),csrfToken:token(),t: k => (window.NB_LANG || {})[k] || k,showToast: text => message(state,text)});
+        const input = state.root.querySelector(`[data-meta="${key}"]`);
+        window.NbImageManager.open(path => {
+            input.value = path.replace(/^(\.\.\/)+/, '/'); imagePreview(state);
+        }, input.value, {types:['image']});
+        // The media dialog is a sibling, so it must not inherit our background inertness.
+        const modal = document.getElementById('nb-imgmgr-modal');
+        if (modal) {
+            modal.inert = false;
+            const observer = new MutationObserver(() => {
+                if (modal.classList.contains('active')) return;
+                observer.disconnect();
+                if (state.root.isConnected) document.body.style.overflow = 'hidden';
+            });
+            observer.observe(modal,{attributes:true,attributeFilter:['class']});
+        }
+    }
+    async function generateImage(state) {
+        const prompt = state.root.querySelector('#nb-pt-prompt').value.trim();
+        if (!prompt) throw new Error(t('prompt_required'));
+        const result = await request('ai-generate-image',{prompt,aspectRatio:'16:9',size:'1536x1024',count:'1',filenameHint:'featured-image'});
+        if (!result.job?.id) throw new Error(t('error'));
+        message(state,t('generating'));
+        // Jobs persist independently of this panel; closing it never loses a generated file.
+        const run = request('ai-image-job-run',{job_id:result.job.id}).catch(error => { if (state.root.isConnected) message(state,error.message,true); });
+        const started = Date.now();
+        while (state.root.isConnected && Date.now() - started < 600000) {
+            await new Promise(resolve => setTimeout(resolve,2000));
+            if (!state.root.isConnected) return;
+            const jobs = await request('ai-image-jobs',{open_only:'0',limit:'30'},true);
+            const job = jobs.jobs?.find(j => j.id === result.job.id);
+            if (job?.status === 'error') throw new Error(job.error || t('error'));
+            if (job?.status === 'success') {
+                const path = job.result?.path || job.result?.paths?.[0];
+                if (!path) throw new Error(t('error'));
+                state.generated = path;
+                const area = state.root.querySelector('.nb-pt-generated'); area.replaceChildren();
+                const img = document.createElement('img'); img.src = path; img.alt = ''; area.append(img);
+                area.insertAdjacentHTML('beforeend',button('use-image','use_image'));
+                message(state,t('image_ready')); return;
+            }
+        }
+        void run;
+        message(state,t('job_pending'));
+    }
+    async function action(state, name) {
+        if (state.busy) return;
+        state.busy = true;
+        const controls = [...state.root.querySelectorAll('[data-action],input,textarea,select')];
+        controls.forEach(b => b.disabled = true);
+        state.root.querySelector('.nb-pt-body').setAttribute('aria-busy','true');
+        try {
+            if (name === 'save') {
+                const patch = metadataPatch(state); if (Object.keys(patch).length) await save(state,{metadata:patch});
+                else message(state,t('unchanged'));
+            } else if (name === 'proofread') await proofread(state);
+            else if (name === 'apply-review') {
+                if (hasMetadataChanges(state)) throw new Error(t('save_settings_first'));
+                const changes = [...state.root.querySelectorAll('[data-change]:checked')].map(el => state.changes[Number(el.dataset.change)]);
+                if (!changes.length) throw new Error(t('select_changes'));
+                await save(state,{changes});
+            } else if (name === 'seo' || name === 'image-prompt') {
+                message(state,t('working'));
+                const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,rendered:state.rendered||'',mode:name});
+                if (!state.root.isConnected) return;
+                if (name === 'seo') {
+                    state.seo = result.seo;
+                    state.root.querySelector('.nb-pt-seo-proposal').innerHTML = `<h3>${esc(t('suggestion'))}</h3><dl>${Object.entries(result.seo).map(([k,v])=>`<dt>${esc(t('seo_'+k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${button('use-seo','use_suggestions')}`;
+                    notes(state,'.nb-pt-seo-notes',result);
+                } else {
+                    state.root.querySelector('#nb-pt-prompt').value = result.prompt;
+                    state.suggestedAlt = result.alt;
+                    notes(state,'.nb-pt-image-notes',result);
+                }
+                message(state,t('preview_ready'));
+            } else if (name === 'use-seo') {
+                Object.entries(state.seo || {}).forEach(([key,value]) => {
+                    const el = state.root.querySelector(`[data-meta="seo.${key}"]`); if (el) el.value = value;
+                });
+                message(state,t('save_to_apply'));
+            } else if (name === 'pick-image') pickImage(state,'image');
+            else if (name === 'pick-og') pickImage(state,'seo.ogImage');
+            else if (name === 'remove-image') { state.root.querySelector('[data-meta="image"]').value = ''; imagePreview(state); }
+            else if (name === 'generate') await generateImage(state);
+            else if (name === 'use-image') {
+                state.root.querySelector('[data-meta="image"]').value = state.generated;
+                if (state.suggestedAlt) state.root.querySelector('[data-meta="imageAlt"]').value = state.suggestedAlt;
+                imagePreview(state); message(state,t('verify_alt'));
+            }
+        } catch (error) { message(state,error.message,true); }
+        finally {
+            state.busy = false; controls.forEach(b => b.disabled = false);
+            state.root.querySelector('.nb-pt-body').removeAttribute('aria-busy');
+        }
+    }
+    async function open(kind, panel = 'proofread') {
+        if (active) return;
+        const dest = target(kind);
+        if (!dest?.key) { window.alert(t('save_first')); return; }
+        if (dest.dirty) { window.alert(t('unsaved')); return; }
+        const root = document.createElement('div'); root.className = 'nb-page-tools';
+        const state = {root,target:dest,opener:document.activeElement,changed:false,busy:false,writing:false,changes:[],background:[],overflow:document.body.style.overflow};
+        active = state;
+        // On the website, dashboard theme tokens are scoped to the admin bar.
+        const themeSource = document.getElementById('admin-bar');
+        if (themeSource) {
+            const style = getComputedStyle(themeSource);
+            for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
+        }
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}">×</button></header><nav aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" aria-pressed="false">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
+        document.body.append(root); document.body.style.overflow = 'hidden';
+        root.querySelector('.nb-pt-close').onclick = () => close(state);
+        root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
+        root.addEventListener('click',event=>{ const b=event.target.closest('[data-action]'); if(b) action(state,b.dataset.action); });
+        state.keydown = event => {
+            if (document.getElementById('nb-imgmgr-modal')?.classList.contains('active')) return;
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopImmediatePropagation(); return; }
+            if (event.key === 'Escape') {event.preventDefault();event.stopImmediatePropagation();close(state);}
+            if (event.key === 'Tab') {
+                const elements = [...root.querySelectorAll('button,input,textarea,select,summary,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length);
+                const first=elements[0],last=elements.at(-1);
+                if (event.shiftKey && document.activeElement===first) {event.preventDefault();last?.focus();}
+                else if (!event.shiftKey && document.activeElement===last) {event.preventDefault();first?.focus();}
+            }
+        };
+        document.addEventListener('keydown',state.keydown,true); root.querySelector('.nb-pt-close').focus();
+        try {
+            // Parse the page without running its scripts. The main heading can live in PHP templates,
+            // so checking JSON alone would incorrectly flag perfectly valid article pages.
+            if (dest.url) {
+                try {
+                    const url = new URL(dest.url,location.href);
+                    if (url.origin === location.origin) {
+                        let doc=document;
+                        if (window.NB_PAGE_TOOLS_HOST) {
+                            const response=await fetch(url.href,{cache:'no-store'});
+                            if (!response.ok || new URL(response.url).pathname.includes('/admin/')) throw new Error('No page preview');
+                            doc=new DOMParser().parseFromString(await response.text(),'text/html');
+                        }
+                        const main=doc.querySelector('main');
+                        if (main) state.rendered=JSON.stringify({h1Count:main.querySelectorAll('h1').length,headings:[...main.querySelectorAll('h1,h2,h3')].slice(0,40).map(el=>el.tagName+': '+el.textContent.trim().slice(0,160))});
+                    }
+                } catch (_) { /* Saved-data checks remain available when the preview cannot be loaded. */ }
+            }
+            state.data = await request('load-page-tools',{contentPage:dest.key,rendered:state.rendered||''});
+            if (!root.isConnected) return;
+            const d=state.data,m=d.metadata,s=m.seo;
+            root.querySelector('.nb-pt-page').textContent=d.title;
+            root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
+                <section data-panel="seo" hidden><div class="nb-pt-health"></div>${d.ai?button('seo','seo_review'):''}<div class="nb-pt-seo-notes"></div><div class="nb-pt-seo-proposal"></div><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}<details><summary>${esc(t('advanced'))}</summary>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></details></section>
+                <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai"><summary>${esc(t('image_ai'))}</summary><p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
+            health(state); imagePreview(state); choosePanel(state,panel);
+        } catch(error) {
+            state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;
+            message(state,error.message,true);
+        }
+    }
+    function install() {
+        const bar=document.querySelector('#admin-bar .admin-bar-center');
+        if(bar&&!bar.querySelector('[data-page-tools]')) {
+            const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=t('title');b.onclick=()=>open('visual');bar.append(b);
+            const seo=document.querySelector('#admin-bar .admin-bar-seo');if(seo)seo.addEventListener('click',e=>{e.preventDefault();open('visual','seo');});
+        }
+        for(const [id,kind] of [['editorContainer','page'],['newsEditorContainer','news']]) {
+            const holder=document.querySelector(`#${id} .editor-header-right`);
+            if(holder&&!document.querySelector(`#${id} [data-page-tools]`)) {
+                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary';b.dataset.pageTools=kind;b.textContent=t('title');b.onclick=()=>open(kind);holder.prepend(b);
+            }
+        }
+    }
+    let scheduled=false;
+    new MutationObserver(()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;install();});}).observe(document.body,{childList:true,subtree:true});
+    install();
+    window.NbPageTools={open};
+})();

@@ -1474,13 +1474,13 @@ function normalizePageSeo(array $contentData): array {
     }
 
     $contentData['seo'] = [
-        'title' => substr(trim((string)($seo['title'] ?? '')), 0, 120),
-        'description' => substr(trim((string)($seo['description'] ?? '')), 0, 260),
-        'answerSummary' => substr(trim((string)($seo['answerSummary'] ?? '')), 0, 500),
+        'title' => mb_substr(trim((string)($seo['title'] ?? '')), 0, 120),
+        'description' => mb_substr(trim((string)($seo['description'] ?? '')), 0, 260),
+        'answerSummary' => mb_substr(trim((string)($seo['answerSummary'] ?? '')), 0, 500),
         'canonical' => $canonical,
         'robots' => $robots,
-        'ogTitle' => substr(trim((string)($seo['ogTitle'] ?? '')), 0, 120),
-        'ogDescription' => substr(trim((string)($seo['ogDescription'] ?? '')), 0, 260),
+        'ogTitle' => mb_substr(trim((string)($seo['ogTitle'] ?? '')), 0, 120),
+        'ogDescription' => mb_substr(trim((string)($seo['ogDescription'] ?? '')), 0, 260),
         'ogImage' => $ogImage,
         'sitemap' => ($seo['sitemap'] ?? true) !== false,
     ] + $extra;

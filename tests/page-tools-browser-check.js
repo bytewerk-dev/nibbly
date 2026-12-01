@@ -1,0 +1,53 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(10000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let reviews=0,generations=0;
+ await page.route('**/admin/api.php*',async route=>{
+  const req=route.request(),u=new URL(req.url()),body=new URLSearchParams(req.postData()||''),action=u.searchParams.get('action')||body.get('action');
+  if(action==='load-page-tools'){
+   const response=await route.fetch();const json=await response.json();if(json.success){json.data.ai=true;json.data.canGenerateImage=true;}
+   return route.fulfill({response,json});
+  }
+  if(action==='page-tools-review'){
+   reviews++;const mode=body.get('mode');
+   const data=mode==='seo'?{seo:{title:'A thoughtful SEO title',description:'A clear and helpful description'},notes:['Clarify the main heading.']}:mode==='image-prompt'?{prompt:'A calm garden, photorealistic',alt:'A garden',notes:['Use a symbolic image.']}:{changes:[{id:1,path:'sections.0.content',before:'A typo here.',after:'A correction here.',kind:'correction',reason:'Spelling'},{id:0,path:'title',before:'Example page',after:'A clearer example',kind:'wording',reason:'Clarity'}],next:null,total:2};
+   return route.fulfill({json:{success:true,data}});
+  }
+  if(action==='ai-generate-image'){generations++;return route.fulfill({json:{success:true,data:{job:{id:'fixture-image-job'}}}});}
+  if(action==='ai-image-job-run')return route.fulfill({json:{success:true,data:{}}});
+  if(action==='ai-image-jobs'&&generations)return route.fulfill({json:{success:true,data:{jobs:[{id:'fixture-image-job',status:'success',result:{path:'/assets/images/placeholder-image.webp'}}]}}});
+  return route.continue();
+ });
+ try{
+  const base=process.env.REVIEW_URL;await page.goto(base+'/admin/index.php');await page.locator('#username').fill('admin');await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
+  await Promise.all([page.waitForURL('**/admin/dashboard.php'),page.locator('button[type=submit]').click()]);
+  await page.goto(base+'/admin/dashboard.php#pages');await page.waitForFunction(()=>pageListCache?.pages?.length>0);await page.evaluate(()=>openPageFromList('en','home'));await page.locator('#editorContainer [data-page-tools]').waitFor({state:'visible'});
+  await page.locator('#editorContainer [data-page-tools]').click();await page.locator('[data-action=proofread]').waitFor();
+  assert.equal(await page.locator('[role=dialog][aria-modal=true]').count()>=1,true);
+  await page.locator('[data-tab=seo]').click();await page.locator('[data-meta="seo.title"]').fill('An edited SEO title');await page.locator('[data-action=save]').click();
+  await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));
+  await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>currentContent.seo?.title==='An edited SEO title');
+  // Dirty editor content is never overwritten by tools reading an older saved version.
+  await page.evaluate(()=>{isDirty=true;});let warning='';page.once('dialog',async d=>{warning=d.message();await d.accept();});
+  await page.locator('#editorContainer [data-page-tools]').click();assert.match(warning,/save your editor changes/);assert.equal(await page.locator('.nb-page-tools').count(),0);await page.evaluate(()=>{isDirty=false;});
+  await page.locator('#editorContainer [data-page-tools]').click();await page.locator('[data-action=proofread]').click();await page.locator('[data-action=apply-review]').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-change="0"]').isChecked(),true);assert.equal(await page.locator('[data-change="1"]').isChecked(),false);
+  await page.locator('[data-action=apply-review]').click();await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));
+  await page.locator('[data-tab=seo]').click();await page.locator('[data-action=seo]').click();await page.locator('[data-action=use-seo]').waitFor();
+  assert.equal(await page.locator('[data-meta="seo.title"]').inputValue(),'An edited SEO title');await page.locator('[data-action=use-seo]').click();assert.equal(await page.locator('[data-meta="seo.title"]').inputValue(),'A thoughtful SEO title');assert.equal(await page.locator('[data-meta="seo.robots"]').inputValue(),'noindex, nofollow');
+  await page.locator('[data-action=save]').click();await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));
+  await page.locator('[data-tab=image]').click();await page.locator('.nb-pt-image-ai summary').click();await page.locator('[data-action=image-prompt]').click();await page.waitForFunction(()=>document.querySelector('#nb-pt-prompt').value.length>0);assert.equal(generations,0);
+  await page.locator('[data-action=generate]').click();await page.locator('[data-action=use-image]').waitFor();assert.equal(await page.locator('[data-meta=image]').inputValue(),'');
+  await page.locator('[data-action=use-image]').click();assert.equal(await page.locator('[data-meta=imageAlt]').inputValue(),'A garden');
+  await page.locator('[data-action=save]').click();await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));assert.equal(generations,1);
+  await page.locator('[data-action=pick-image]').click();await page.locator('#nb-imgmgr-modal.active').waitFor();assert.equal(await page.locator('#nb-imgmgr-modal').evaluate(el=>el.inert),false);await page.evaluate(()=>NbImageManager.close());
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('.nb-pt-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>currentContent.sections[0].content.includes('A correction here.'));assert.equal(await page.evaluate(()=>currentContent.title),'Example page');
+  await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/admin/dashboard.php?tab=news&post=test');await page.locator('#newsEditorContainer [data-page-tools]').waitFor({state:'visible'});await page.locator('#newsEditorContainer [data-page-tools]').click();await page.locator('[data-tab=image]').click();await page.locator('[data-meta=photoCredit]').fill('Photo author');await page.locator('[data-action=save]').click();await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>editingPost.photoCredit==='Photo author');
+  await page.goto(base+'/');await page.locator('#admin-bar [data-page-tools]').waitFor({state:'visible'});await page.evaluate(()=>InlineEditor.enterEditMode());await page.locator('#admin-bar [data-page-tools]').waitFor({state:'visible'});await page.locator('#admin-bar [data-page-tools]').click();await page.locator('[data-action=proofread]').waitFor();await page.locator('[data-tab=seo]').click();assert.equal(await page.locator('[data-meta="seo.title"]').inputValue(),'A thoughtful SEO title');await page.locator('.nb-pt-close').click();
+  assert.deepEqual(errors,[]);assert.equal(reviews,3);
+  console.log('PASS page/news/visual entry points, unsaved guard, reviewed selection, SEO preview/manual save, preserved noindex, prompt before generation, media picker and mobile fit');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exit(1);});

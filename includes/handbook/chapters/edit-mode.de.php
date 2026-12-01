@@ -4,6 +4,8 @@
 </div>
 <?php echo $hb->shot('adminbar.webp', 'Startseite mit der Leiste für angemeldete Benutzer; Visueller Editor und Handbuch sind markiert', '<b>Die Leiste für angemeldete Benutzer.</b> Mittig schaltet „Visueller Editor“ den Bearbeitungsmodus ein, links führen Dashboard und Handbuch weiter.'); ?>
 
+<div class="hb-prose"><p>Über <b>Seitenwerkzeuge</b> in der Leiste erreichst du außerdem Korrekturlesen, SEO-Einstellungen und das Beitragsbild mit Alternativtext. Speichere offene Änderungen im Editor zuerst. Mehr dazu unter <?php echo $hb->ref('ai'); ?>.</p></div>
+
 <h3>Bearbeitungsmodus einschalten</h3>
 <ol class="hb-steps">
   <li><span>Geh auf der Website zur Seite, die du ändern möchtest, und klicke oben auf <?php echo $hb->bar('Visueller Editor', 'primary'); ?>.</span></li>

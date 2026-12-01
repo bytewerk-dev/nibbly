@@ -8487,6 +8487,7 @@
         restoreFromHistory: restoreFromHistory,
         clearHistory: clearHistory,
         // Edit-Mode
+        hasUnsavedChanges: function() { return EditorConfig.dirtyPages.size > 0; },
         isEditMode: function() { return EditorConfig.editMode === true; },
         enterEditMode: enterEditMode,
         exitEditMode: exitEditMode,

@@ -7,6 +7,17 @@
   <div class="hb-card"><h4>Text und SEO</h4><p>Füllt SEO-Titel, Meta-Beschreibung und Kurzantwort einer Seite aus, schlägt Texte vor und übersetzt Seiten, News, Termine und Profile in eine weitere Sprache.</p></div>
   <div class="hb-card"><h4>Bildgenerator</h4><p>Erzeugt Bilder aus einer Beschreibung, im Dashboard und in der Mediathek. KI-Bilder bekommen eine Kennzeichnung, wie sie das EU-Recht verlangt.</p></div>
 </div>
+<h3>Seitenwerkzeuge: Korrekturlesen, SEO und Beitragsbild</h3>
+<div class="hb-prose">
+  <p>Öffne eine Seite oder einen Newsbeitrag und wähle <b>Seitenwerkzeuge</b>: im Inhaltseditor bei den Speicheraktionen, auf der Website in der Leiste neben dem Visuellen Editor. Dort erreichst du dieselben Funktionen. Auch ein Klick auf den SEO-Status in der Website-Leiste öffnet die SEO-Einstellungen.</p>
+  <p>Speichere vorher offene Änderungen im Editor. Die Werkzeuge arbeiten mit der gespeicherten Fassung. Ändert jemand diese inzwischen, wird das Übernehmen abgebrochen, damit nichts überschrieben wird. Erfolgreiche Änderungen werden gesichert; beim Schließen lädt der Editor den aktuellen Stand.</p>
+</div>
+<dl class="hb-fields">
+  <div><dt>Korrekturlesen</dt><dd>Prüft die Texte der aktuellen Seite, auch in verschachtelten Inhaltsblöcken. Lange Seiten werden in mehreren Teilanfragen geprüft. Korrekturen und optionale Formulierungsvorschläge erscheinen mit bisherigem Text, vorgeschlagenem Text und Begründung. Korrekturen sind vorausgewählt, Formulierungsvorschläge nicht. Prüfe jede Auswahl und wähle <b>Ausgewählte Änderungen übernehmen</b>. Links und HTML-Struktur bleiben erhalten. Globale Elemente, verknüpfte Seiten und technische Felder gehören nicht zur Prüfung. Es wird das konfigurierte Text/SEO-Modell verwendet; auch Teilanfragen zählen zum KI-Verbrauch.</dd></div>
+  <div><dt>SEO</dt><dd>Zeigt den technischen SEO-Check und prüft, soweit die Seitenvorschau verfügbar ist, zusätzlich die tatsächlich ausgegebene Hauptüberschrift. Die KI schlägt Titel, Meta-Beschreibung, Kurzantwort und Angaben zum Teilen vor und nennt konkrete Verbesserungen am Inhalt. <b>Vorschläge in die Felder übernehmen</b> befüllt nur das Formular; erst <b>Einstellungen speichern</b> schreibt die Daten. Unter den weiteren Einstellungen lassen sich Vorschaubild, kanonische URL und Indexierung bearbeiten. Die KI ändert keine Indexierungseinstellungen. Ein Score ist keine Ranking-Garantie; bei einem unveröffentlichten Prototyp ist noindex oft beabsichtigt.</dd></div>
+  <div><dt>Beitragsbild</dt><dd>Wähle ein Bild aus der Mediathek und bearbeite den Alternativtext. Bei News stehen zusätzlich Bildnachweis und Anzeige des Titelbilds zur Verfügung. Inhaltsbilder bleiben in ihren jeweiligen Blöcken bearbeitbar. Bei geeigneten Beitragsarten weist das Werkzeug auf ein fehlendes Beitragsbild hin. Mit <b>Bildidee mit KI entwickeln</b> lässt du zuerst einen Prompt vorschlagen und kannst ihn ändern. Erst <b>Bild generieren</b> startet einen Bildauftrag. Das Ergebnis wird separat als Beitragsbild vorgemerkt und gespeichert. Prüfe den vorgeschlagenen Alternativtext am fertigen Bild. Ein laufender Auftrag bleibt beim Schließen erhalten; sein Bild ist nach Abschluss in der Mediathek verfügbar.</dd></div>
+</dl>
+
 <?php if ($hb->isAdmin): ?>
 <?php echo $hb->shot('settings-ai.webp', 'KI-Einstellungen mit Anbieter, API-Schlüssel, Funktionen und Limits', '<b>KI-Einstellungen.</b> Anbieter und Schlüssel, welche Funktionen aktiv sind, Monatsbudget und was Redakteure dürfen.'); ?>
 <dl class="hb-fields">
