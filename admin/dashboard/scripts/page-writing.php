@@ -93,7 +93,13 @@
         if (!hasBlocks) return; // the field groups are the page's content, not "further fields"
         const add = sections.querySelector('.add-section-container');
         if (add) { const disclosure=details(t('editor.writing.add_sections')); disclosure.open = content.sections.length === 0; add.before(disclosure); disclosure.append(add); }
-        const groups=[...sections.querySelectorAll('.ce-section-editor>.ce-group')];
+        const allGroups=[...sections.querySelectorAll('.ce-section-editor>.ce-group')];
+        allGroups.filter(group=>group.querySelector(':scope > .ce-group-body > .ce-array-list')).forEach(group=>{
+            group.classList.add('ce-group--open');
+            group.querySelector(':scope > .ce-group-body').style.display='';
+            group.querySelector(':scope > .ce-group-header > .ce-chevron').textContent='▼';
+        });
+        const groups=allGroups.filter(group=>!group.querySelector(':scope > .ce-group-body > .ce-array-list'));
         if(groups.length) {const disclosure=details(t('editor.writing.more_fields')); groups[0].before(disclosure); groups.forEach(group=>disclosure.append(group));}
     }
     // richEditor and inlineEditor are shared with the news editor (scripts/news.php)

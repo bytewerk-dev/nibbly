@@ -293,24 +293,65 @@
         current[keys[keys.length - 1]] = value;
     }
 
+    // Frontend repeaters use numbered objects; keep their storage shape intact.
+    let editorListDrag = null;
+    function isEditorList(value, path = '') {
+        if (Array.isArray(value)) return true;
+        if (!value || typeof value !== 'object') return false;
+        const keys = Object.keys(value);
+        return keys.length ? keys.every((key, i) => key === String(i)) : path.endsWith('.items');
+    }
+
+    function storeEditorList(path, original, items) {
+        setNestedValue(currentContent, path, Array.isArray(original) ? items : Object.fromEntries(items.map((item, i) => [String(i), item])));
+    }
+
+    function reorderEditorList(basePath, from, to) {
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath) || !Number.isInteger(from) || !Number.isInteger(to)
+            || from === to || from < 0 || to < 0 || from >= Object.keys(original).length || to >= Object.keys(original).length) return;
+        pushUndoSnapshot(); // Collect pending field edits before moving their item.
+        const current = getNestedValue(currentContent, basePath);
+        const items = Object.values(current);
+        const indices = items.map((_, i) => i);
+        items.splice(to, 0, items.splice(from, 1)[0]);
+        indices.splice(to, 0, indices.splice(from, 1)[0]);
+        const openPaths = new Set([...getOpenGroupPaths()].map(path => {
+            if (!path.startsWith(basePath + '.')) return path;
+            const parts = path.slice(basePath.length + 1).split('.');
+            const oldIndex = Number(parts[0]);
+            if (!Number.isInteger(oldIndex) || !indices.includes(oldIndex)) return path;
+            parts[0] = String(indices.indexOf(oldIndex));
+            return basePath + '.' + parts.join('.');
+        }));
+        storeEditorList(basePath, current, items);
+        renderEditor();
+        restoreOpenGroupPaths(openPaths);
+        markDirty();
+    }
+
     function addArrayItem(basePath) {
         pushUndoSnapshot();
         const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath)) return;
+        const arr = Object.values(original);
 
         // Clone the structure of the first item or create an empty string
         if (arr.length > 0 && typeof arr[0] === 'object' && arr[0] !== null) {
-            const template = {};
-            for (const k of Object.keys(arr[0])) {
-                template[k] = '';
-            }
-            arr.push(template);
+            const blank = value => {
+                if (value?.type === 'content-reference') return {type:'content-reference',kind:value.kind||'',categories:[...(value.categories||[])],pageType:value.pageType||'',target:'',label:''};
+                if (Array.isArray(value)) return [];
+                if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,blank(v)]));
+                return typeof value === 'boolean' ? false : typeof value === 'number' ? 0 : '';
+            };
+            arr.push(blank(arr[0]));
         } else {
             arr.push('');
         }
         // Auto-open the new item
         openPaths.add(basePath + '.' + (arr.length - 1));
+        storeEditorList(basePath, original, arr);
         renderEditor();
         restoreOpenGroupPaths(openPaths);
         markDirty();
@@ -319,36 +360,18 @@
     function removeArrayItem(basePath, index) {
         pushUndoSnapshot();
         const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath)) return;
+        const arr = Object.values(original);
         arr.splice(index, 1);
+        storeEditorList(basePath, original, arr);
         renderEditor();
         restoreOpenGroupPaths(openPaths);
         markDirty();
     }
 
     function moveArrayItem(basePath, index, direction) {
-        pushUndoSnapshot();
-        const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
-        const newIndex = index + direction;
-        if (newIndex < 0 || newIndex >= arr.length) return;
-        const temp = arr[index];
-        arr[index] = arr[newIndex];
-        arr[newIndex] = temp;
-        // Swap the open state of moved items
-        const pathA = basePath + '.' + index;
-        const pathB = basePath + '.' + newIndex;
-        const hadA = openPaths.has(pathA);
-        const hadB = openPaths.has(pathB);
-        openPaths.delete(pathA);
-        openPaths.delete(pathB);
-        if (hadA) openPaths.add(pathB);
-        if (hadB) openPaths.add(pathA);
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
+        reorderEditorList(basePath, index, index + direction);
     }
 
     // Collect all content from the form back into currentContent
@@ -379,6 +402,10 @@
             else delete owner[key];
         });
 
+        document.querySelectorAll('[data-content-reference-path]').forEach(el => {
+            if(el.nbReference)setNestedValue(currentContent,el.dataset.contentReferencePath,el.nbReference.read());
+        });
+
         // Collect sections (legacy)
         collectSectionData();
     }
@@ -391,6 +418,9 @@
         const val = escapeHtml(section[field.key] ?? '');
         const fieldClass = 'section-field-group section-field-group--' + String(field.key || 'field').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
         switch (field.type) {
+            case 'content-reference':
+                content += `<div data-section-reference-key="${escapeHtml(field.key)}"></div>`;
+                break;
             case 'input':
             case 'url':
             case 'number':
@@ -495,8 +525,13 @@
             <div class="section-fields">${content}</div>
         `;
         // A section without fields (e.g. a divider) has nothing to fold
-        if (!content.trim()) div.querySelector('.section-toggle-btn')?.remove();
+        if (def?.siteModule) {
+            const fields = div.querySelector('.section-fields');
+            renderObjectFields(fields, section.data || {}, 'sections.' + index + '.data');
+        }
+        if (!content.trim() && !def?.siteModule) div.querySelector('.section-toggle-btn')?.remove();
 
+        mountSectionReferences(div,section,()=>markDirty());
         container.appendChild(div);
         div.addEventListener('dragstart', e => {
             if (!e.target.closest('.section-drag-handle') && !e.target.closest('.section-header')) {
@@ -545,6 +580,10 @@
         const targetIndex = Number.isInteger(insertIndex)
             ? Math.max(0, Math.min(insertIndex, currentContent.sections.length))
             : currentContent.sections.length;
+        if (currentContent.editorLayout === 'native') {
+            const display = currentContent.sections[Math.max(0,targetIndex-1)]?.display;
+            if (display) newSection.display = display;
+        }
         currentContent.sections.splice(targetIndex, 0, newSection);
         renderEditor();
         setActiveSection(targetIndex);
@@ -575,6 +614,7 @@
             const section = currentContent.sections[index];
             if (!section) return;
 
+            el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)section[host.dataset.sectionReferenceKey]=host.nbReference.read();});
             // Read all fields with data-key attributes
             el.querySelectorAll('.section-field').forEach(fieldEl => {
                 const key = fieldEl.dataset.key;
@@ -590,5 +630,12 @@
                     section[key] = fieldEl.value || '';
                 }
             });
+        });
+    }
+
+    function mountSectionReferences(container, section, onChange) {
+        container.querySelectorAll('[data-section-reference-key]').forEach(host=>{
+            NbContentReference.mount(host,{value:section[host.dataset.sectionReferenceKey],apiUrl:'api.php',lang:document.getElementById('langSelect')?.value,onChange,
+                chooseImage:(callback,src)=>NbImageManager.open(callback,src,{types:['image'],type:'image'})});
         });
     }

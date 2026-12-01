@@ -12,6 +12,11 @@ require_once __DIR__ . '/../admin/lang/i18n.php';
 require_once __DIR__ . '/people.php';
 
 $nibblyBlockTypes = [
+    'content-reference' => [
+        'label'=>t('block.content_reference'), 'category'=>'cards', 'icon'=>'card',
+        'defaults'=>['reference'=>['type'=>'content-reference','target'=>'','kind'=>'','categories'=>[]]],
+        'fields'=>[['key'=>'reference','type'=>'content-reference','label'=>t('field.reference')]],
+    ],
     'person' => [
         'label' => t('people.person'), 'category' => 'cards', 'icon' => 'person',
         'defaults' => ['personId' => ''],

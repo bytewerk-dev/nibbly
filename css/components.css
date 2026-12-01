@@ -2640,3 +2640,11 @@ body.edit-mode-active .footnote:not(.footnote--ready)::before,
 .nibbly-newsletter-message:empty{display:none}
 .nibbly-newsletter-message.is-success{color:var(--color-success,#15803d)}
 .nibbly-newsletter-message.is-error{color:var(--color-danger,#b91c1c)}
+
+/* Live content references inherit the site's typography and colour. */
+.block-content-reference__link { display:flex; align-items:center; gap:1.25rem; padding:1.25rem; border:1px solid currentColor; border-radius:.5rem; color:inherit; text-decoration:none; }
+.block-content-reference__link img { width:8rem; max-width:35%; aspect-ratio:4/3; object-fit:cover; border-radius:.25rem; }
+.block-content-reference__link img[hidden] { display:none; }
+.block-content-reference__link span { font-weight:600; }
+.block-content-reference__link[href]:hover span { text-decoration:underline; text-underline-offset:.2em; }
+.block-content-reference__link:focus-visible { outline:2px solid currentColor; outline-offset:3px; }

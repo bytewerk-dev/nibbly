@@ -772,6 +772,7 @@
                     </div>
                 </div>
                 <div class="section-fields">${fields}</div>`;
+            mountSectionReferences(item,block,()=>{});
             container.appendChild(item);
         });
         container.querySelectorAll('.html-editor').forEach((el, i) => window.NbPageEditor.richEditor(el, `news-${field}-${i}`, { markDirty() {}, pushUndoSnapshot() {} }));
@@ -939,6 +940,7 @@
                 block.layout = ['grid', 'full'].includes(layoutValue) ? layoutValue : 'column';
                 return;
             }
+            el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)block[host.dataset.sectionReferenceKey]=host.nbReference.read();});
             el.querySelectorAll('.section-field').forEach(fieldEl => {
                 const key = fieldEl.dataset.key;
                 if (!key) return;

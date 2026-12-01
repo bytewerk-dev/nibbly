@@ -9,12 +9,20 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- Configurable editorial page directory with stable page identities, parent relationships, custom content types and optional site-owned grouping. Compact tree controls, folder/document icons, inline hierarchy and a breadcrumb above the list keep selection visible. Search can be restricted to the current selection; title/content mode remains independent.
+- Universal content-reference block and picker: filter pages/posts by type and sections/categories, inherit destination title/image, or override them per reference.
+- Site-owned `site-*` blocks with nested editable data, optional layout renderer and neutral download/form examples. Content editor list reordering supports arrays and numbered objects while preserving pending edits. See `examples/site-modules/README.md`.
+
 ### Changed
 
 - News: large archives load faster. A post index (`nibblyNewsPostMetaIndex()`, cached in `content/news/.index-cache.json`) holds the metadata of every post; `loadNewsPosts()` filters, sorts and pages on it and reads only the posts it returns in full, so results stay the same (text, gallery, blocks included). Finding a post by slug, tag counts, the sitemap and the dashboard post list use the index as well. The index is rebuilt when a post file is added, removed or changed (count, modification time and size). Measured with 1,914 posts: a page of 13 posts in 17 ms instead of 82 ms, half the memory.
 
 ### Fixed
 
+- Existing imported news posts without dates remain editable; newly created or previously dated posts still require a date.
+- Site module field dialogs remain accessible even when their fields are inferred from nested data.
 - Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
 - Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file.
 

@@ -1716,6 +1716,7 @@
             return clean.slice(0, maxLength) + '…';
         };
         if (!section || typeof section !== 'object') return '';
+        if (window.BlockTypeRegistry?.[section.type]?.siteModule) return formatPreview(section.data?.title || section.data?.hero?.title || section.data?.knowledge?.title || '');
         const preferred = ['title', 'heading', 'headline', 'text', 'content', 'caption', 'src', 'image', 'url'];
         for (const key of preferred) {
             const value = section[key];
@@ -1962,7 +1963,11 @@
         if (!currentContent?.sections || fromIndex === toIndex) return;
         if (toIndex < 0 || toIndex >= currentContent.sections.length) return;
         pushUndoSnapshot();
+        const targetDisplay = currentContent.sections[toIndex]?.display;
         const [moved] = currentContent.sections.splice(fromIndex, 1);
+        if (currentContent.editorLayout === 'native') {
+            if (targetDisplay) moved.display = targetDisplay; else delete moved.display;
+        }
         currentContent.sections.splice(toIndex, 0, moved);
         renderEditor();
         setActiveSection(toIndex);
@@ -2388,18 +2393,27 @@
     // Render a top-level or nested group
     function renderJsonGroup(key, value, path) {
         const div = document.createElement('div');
+        if (value && value.type === 'content-reference') {
+            div.dataset.contentReferencePath = path;
+            NbContentReference.mount(div, {value, apiUrl: 'api.php', lang: currentContent.lang, onChange: () => markDirty(),
+                onPreview: title => { const preview=div.closest('.ce-array-item')?.querySelector('.ce-preview-text'); if(preview)preview.textContent=title; },
+                chooseImage: (callback, src) => NbImageManager.open(callback, src, {types:['image'],type:'image'})});
+            return div;
+        }
         div.className = 'ce-group';
+        const fieldLabels=pageListCache?.contentTypes?.[currentContent?.contentType]?.fieldLabels||{};
+        const groupLabel=fieldLabels[path]||key;
         div.dataset.groupPath = path;
 
-        const isArray = Array.isArray(value);
+        const isArray = isEditorList(value, path);
         const isObject = value !== null && typeof value === 'object' && !isArray;
         let countLabel = '';
-        if (isArray) countLabel = `<span class="ce-group-count">${t('editor.items', {count: value.length})}</span>`;
+        if (isArray) countLabel = `<span class="ce-group-count">${t('editor.items', {count: Object.keys(value).length})}</span>`;
         else if (isObject) countLabel = `<span class="ce-group-count">${t('editor.fields', {count: Object.keys(value).length})}</span>`;
 
         div.innerHTML = `<div class="ce-group-header" onclick="toggleGroup(this)">
             <span class="ce-chevron">▶</span>
-            <span class="ce-group-title">${escapeHtml(key)}</span>
+            <span class="ce-group-title">${escapeHtml(groupLabel)}</span>
             ${countLabel}
         </div>
         <div class="ce-group-body" style="display:none;"></div>`;
@@ -2407,7 +2421,7 @@
         const body = div.querySelector('.ce-group-body');
 
         if (isArray) {
-            renderArrayField(body, value, path);
+            renderArrayField(body, Object.values(value), path);
         } else if (isObject) {
             renderObjectFields(body, value, path);
         } else {
@@ -2437,7 +2451,7 @@
     function renderArrayField(container, arr, basePath) {
         const list = document.createElement('div');
         list.className = 'ce-array-list';
-        list.dataset.path = basePath;
+        list.dataset.listPath = basePath;
 
         arr.forEach((item, index) => {
             const itemEl = renderArrayItem(item, index, basePath, arr.length);
@@ -2471,9 +2485,9 @@
             // Show a preview of the first string value
             const preview = getObjectPreview(item);
             header.innerHTML = `<span class="ce-chevron" style="cursor:pointer;" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">▶</span>
-                <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
+                <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index + 1} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
         } else {
-            header.innerHTML = `<span class="ce-array-item-label">${index}</span>`;
+            header.innerHTML = `<span class="ce-array-item-label">${index + 1}</span>`;
         }
 
         // Action buttons
@@ -2483,6 +2497,50 @@
             <button class="btn btn-sm btn-secondary" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
             <button class="btn btn-sm btn-danger" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
         header.appendChild(actions);
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'btn btn-sm btn-secondary ce-array-drag-handle';
+        handle.textContent = '⠿';
+        handle.title = handle.ariaLabel = t('drag_reorder');
+        handle.addEventListener('pointerdown', () => { div.draggable = true; });
+        handle.addEventListener('pointerup', () => { div.draggable = false; });
+        handle.addEventListener('click', e => e.stopPropagation());
+        header.prepend(handle);
+        div.addEventListener('dragstart', e => {
+            if (e.target !== div) return;
+            e.stopPropagation();
+            editorListDrag = {path: basePath, index};
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(index));
+            div.classList.add('is-dragging');
+        });
+        div.addEventListener('dragover', e => {
+            if (!editorListDrag || editorListDrag.path !== basePath) return;
+            e.preventDefault(); e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            const after = e.clientY > div.getBoundingClientRect().top + div.offsetHeight / 2;
+            div.classList.toggle('is-drop-after', after);
+            div.classList.toggle('is-drop-before', !after);
+        });
+        div.addEventListener('dragleave', e => {
+            if (!div.contains(e.relatedTarget)) div.classList.remove('is-drop-before', 'is-drop-after');
+        });
+        div.addEventListener('drop', e => {
+            if (!editorListDrag || editorListDrag.path !== basePath) return;
+            e.preventDefault(); e.stopPropagation();
+            const from = editorListDrag.index;
+            let to = index + (e.clientY > div.getBoundingClientRect().top + div.offsetHeight / 2 ? 1 : 0);
+            if (from < to) to--;
+            editorListDrag = null;
+            div.classList.remove('is-drop-before', 'is-drop-after', 'is-dragging');
+            div.draggable = false;
+            reorderEditorList(basePath, from, to);
+        });
+        div.addEventListener('dragend', e => {
+            if (e.target !== div) return;
+            editorListDrag = null; div.draggable = false;
+            document.querySelectorAll('.ce-array-item').forEach(el => el.classList.remove('is-dragging', 'is-drop-before', 'is-drop-after'));
+        });
         div.appendChild(header);
 
         if (isObject) {
@@ -2518,6 +2576,7 @@
 
     // Get a preview string from an object (first short string value)
     function getObjectPreview(obj) {
+        if (obj.reference?.type === 'content-reference') return obj.reference.titleOverride || obj.reference.label || t('reference.select');
         for (const v of Object.values(obj)) {
             if (typeof v === 'string' && v.length > 0 && v.length <= 80) {
                 return v.length > 50 ? v.substring(0, 50) + '…' : v;
@@ -2583,7 +2642,7 @@
 
         const labelEl = document.createElement('label');
         labelEl.className = 'ce-field-label';
-        labelEl.textContent = label;
+        labelEl.textContent = pageListCache?.contentTypes?.[currentContent?.contentType]?.fieldLabels?.[path] || label;
         row.appendChild(labelEl);
 
         if (isContentIconKey(path.split('.').pop(), value)) {
@@ -2653,7 +2712,7 @@
                 });
                 inputRow.appendChild(browseBtn);
                 row.appendChild(inputRow);
-            } else if (htmlFieldPaths.has(path)) {
+            } else if (htmlFieldPaths.has(path) || (path.match(/^sections\.\d+\.data\./) && /<\/?(?:p|h[1-6]|ul|ol|strong|em|a|div|br)\b/i.test(strVal))) {
                 // same markup as a wysiwyg field of a block: scripts/page-writing.php adds toolbar and code view
                 row.classList.add('html-editor');
                 const ta = document.createElement('textarea');

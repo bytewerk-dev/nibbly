@@ -2418,8 +2418,8 @@ CSS file roles:
 
 **Whitelist** (safely overwritable on upgrade):
 - `admin/` except `admin/config.php`
-- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
-- Core JS: `js/inline-editor.js`, `js/image-manager.js`, `js/revision-client.js`, `js/ai-copilot.js`
+- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
+- Core JS: `js/content-reference-picker.js`, `js/inline-editor.js`, `js/image-manager.js`, `js/revision-client.js`, `js/ai-copilot.js`
 - All Nibbly-Core CSS files (see table above)
 - `api/`, `cli/`, `examples/`
 - All `*.md` files except site-owned documentation
@@ -2430,6 +2430,7 @@ CSS file roles:
 - All language directories (`/de/`, `/en/`, etc.)
 - `admin/config.php`
 - Custom `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`
+- `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `templates/blocks/` (site modules and adapters)
 - `includes/site-handbook/` (site chapters for the editorial guide)
 - Site frontend JS (e.g. `js/main.js`, if present)
 - `css/website.css`, `css/fonts.css`, `css/page-*.css`
@@ -2702,3 +2703,10 @@ content migration is shipped with Core.
 Tests: `tests/page-directory-smoke.py`, `tests/page-directory-ui.test.cjs`,
 `tests/page-directory-browser-check.py`, plus existing page-language, move and
 writing checks. Browser fixtures contain neutral pages only.
+
+
+## Portable site modules and content references
+
+Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
+
+The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.

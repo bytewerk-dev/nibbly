@@ -848,6 +848,9 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/image-manager.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/revision-client.css'); ?>">
     <script src="<?php echo $_v('js/revision-client.js'); ?>"></script>
+    <script>window.NB_REFERENCE_STRINGS = <?php echo json_encode(array_filter(tAll(), static fn($key) => str_starts_with($key, 'reference.'), ARRAY_FILTER_USE_KEY), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;</script>
+    <link rel="stylesheet" href="<?php echo $_v('css/content-reference-picker.css'); ?>">
+    <script src="<?php echo $_v('js/content-reference-picker.js'); ?>"></script>
     <script src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>

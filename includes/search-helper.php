@@ -145,7 +145,7 @@ function nibblySearchPlainText(string $html): string {
 function nibblySearchPageText(array $data): string {
     $skip = ['page', 'lang', 'id', 'type', 'level', 'src', 'href', 'url', 'image', 'icon', 'class', 'style', 'path',
         'layout', 'form', 'nav', 'breadcrumb', 'seo', 'visibility', 'lastModified', 'template', 'alt', 'target', 'rel',
-        'status', 'variant', 'align', 'columns', 'size', 'color', 'background', 'width', 'height', 'date'];
+        'migration', 'migrationOriginalBody', 'migrationOriginalTitle', 'editorLayout', 'display', 'catalogExclude', 'status', 'variant', 'align', 'columns', 'size', 'color', 'background', 'width', 'height', 'date'];
     $parts = [];
     $walk = function ($value, string $key = '') use (&$walk, &$parts, $skip): void {
         if (is_array($value)) {

@@ -3471,6 +3471,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
     <link rel="stylesheet" href="../css/revision-client.css?v=<?php echo filemtime(__DIR__ . '/../css/revision-client.css'); ?>">
     <script src="../js/revision-client.js?v=<?php echo filemtime(__DIR__ . '/../js/revision-client.js'); ?>"></script>
+    <script>window.NB_REFERENCE_STRINGS = <?php echo json_encode(array_filter(tAll(), static fn($key) => str_starts_with($key, 'reference.'), ARRAY_FILTER_USE_KEY), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;</script>
+    <link rel="stylesheet" href="../css/content-reference-picker.css?v=<?php echo filemtime(__DIR__ . '/../css/content-reference-picker.css'); ?>">
+    <script src="../js/content-reference-picker.js?v=<?php echo filemtime(__DIR__ . '/../js/content-reference-picker.js'); ?>"></script>
     <link rel="stylesheet" href="../css/icon-motion.css?v=<?php echo filemtime(__DIR__ . '/../css/icon-motion.css'); ?>">
     <script type="module" src="../js/useanimations.js?v=<?php echo filemtime(__DIR__ . '/../js/useanimations.js'); ?>"></script>
     <script src="../js/icon-placement.js?v=<?php echo filemtime(__DIR__ . '/../js/icon-placement.js'); ?>"></script>

@@ -193,7 +193,7 @@ function nibblyNewsAllPosts(bool $fresh = false): array {
 /** Fields of the post index: enough to find, filter, sort, link and list posts, never their text. */
 const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'author', 'excerpt', 'image', 'imageAlt',
     'imageCaption', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
-    'wpId', 'lastModified', 'seo'];
+    'wpId', 'lastModified', 'seo', 'published', 'status'];
 
 /**
  * Index of all posts (hidden ones included), each with "_file": the fields of NIBBLY_NEWS_INDEX_FIELDS
@@ -213,7 +213,7 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         $maxMtime = max($maxMtime, (int)@filemtime($file));
         $bytes += (int)@filesize($file);
     }
-    $signature = count($files) . ':' . $maxMtime . ':' . $bytes;
+    $signature = sha1(implode(',', NIBBLY_NEWS_INDEX_FIELDS)) . ':' . count($files) . ':' . $maxMtime . ':' . $bytes;
 
     $cachePath = $dir . '.index-cache.json';
     if (!$fresh && is_file($cachePath)) {

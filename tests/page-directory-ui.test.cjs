@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const node=(id,parent=null,relatedParents=[])=>({id,parent,relatedParents,label:id,lang:'de'});
 const nodes=[node('root'),node('A','root'),node('A1','A'),node('A11','A1'),node('A2','A'),node('B','root'),node('extra','elsewhere',['A']),node('elsewhere','root')];
 const context=vm.createContext({sessionStorage:{getItem:()=>null},document:{getElementById:()=>({value:'de'}),addEventListener:()=>{}},pageListCache:{directory:nodes}});
-vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../admin/dashboard/scripts/page-directory.php'),'utf8'),context);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../admin/dashboard/scripts/page-directory.php'),'utf8').replace(/^<\?php.*?\?>\s*/,''),context);
 const directory=vm.runInContext('PageDirectory',context);
 const page=id=>({languages:{de:{directory:nodes.find(n=>n.id===id)}}});
 const outline=ids=>JSON.parse(JSON.stringify(directory.outline(ids.map(page),'de'))).map(r=>({id:r.page.languages.de.directory.id,depth:r.depth,context:r.context}));

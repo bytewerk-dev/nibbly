@@ -11,6 +11,12 @@ if (in_array($action, ['save', 'create-page', 'copy-page', 'delete-page', 'dupli
 
 // Authenticated dispatcher supplies shared helpers and request context.
 switch ($action) {
+    case 'list-content-references':
+        require_once dirname(__DIR__, 2) . '/includes/content-references.php';
+        $referenceLang = (string)($_GET['lang'] ?? (defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en'));
+        jsonResponse(true, nibblyContentReferenceCatalog(preg_match('/^[a-z]{2}$/', $referenceLang) ? $referenceLang : null));
+        break;
+
     case 'list-pages':
         jsonResponse(true, buildPageList());
         break;
@@ -556,8 +562,13 @@ switch ($action) {
 
         $filepath = CONTENT_PATH . $page . '.json';
         $existingData = file_exists($filepath) ? (json_decode(file_get_contents($filepath), true) ?: []) : [];
-        if(nibblyPageParseContentKey($page)!==null){
+        if(($directoryParts=nibblyPageParseContentKey($page))!==null){
             $contentData['siteId']=$existingData['siteId']??$page;
+            // First save of a legacy page must preserve its inferred ancestry.
+            if (!isset($contentData['structure']) && !isset($existingData['structure'])) {
+                $directoryNode=nibblyPageDirectory($directoryParts['lang'])[$contentData['siteId']]??null;
+                $contentData['structure']=['parent'=>$directoryNode['parent']??null,'relatedParents'=>$directoryNode['relatedParents']??[]];
+            }
             $contentData['structure']=$contentData['structure']??$existingData['structure']??[];
             $contentData['contentType']=$contentData['contentType']??$existingData['contentType']??'page';
             if($error=nibblyPageStructureValidate($contentData,$page))jsonResponse(false,null,$error);

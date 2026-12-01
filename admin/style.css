@@ -13625,3 +13625,9 @@ a.nb-comment-table__title:hover {
 @media(pointer:coarse){
     .nb-directory-tree .nb-directory-link,.nb-parent-picker__option { min-height:2rem; }
 }
+
+.ce-array-drag-handle { cursor:grab; touch-action:none; font-size:1.25rem; }
+.ce-array-drag-handle:active { cursor:grabbing; }
+.ce-array-item.is-dragging { opacity:.5; }
+.ce-array-item.is-drop-before { box-shadow:0 -3px 0 var(--nb-primary); }
+.ce-array-item.is-drop-after { box-shadow:0 3px 0 var(--nb-primary); }

@@ -18,7 +18,7 @@ def run(command, root):
 with tempfile.TemporaryDirectory(prefix="nibbly-suite-") as folder:
     root = copy_core(folder)
     php_files = sorted(root.rglob("*.php"))
-    js_files = sorted(path for directory in ("js", "admin", "tests") for path in (root / directory).rglob("*.js"))
+    js_files = sorted(path for directory in ("js", "admin", "tests") for path in (root / directory).rglob("*") if path.suffix in (".js", ".cjs"))
     # Syntax checks have no side effects; run them concurrently.
     with ThreadPoolExecutor(max_workers=8) as workers:
         list(workers.map(lambda p: run(["php", "-l", str(p)], root), php_files))
@@ -27,10 +27,10 @@ with tempfile.TemporaryDirectory(prefix="nibbly-suite-") as folder:
     for path in json_files:
         json.loads(path.read_text())
     print(f"PASS syntax: {len(php_files)} PHP, {len(js_files)} JavaScript, {len(json_files)} JSON files", flush=True)
-    tests = sorted(path for path in (root / "tests").glob("*-smoke.*") if path.name != "run-smoke.py")
+    tests = sorted((set((root / "tests").glob("*-smoke.*")) | set((root / "tests").glob("*.test.cjs"))) - {root / "tests/run-smoke.py"})
     failures = []
     for path in tests:
-        interpreter = {".php": "php", ".js": "node", ".py": sys.executable}.get(path.suffix)
+        interpreter = {".php": "php", ".js": "node", ".cjs": "node", ".py": sys.executable}.get(path.suffix)
         if interpreter:
             try:
                 print(run([interpreter, str(path)], root).strip(), flush=True)

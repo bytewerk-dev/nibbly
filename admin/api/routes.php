@@ -40,6 +40,7 @@ return [
     'keepalive' => 'dashboard',
     'dashboard-overview' => 'dashboard',
     'list-pages' => 'pages',
+    'list-content-references' => 'pages',
     'list-page-matches' => 'pages',
     'create-page' => 'pages',
     'copy-page' => 'pages',

@@ -9,6 +9,7 @@ const source = execFileSync('php', ['-r', `
     define('SITE_LANG_DEFAULT', 'de');
     $validDashboardTabs = ['home', 'content', 'settings'];
     function nbIcon(string $name): string { return ''; } // admin/dashboard.php provides the icons
+    include 'admin/dashboard/scripts/page-directory.php';
     include 'admin/dashboard/scripts/pages.php';
     include 'admin/dashboard/scripts/navigation.php';
 `], {cwd: resolve(__dirname, '..'), encoding: 'utf8'})
@@ -78,11 +79,13 @@ async function checkRoute(lang, slug, hashRoute, listFirst) {
         hash: hashRoute ? `#page/${pageKey}` : ''
     };
     const context = vm.createContext({
-        console, URLSearchParams,
+        console, URLSearchParams, requestAnimationFrame: callback => callback(),
         localStorage: {getItem() { return null; }},
+        sessionStorage: {getItem() { return null; }, setItem() {}},
+        dashboardListPages: {pages: 1},
         DOMParser: class { parseFromString() { return {querySelectorAll: () => []}; } },
         document: {getElementById: get, createElement: tag => new Element(tag), querySelectorAll: () => [], querySelector: () => null, addEventListener() {}},
-        window: {location, addEventListener() {}, fetch: async url => {
+        window: {location, scrollTo() {}, addEventListener() {}, fetch: async url => {
             if (url.includes('action=list-pages')) {
                 if (++listRequests === 1) return response(pageList);
                 await listReply.promise;

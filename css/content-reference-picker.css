@@ -1,0 +1,19 @@
+.nb-reference { display:grid; gap:16px; color:inherit; font-size:14px; }
+.nb-reference > label, .nb-reference-image > label { display:grid; gap:6px; font-weight:600; }
+.nb-reference select,.nb-reference input[type=text] { box-sizing:border-box; width:100%; min-width:0; padding:10px 12px; border:1px solid var(--nb-border, #bfc4ca); border-radius:6px; background:var(--nb-bg-elevated, #fff); color:var(--nb-text, #20242a); font:inherit; }
+.nb-reference fieldset { display:flex; flex-wrap:wrap; align-content:flex-start; gap:10px 18px; max-height:190px; overflow:auto; padding:12px; border:1px solid var(--nb-border, #d8dce1); border-radius:6px; }
+.nb-reference fieldset label { display:flex; gap:7px; align-items:center; margin:0; font-weight:400; cursor:pointer; }
+.nb-reference input[type=checkbox] { width:16px; height:16px; margin:0; }
+.nb-reference legend { font-weight:600; padding:0 4px; }
+.nb-reference small { display:block; font-size:12px; font-weight:400; line-height:1.45; color:var(--nb-text-muted, #636b76); }
+.nb-reference button { width:fit-content; padding:8px 12px; border:1px solid var(--nb-border, #bdc4ce); border-radius:6px; background:var(--nb-bg-elevated, #fff); color:var(--nb-text, #283449); font:inherit; cursor:pointer; }
+.nb-reference button:hover { background:var(--nb-primary-subtle, #f0f3f7); }
+.nb-reference :focus-visible { outline:2px solid var(--nb-primary, #4b75bb); outline-offset:2px; }
+.nb-reference-image { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.nb-reference-image > strong,.nb-reference-image > small,.nb-reference-image > label { flex-basis:100%; }
+.nb-reference-image img { width:140px; height:94px; object-fit:contain; background:var(--nb-bg, #f1f3f5); border-radius:5px; }
+.nb-reference-warning { padding:10px; background:#fff3d6; color:#634500; border-radius:5px; font-size:13px; }
+.nb-reference > *, .nb-reference fieldset, .nb-reference fieldset label { min-width:0; max-width:100%; box-sizing:border-box; }
+.nb-reference fieldset label { line-height:1.45; }
+.nb-reference fieldset input { flex-shrink:0; }
+.nb-reference fieldset span { overflow-wrap:anywhere; }

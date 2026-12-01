@@ -1,3 +1,4 @@
+<?php if (!defined('NIBBLY_DASHBOARD')) { http_response_code(404); exit; } ?>
 /* Rubric navigation is a view over the same identities used by the public site. */
 const PageDirectory = (() => {
     let state; try { state=JSON.parse(sessionStorage.getItem('nb-page-directory')||'null'); } catch (_) {}

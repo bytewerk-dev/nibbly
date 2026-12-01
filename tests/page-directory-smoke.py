@@ -8,9 +8,13 @@ with tempfile.TemporaryDirectory(prefix='nibbly-directory-') as folder:
  write_json(site.root/'content/content-types.json',types)
  for name,ctype in [('knowledge','page'),('expertise','expertise'),('cases','legal-case')]:
   write_json(site.root/f'content/pages/en_{name}.json',{'page':'en_'+name,'lang':'en','path':name,'title':name,'siteId':'id-'+name,'contentType':'page','structure':{'parent':None if name=='knowledge' else 'id-knowledge','childType':ctype}})
+ write_json(site.root/'content/pages/en_knowledge__legacy.json',{'page':'en_knowledge__legacy','lang':'en','title':'Legacy child','sections':[]})
  site.start()
  try:
   admin=Client(site).login()
+  legacy=admin.api('load',page='en_knowledge__legacy')[1]
+  assert admin.api('save',page='en_knowledge__legacy',revision=legacy['revision'],content=json.dumps(legacy['data']))[0]==200
+  assert admin.api('load',page='en_knowledge__legacy')[1]['data']['structure']['parent']=='id-knowledge'
   code,created=admin.api('create-page',lang='en',slug='expertise/new-entry',title='New expertise',parentId='id-expertise')
   assert code==200,created
   key=created['data']['page'];loaded=admin.api('load',page=key)[1];d=loaded['data'];identity=d['siteId']
