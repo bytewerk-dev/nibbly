@@ -3257,5 +3257,6 @@
     "seo_bulk.parallelism": "Gleichzeitige Anfragen:",
     "seo_bulk.content_hint": "Textvorschläge aus den Inhaltshinweisen. Vorher und Nachher vergleichen und einzelne Änderungen abwählen. Erst „Ausgewählte Änderungen übernehmen“ speichert – mit Backup je Datei. Fakten, Bilder und strukturelle Aufgaben müssen gegebenenfalls redaktionell geklärt werden.",
     "seo_bulk.content_review": "Textänderungen",
-    "seo_bulk.seo_review": "SEO-Vorschläge"
+    "seo_bulk.seo_review": "SEO-Vorschläge",
+    "seo_bulk.resume": "Fortsetzen"
 }

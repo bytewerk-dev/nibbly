@@ -3257,5 +3257,6 @@
     "seo_bulk.parallelism": "Concurrent requests:",
     "seo_bulk.content_hint": "Text suggestions from content notes. Compare before and after and deselect individual edits. Only “Apply selected changes” saves, with a backup per file. Facts, images and structural work may require editorial action.",
     "seo_bulk.content_review": "Text changes",
-    "seo_bulk.seo_review": "SEO suggestions"
+    "seo_bulk.seo_review": "SEO suggestions",
+    "seo_bulk.resume": "Resume"
 }
