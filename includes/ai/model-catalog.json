@@ -2,11 +2,12 @@
     "openai-compatible": {
         "baseUrl": "https://api.openai.com/v1",
         "text": {
-            "chat": "gpt-6.1-sol",
+            "chat": "gpt-6.2-sol",
             "text": "gpt-6-luna",
             "suggestions": [
-                "gpt-6.1-sol",
+                "gpt-6.2-sol",
                 "gpt-6-luna",
+                "gpt-6.1-sol",
                 "gpt-4.1-mini",
                 "gpt-4.1"
             ]
@@ -29,9 +30,11 @@
     "openrouter": {
         "baseUrl": "https://openrouter.ai/api/v1",
         "text": {
-            "chat": "openai/gpt-4.1-mini",
-            "text": "openai/gpt-4.1-mini",
+            "chat": "openai/gpt-6.2-sol",
+            "text": "openai/gpt-6-luna",
             "suggestions": [
+                "openai/gpt-6.2-sol",
+                "openai/gpt-6-luna",
                 "openai/gpt-4.1-mini",
                 "openai/gpt-4.1",
                 "anthropic/claude-sonnet-4-6",
