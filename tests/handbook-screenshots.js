@@ -41,6 +41,13 @@ function seedDirectoryExamples() {
     const root = process.env.HANDBOOK_ROOT;
     if (!root || !path.basename(root).startsWith('nibbly-handbook-')) throw Error('Expected disposable handbook fixture');
     const write = (file, data) => fs.writeFileSync(path.join(root, file), JSON.stringify(data));
+    // A second, disposable account makes all user actions visible in the guide.
+    const users=JSON.parse(fs.readFileSync(path.join(root,'content/users.json'),'utf8'));
+    if(!users.users.some(user=>user.id==='handbook-editor')) {
+        users.users.push({...users.users[0],id:'handbook-editor',username:lang==='de'?'redaktion':'editor',
+            email:'editor@example.test',role:'editor',lastLogin:null,resetToken:null,resetTokenExpiry:null});
+        write('content/users.json',users);
+    }
     write('content/content-types.json', {section:{label:{de:'Rubrikseite',en:'Section page'},fieldLabels:{featured:{de:'Empfohlene Inhalte',en:'Recommended content'}}}});
     for (const language of [lang,other]) {
         const de=language==='de', prefix=language+'_';

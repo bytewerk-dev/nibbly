@@ -517,9 +517,9 @@
                     ${issues.length ? `<span class="section-issue-badge" title="${escapeHtml(issues.join('\n'))}">${escapeHtml(issueLabel)}</span>` : ''}
                 </div>
                 <div class="section-actions">
-                    <button class="btn btn-sm btn-secondary" onclick="moveSection(${index}, -1)">&#8593;</button>
-                    <button class="btn btn-sm btn-secondary" onclick="moveSection(${index}, 1)">&#8595;</button>
-                    <button type="button" class="btn btn-sm btn-secondary section-delete-btn" onclick="deleteSection(${index})" title="${t('section.delete')}" aria-label="${t('section.delete')}">${icon('trash', 14)}</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_up')}" aria-label="${t('news.block_up')}" onclick="moveSection(${index}, -1)">&#8593;</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_down')}" aria-label="${t('news.block_down')}" onclick="moveSection(${index}, 1)">&#8595;</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action nb-icon-action--danger section-delete-btn" onclick="deleteSection(${index})" title="${t('section.delete')}" aria-label="${t('section.delete')}">${icon('trash', 14)}</button>
                 </div>
             </div>
             <div class="section-fields">${content}</div>

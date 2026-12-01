@@ -2493,13 +2493,13 @@
         // Action buttons
         const actions = document.createElement('div');
         actions.className = 'ce-array-item-actions';
-        actions.innerHTML = `<button class="btn btn-sm btn-secondary" onclick="moveArrayItem('${basePath}', ${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn btn-sm btn-secondary" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
-            <button class="btn btn-sm btn-danger" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
+        actions.innerHTML = `<button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_up')}" aria-label="${t('news.block_up')}" onclick="moveArrayItem('${basePath}', ${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_down')}" aria-label="${t('news.block_down')}" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn btn-sm btn-secondary nb-icon-action nb-icon-action--danger" title="${t('btn.delete')}" aria-label="${t('btn.delete')}" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
         header.appendChild(actions);
         const handle = document.createElement('button');
         handle.type = 'button';
-        handle.className = 'btn btn-sm btn-secondary ce-array-drag-handle';
+        handle.className = 'btn btn-sm btn-secondary nb-icon-action ce-array-drag-handle';
         handle.textContent = '⠿';
         handle.title = handle.ariaLabel = t('drag_reorder');
         handle.addEventListener('pointerdown', () => { div.draggable = true; });

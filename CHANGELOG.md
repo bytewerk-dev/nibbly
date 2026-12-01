@@ -23,6 +23,8 @@ Git milestones and the gaps in publication records.
 
 ### Fixed
 
+- Dashboard icon actions: list and section movement buttons are square and follow the configured button radius. Delete actions use the shared red trash icon on a neutral surface; user deletion has the same height as the adjacent actions. Updated German/English handbook screenshots.
+
 - Existing imported news posts without dates remain editable; newly created or previously dated posts still require a date.
 - Site module field dialogs remain accessible even when their fields are inferred from nested data.
 - Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.

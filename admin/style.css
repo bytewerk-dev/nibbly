@@ -13631,3 +13631,27 @@ a.nb-comment-table__title:hover {
 .ce-array-item.is-dragging { opacity:.5; }
 .ce-array-item.is-drop-before { box-shadow:0 -3px 0 var(--nb-primary); }
 .ce-array-item.is-drop-after { box-shadow:0 3px 0 var(--nb-primary); }
+
+/* Shared compact icon actions: same height as neighbouring small text buttons.
+   Keep this after preset styles so their text-button padding cannot distort the square. */
+.btn.btn-sm.nb-icon-action {
+    box-sizing: border-box;
+    flex: none;
+    width: var(--nb-control-h-sm);
+    min-width: var(--nb-control-h-sm);
+    height: var(--nb-control-h-sm);
+    min-height: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--editor-btn-radius, var(--nb-radius-md));
+    line-height: 1;
+}
+.btn.nb-icon-action > svg { display: block; flex: none; }
+/* Destructive icon actions retain the neutral secondary-button surface. */
+.btn.btn-secondary.nb-icon-action--danger,
+.btn.btn-secondary.nb-icon-action--danger:hover,
+.btn.btn-secondary.nb-icon-action--danger:active {
+    color: var(--nb-danger);
+}
