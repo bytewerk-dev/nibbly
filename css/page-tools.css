@@ -43,3 +43,7 @@
 .nb-pt-actions { display:flex;flex-wrap:wrap;gap:8px; }
 .nb-pt-missing-image { border-left:3px solid var(--nb-primary,#4158a0);padding-left:12px; }
 @media(max-width:600px) { .nb-page-tools{padding:0}.nb-pt-dialog{height:100dvh;max-height:100dvh;border-radius:0}.nb-pt-dialog>header,.nb-pt-dialog>footer{padding:12px 16px}.nb-pt-dialog>nav{padding:0 16px 12px;gap:4px}.nb-pt-dialog>nav button{padding:7px 8px;font-size:13px}.nb-pt-body{padding:8px 16px 16px}.nb-pt-diff{grid-template-columns:1fr}.nb-pt-dialog>footer{flex-wrap:wrap}.nb-pt-status{width:100%} }
+
+.nb-pt-seo-proposal:empty{display:none}
+.nb-pt-box{padding:16px;border:1px solid var(--nb-border,#d7dbe0);border-radius:var(--nb-radius-md,6px);background:var(--nb-surface-panel,var(--nb-bg-elevated,var(--nb-bg,#fff)));margin:14px 0}
+.nb-page-tools .nb-pt-box>h3:first-child{margin-top:0}.nb-pt-box>.nb-pt-field:last-child{margin-bottom:0}.nb-page-tools details.nb-pt-box{margin:14px 0}
