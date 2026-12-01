@@ -10263,6 +10263,7 @@ button.icon-manager-card__preview,
 /* --- Form rows: label left, field right (WordPress form-table), from 1100px --- */
 .settings-panel .settings-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
 .settings-panel .settings-form select,
+.settings-panel .settings-form .nb-combobox,
 .settings-panel .settings-form textarea {
     max-width: 40rem;
 }
