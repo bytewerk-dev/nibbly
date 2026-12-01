@@ -1190,6 +1190,7 @@
 
     var AI_IMPORTANT_VENDORS = ['anthropic', 'openai', 'google', 'mistralai'];
     function aiModelVendor(model) { return String(model).split('/')[0].toLowerCase(); }
+    function aiIsInteractiveModel(model) { return !/:batch(?:$|:)/i.test(String(model)); }
     function aiModelVendorLabel(vendor) {
         return ({ anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', mistralai: 'Mistral',
             'meta-llama': 'Meta', 'x-ai': 'xAI', deepseek: 'DeepSeek', qwen: 'Qwen' })[vendor] || vendor;
@@ -1214,8 +1215,9 @@
             || (currentAiSettings && currentAiSettings.provider) || 'openai-compatible';
         var preset = AI_TEXT_MODEL_PRESETS[provider] || AI_TEXT_MODEL_PRESETS['openai-compatible'];
         // The provider's own list wins once it is loaded; the presets are the fallback.
-        if (provider !== 'openrouter' && aiLiveModels[provider] && aiLiveModels[provider].length) return aiLiveModels[provider].slice();
-        var models = preset.suggestions.slice();
+        var models = provider !== 'openrouter' && aiLiveModels[provider]?.length
+            ? aiLiveModels[provider].slice() : preset.suggestions.slice();
+        models = models.filter(aiIsInteractiveModel);
         if (provider === 'openrouter') {
             if (aiById('aiImportantVendorsOnly')?.checked !== false) {
                 models = models.filter(function(model) { return AI_IMPORTANT_VENDORS.includes(aiModelVendor(model)); });
@@ -1451,10 +1453,10 @@
         var id = aiImageServiceId();
         var entry = AI_IMG.services[id];
         if (!entry) return [];
-        if (entry.catalogModels) return (AI_IMAGE_MODEL_OPTIONS[id] || []).map(function(option) { return option.value; });
+        if (entry.catalogModels) return (AI_IMAGE_MODEL_OPTIONS[id] || []).map(function(option) { return option.value; }).filter(aiIsInteractiveModel);
         var ids = (entry.models || []).map(function(model) { return model.id; });
         ((aiLiveImageModels[id] || {}).models || []).forEach(function(model) { if (ids.indexOf(model.id) === -1) ids.push(model.id); });
-        return ids;
+        return ids.filter(aiIsInteractiveModel);
     }
 
     function aiLoadLiveImageModels(id, refresh) {

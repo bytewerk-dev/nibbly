@@ -38,7 +38,7 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#aiChatModel').inputValue(),original);
   const filter=page.locator('#aiImportantVendorsOnly');assert.equal(await filter.isChecked(),true);
   await page.evaluate(()=>{
-   aiOpenRouterModelsCache.textModels=['qwen/new','openai/new','google/new','anthropic/new','mistralai/new','anthropic/older'].map(id=>({id}));
+   aiOpenRouterModelsCache.textModels=['qwen/new','openai/new','google/new','anthropic/new','mistralai/new','anthropic/older','openai/new:batch','anthropic/new:batch','qwen/new:batch'].map(id=>({id}));
    applyOpenRouterModels();
   });
   const expected=['anthropic/new','anthropic/older','openai/new','google/new','mistralai/new'];
