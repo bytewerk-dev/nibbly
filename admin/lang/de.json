@@ -3250,7 +3250,7 @@
     "seo_bulk.limit_hint": "Bitte höchstens 25 bzw. 50 Einträge auswählen.",
     "seo_bulk.select_notes": "Nächste Hinweise auswählen",
     "seo_bulk.content_create": "Textänderungen vorbereiten",
-    "seo_bulk.include_notes": "Inhaltshinweise für Textänderungen auswählen",
+    "seo_bulk.include_notes": "Für KI-Textvorschläge auswählen",
     "seo_bulk.open_content": "Textvorschau öffnen",
     "seo_bulk.content_change": "Textänderung",
     "seo_bulk.unresolved": "Noch redaktionell zu klären",

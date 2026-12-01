@@ -3250,7 +3250,7 @@
     "seo_bulk.limit_hint": "Please select no more than 25 or 50 entries.",
     "seo_bulk.select_notes": "Select next notes",
     "seo_bulk.content_create": "Prepare text changes",
-    "seo_bulk.include_notes": "Select content notes for text changes",
+    "seo_bulk.include_notes": "Select for AI text suggestions",
     "seo_bulk.open_content": "Open text review",
     "seo_bulk.content_change": "Text change",
     "seo_bulk.unresolved": "Still requires editorial work",

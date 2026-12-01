@@ -24,3 +24,5 @@
 /* Reuse the theme notice layout with its red palette. */
 .nb-bulk-recent{--nb-warning-subtle:var(--nb-danger-subtle);--nb-warning:var(--nb-danger);--nb-warning-text:var(--nb-danger-text);--nb-warning-text-strong:var(--nb-danger-text)}
 .nb-bulk-recent .info-banner__inner{grid-template-columns:22px minmax(0,1fr)}
+
+.nb-bulk-note-choice{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.nb-bulk-note-choice label{display:inline-flex;align-items:center;gap:9px;line-height:1.4;cursor:pointer}.nb-bulk-note-choice input[type=checkbox]{margin:0}
