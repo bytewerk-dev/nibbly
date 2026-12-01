@@ -453,7 +453,7 @@
                 break;
             case 'checkbox':
                 content += `<div class="form-group ${fieldClass}">
-                    <label><input type="checkbox" class="section-field" data-key="${field.key}"${section[field.key] ? ' checked' : ''}> ${field.label}</label>
+                    <label class="checkbox-label"><input type="checkbox" class="section-field" data-key="${field.key}"${section[field.key] ? ' checked' : ''}><span>${field.label}</span></label>
                 </div>`;
                 break;
             case 'image':
