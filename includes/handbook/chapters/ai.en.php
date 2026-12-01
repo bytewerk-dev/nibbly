@@ -18,6 +18,15 @@
   <div><dt>Featured image</dt><dd>Choose an image from the media library and edit its alternative text. News also provides photo credit and lead image display settings. Content images remain editable in their blocks. Suitable entry types get a hint when a featured image is missing. <b>Develop an image idea with AI</b> first suggests an editable prompt. Only <b>Generate image</b> starts an image job. Select the result as the featured image and save separately. Verify the suggested alternative text against the finished image. Closing the tools does not cancel an active job; its result remains available in the media library.</dd></div>
 </dl>
 
+<h3>Edit SEO for multiple entries</h3>
+<div class="hb-prose">
+  <p>In the <b>Pages</b> and <b>News</b> lists, choose <b>Edit SEO in bulk</b>. All matches in the current list are initially selected, including subsequent pages. Deselect individual entries, or switch to all pages or news and filter by content type, language and status. Custom page types are included in the content type filter.</p>
+  <p>The default fills missing SEO titles and descriptions only. You can include social sharing text and answer summaries, or choose to suggest replacements for existing fields. <b>Prepare job</b> saves the selection only. <b>Generate / resume suggestions</b> starts requests using the configured Text/SEO model and its usage limits.</p>
+  <p>Review old and proposed values together, then deselect unwanted entries. Content advice appears separately. <b>Apply selected changes</b> saves the SEO fields. Each changed file gets its own verified backup immediately before saving. A failed backup prevents that file from being changed. Backups are available in the normal page or news history, with the configured retention policy.</p>
+  <p>Individual errors do not stop the remaining entries. A concurrent content change causes a conflict; prepare a new job for that entry. Pausing or closing stops after the current request. <b>Resume saved jobs</b> lists your recent jobs. They do not continue by themselves while the window is closed. Retrying an interrupted AI request is explicit and may incur another charge.</p>
+  <p>The general chat can prepare the same workflow, for example: “Fill missing SEO settings for all news posts.” Its link opens the preselected form without starting generation or saving content. Bulk SEO preserves content, URLs, publication and indexing settings.</p>
+</div>
+
 <?php if ($hb->isAdmin): ?>
 <?php echo $hb->shot('settings-ai.webp', 'AI settings with provider, API key, features and limits', '<b>AI settings.</b> Provider and key, which features are active, monthly budget and what editors may do.'); ?>
 <dl class="hb-fields">

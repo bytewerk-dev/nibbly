@@ -416,6 +416,9 @@
             }
             return true;
         });
+        window.NB_SEO_LISTS ||= {};
+        window.NB_SEO_LISTS.typeLabels = data.contentTypes || {};
+        window.NB_SEO_LISTS.pages = pageListSearchScope === 'content' && pageListSearchQuery && pageListContentMatches === null ? null : visiblePages.filter(p=>p.languages[viewLang]?.exists).map(p=>pageContentKey(viewLang,pageVersionSlug(p,viewLang)));
         renderPageFilterLinks(document.getElementById('pageFilterLinks'), false);
         const pageSize = getDashboardPageSize();
         const outlinedPages=PageDirectory.outline(visiblePages,viewLang);

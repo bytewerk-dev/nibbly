@@ -19,6 +19,7 @@ def call(name, **arguments):
 
 # What the "model" answers to which user message (the last one).
 SCRIPT = {
+    "bulk-seo": [call("prepare_bulk_seo", kind="news", mode="missing")],
     "dark": [call("change_setting", setting="adminTheme", value="dark")],
     "light": [call("change_setting", setting="adminTheme", value="light")],
     "blue": [call("change_setting", setting="accentColor", value="#1E40AF")],
@@ -94,6 +95,11 @@ with tempfile.TemporaryDirectory(prefix="nibbly-dash-") as folder:
         assert admin.api("ai-copilot-context", mode="dashboard")[1]["data"]["dashboardActions"] is True
         assert admin.api("ai-copilot-context")[1]["data"]["dashboardActions"] is False, "only in the dashboard assistant"
 
+        data = chat(admin, "bulk-seo")
+        assert data["actions"][0]["type"] == "link" and "seoKind=news" in data["actions"][0]["url"], data
+        assert not list((root / "content/ai-agent/seo-jobs").glob("*.json")), "chat does not create or run a bulk job"
+        admin = Client(site).login("admin")
+
         # A change of the look becomes a card, nothing is changed
         data = chat(admin, "dark")
         assert data["actions"] == [{"type": "noop", "title": "Dashboard theme is already Dark."}], data["actions"]
@@ -133,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-dash-") as folder:
         data = chat(admin, "How do I add a page?")
         assert data["actions"] == [] and data["reply"] == "plain answer"
         sent = requests[0]
-        assert sorted(t["function"]["name"] for t in sent["tools"]) == ["change_setting", "open_section", "show_location"], sent["tools"]
+        assert sorted(t["function"]["name"] for t in sent["tools"]) == ["change_setting", "open_section", "prepare_bulk_seo", "show_location"], sent["tools"]
         assert "Dashboard actions" in sent["messages"][0]["content"]
         assert "Dashboard map" in sent["messages"][0]["content"] and "set_admin_language" in sent["messages"][0]["content"], "the model knows where things are"
         assert "system language" in json.dumps(sent["tools"]), "the tool says that the system language is the dashboard language"
@@ -168,7 +174,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-dash-") as folder:
         data = chat(editor, "dark")
         assert [(a["type"], a["restricted"]) for a in data["actions"]] == [("link", True)] and data["reply"], data
         sent = requests[0]
-        assert [t["function"]["name"] for t in sent["tools"]] == ["open_section", "show_location"], "editors are not even offered the settings tool"
+        assert [t["function"]["name"] for t in sent["tools"]] == ["open_section", "show_location", "prepare_bulk_seo"], "editors are not even offered the settings tool"
         assert "set_admin_language" not in json.dumps(sent["tools"]), "the language setting is not even a topic for editors"
         # an editor who asks for the language: told that it is for administrators, no link into a page they cannot use
         data = chat(editor, "Stell die Systemsprache auf Englisch")

@@ -75,8 +75,8 @@
         caret.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
         button.appendChild(caret);
 
-        // The list lives on <body> with fixed positioning so it can never be
-        // clipped by overflow/transform containers (modals, tables).
+        // Keep fixed positioning, but a native modal dialog must own its list:
+        // body-level popups are behind the top layer and inert while it is open.
         var list = document.createElement('div');
         list.className = 'nb-select__list';
         list.setAttribute('role', 'listbox');
@@ -86,7 +86,7 @@
 
         wrap.appendChild(button);
         wrap.appendChild(select);
-        document.body.appendChild(list);
+        (select.closest('dialog') || document.body).appendChild(list);
 
         select.classList.add('nb-select__native');
         select.setAttribute('tabindex', '-1');

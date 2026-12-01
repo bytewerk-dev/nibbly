@@ -115,6 +115,7 @@
     }
 
     function renderNewsList() {
+        window.NB_SEO_LISTS ||= {}; window.NB_SEO_LISTS.news = [];
         const tbody = document.getElementById('newsListBody');
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
         const otherLangs = Object.keys(SITE_LANGUAGES).filter(lang => lang !== newsViewLang);
@@ -151,6 +152,7 @@
 
         tbody.innerHTML = '';
         const pageSize = getDashboardPageSize();
+        window.NB_SEO_LISTS.news = newsSearchScope === 'content' && newsSearchQuery && newsContentMatches === null ? null : sortedSlugs.map(slug=>'news:' + primaryPost(slug).id);
         const paged = pageSlice(sortedSlugs, 'news', pageSize);
         renderAdminListFooter('newsListFooter', 'news', sortedSlugs.length, pageSize, renderNewsList, 'newsListFooterTop');
         if (sortedSlugs.length === 0) {

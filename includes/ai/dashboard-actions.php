@@ -18,6 +18,7 @@
 
 require_once __DIR__ . '/agent/tool-gateway.php';
 require_once __DIR__ . '/nibbly-map.php';
+require_once __DIR__ . '/seo-bulk-link.php';
 require_once __DIR__ . '/agent/safety.php';
 
 const NIBBLY_DASHBOARD_SETTINGS = ['adminTheme', 'primaryColor', 'accentColor', 'adminLanguage'];
@@ -69,6 +70,7 @@ function nibblyDashboardActionTools(bool $isAdmin, bool $aiEnabled): array {
             ]]
         ];
     }
+    if ($aiEnabled) $tools[] = nibblySeoBulkTool();
     return $tools;
 }
 
@@ -174,6 +176,9 @@ function nibblyDashboardLocationCard(string $entryId, bool $isAdmin, string $lea
  * @return array|null null when the call is not allowed or malformed
  */
 function nibblyDashboardActionFromCall(string $name, array $arguments, bool $isAdmin, bool $aiEnabled, array $current = []): ?array {
+    if ($name === 'prepare_bulk_seo' && $aiEnabled) {
+        try { $link=nibblySeoBulkLink($arguments); return ['type'=>'link','url'=>$link['url'],'title'=>$link['title'],'detail'=>$link['note']]; } catch (InvalidArgumentException $e) { return null; }
+    }
     if ($name === 'show_location') {
         $topic = (string)($arguments['topic'] ?? '');
         if (!in_array($topic, nibblyMapToolIds($isAdmin), true)) return null;

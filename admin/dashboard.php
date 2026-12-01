@@ -3564,5 +3564,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     };
     </script>
     <script src="../js/page-tools.js?v=<?php echo filemtime(__DIR__ . '/../js/page-tools.js'); ?>"></script>
+    <?php if ($aiFeaturesEnabled): ?>
+    <script>window.NB_SEO_BULK_QUERY = <?php echo json_encode(array_intersect_key($_GET, array_flip(['seoBulk','seoKind','seoMode','seoType','seoLang','seoStatus'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
+    <link rel="stylesheet" href="../css/seo-bulk.css?v=<?php echo filemtime(__DIR__ . '/../css/seo-bulk.css'); ?>">
+    <script src="../js/seo-bulk.js?v=<?php echo filemtime(__DIR__ . '/../js/seo-bulk.js'); ?>"></script>
+    <?php endif; ?>
 </body>
 </html>
