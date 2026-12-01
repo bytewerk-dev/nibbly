@@ -414,7 +414,9 @@
     function sectionFieldsHtml(section, def) {
         let content = '';
         if (!def || !def.fields) return content;
+        const imageColumns = section.type === 'image' ? { media: [], options: [] } : null;
         for (const field of def.fields) {
+        const fieldStart = content.length;
         const val = escapeHtml(section[field.key] ?? '');
         const fieldClass = 'section-field-group section-field-group--' + String(field.key || 'field').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
         switch (field.type) {
@@ -477,7 +479,9 @@
                 </div>`;
                 break;
         }
+        if (imageColumns) imageColumns[['src', 'image', 'lightbox'].includes(field.key) ? 'media' : 'options'].push(content.slice(fieldStart));
         }
+        if (imageColumns) return `<div class="nb-image-fields-media">${imageColumns.media.join('')}</div><div class="nb-image-fields-options">${imageColumns.options.join('')}</div>`;
         return content;
     }
 

@@ -13721,23 +13721,17 @@ details[open] > summary::before { transform: rotate(90deg); }
     .nb-list-thumbnail-settings { grid-template-columns: 1fr; }
 }
 
-/* Compact image blocks: use the space beneath the preview for display options. */
-.section-item[data-type="image"] .section-fields > .form-group > label:not(.checkbox-label){margin-bottom:var(--nb-space-1,4px)}
-.section-item[data-type="image"] .section-fields > .form-group{min-width:0}
+/* Content editor: one label-to-control distance for all block fields. */
+.section-fields{--nb-editor-label-gap:var(--nb-space-1,4px)}
+.section-fields .form-group > label:not(.checkbox-label){margin-bottom:var(--nb-editor-label-gap)}
+/* Independent image columns keep the right-hand fields tightly stacked. */
 .section-item[data-type="image"] .section-fields,
 .nb-writing-view .section-item[data-type="image"] .section-fields,
-.nb-news-blocks .section-item[data-type="image"] .section-fields{gap:var(--nb-space-2,8px) var(--nb-space-4,16px)}
-.section-item[data-type="image"] .section-field-group--src,
-.section-item[data-type="image"] .section-field-group--image,
-.nb-writing-view .section-item[data-type="image"] .section-field-group--src{grid-column:1;grid-row:1 / span 3}
-.section-item[data-type="image"] .section-field-group--alt{grid-column:2;grid-row:1}
-.section-item[data-type="image"] .section-field-group--caption{grid-column:2;grid-row:2}
-.section-item[data-type="image"] .section-field-group--credit{grid-column:2;grid-row:3}
-.section-item[data-type="image"] .section-field-group--width{grid-column:1;grid-row:4}
-.section-item[data-type="image"] .section-field-group--align{grid-column:2;grid-row:4}
-.section-item[data-type="image"] .section-field-group--lightbox{grid-column:1;grid-row:5}
+.nb-news-blocks .section-item[data-type="image"] .section-fields{gap:var(--nb-space-4,16px)}
+.nb-image-fields-media,.nb-image-fields-options{display:flex;flex-direction:column;align-items:stretch;gap:var(--nb-space-2,8px);min-width:0}
+.section-item[data-type="image"] .section-fields .form-group{min-width:0;margin:0}
+.section-item[data-type="image"] .section-fields .checkbox-label{margin:0}
 @media(max-width:700px){
  .section-item[data-type="image"].is-open .section-fields{display:block}
- .section-item[data-type="image"] .section-fields > .form-group{grid-column:auto;grid-row:auto;margin-bottom:var(--nb-space-3,12px)}
- .section-item[data-type="image"] .section-fields > .form-group:last-child{margin-bottom:0}
+ .nb-image-fields-media{margin-bottom:var(--nb-space-3,12px)}
 }
