@@ -2122,6 +2122,9 @@ function nibblyPagePathFromMapping($path, string $lang, string $defaultLang): ?s
  * version has no entry in "languages"; "targetSlugs" names the path the mapping intends for it.
  */
 function buildPageList() {
+    require_once dirname(__DIR__,2).'/includes/page-directory.php';
+    $directory=nibblyPageDirectory();
+    $directoryByPage=array_column($directory,null,'page');
     global $SITE_LANGUAGES;
     $allLangs = array_keys($SITE_LANGUAGES);
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : $allLangs[0];
@@ -2153,6 +2156,7 @@ function buildPageList() {
             'lastModified' => $lastModified,
             'visibility' => ($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public',
             'seoHealth' => buildPageSeoHealth($lang, $slug, is_array($data) ? $data : []),
+            'directory' => $directoryByPage[$basename] ?? null,
         ];
     }
 
@@ -2228,6 +2232,7 @@ function buildPageList() {
                     'lastModified' => $langData[$lang]['lastModified'],
                     'visibility' => $langData[$lang]['visibility'],
                     'seoHealth' => $langData[$lang]['seoHealth'],
+                    'directory' => $langData[$lang]['directory'],
                 ];
             }
         }
@@ -2264,5 +2269,8 @@ function buildPageList() {
         'pages' => $pages,
         'languages' => $SITE_LANGUAGES,
         'defaultLang' => $defaultLang,
+        'directory' => array_values($directory),
+        'contentTypes' => nibblyPageTypes(),
+        'directoryGroups' => nibblyPageDirectoryGroups(),
     ];
 }

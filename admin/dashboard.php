@@ -112,7 +112,7 @@ function nbDashboardIconPaths(): array {
         'handbook' => 'book-open', 'image' => 'image', 'comment' => 'message-square',
         'bookmark' => 'bookmark', 'logout' => 'log-out', 'user' => 'user',
         'users' => 'users', 'clock' => 'clock', 'archive' => 'archive',
-        'news' => 'file-text', 'newsletter' => 'send', 'collapse' => 'sidebar',
+        'file' => 'file-text', 'news' => 'file-text', 'newsletter' => 'send', 'collapse' => 'sidebar',
         'icons' => 'grid', 'back' => 'arrow-left', 'duplicate' => 'copy',
         'download' => 'download', 'upload' => 'upload', 'refresh' => 'refresh',
     ];
@@ -3481,6 +3481,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-writing.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/pages.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/page-directory.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/media.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-actions.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/navigation.php'; ?>

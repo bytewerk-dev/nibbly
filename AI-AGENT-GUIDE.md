@@ -2672,3 +2672,33 @@ Validation: `python3 tests/page-writing-smoke.py`; add `--serve` for the isolate
 fixture (single text, multiple blocks, empty sections and custom JSON). Moving a page
 (`move-page`: rename with subpages, link rewrite, menus, redirect rule) is covered by
 `python3 tests/page-move-smoke.py`.
+
+## Editorial page directory
+
+The dashboard page list has a section tree, a current-location trail, and a compact
+search/filter row. Selecting a branch filters its descendants; selecting a leaf
+shows that page's row. Editing is a separate action. The trail's **All content**
+clears selection and filters. **Limit search to the current selection** appears
+only for a selected page/section and is checked by default. Title/content search
+is independent of that scope. Expansion and list context survive editor visits.
+
+`includes/page-directory.php` is the shared identity/hierarchy service. Pages may
+store `siteId`, `contentType` and `structure: {parent, relatedParents, order, label,
+childType, shortcut}`. Parent values reference IDs, not copied URLs. Old pages
+without `structure` infer a provisional parent from nested paths without writes.
+Explicit assignment does not rename a page. The separate move action keeps the
+identity and redirects the old address. Cycles and deletion of assigned parents
+are rejected; duplicate/translated copies receive distinct identities.
+
+Core types are `page` and `section`. Site-owned `content/content-types.json` adds
+types with `label`, `newLabel`, `defaults`, `htmlFields` and `fieldLabels`. Labels
+can be strings or `{en: ..., de: ...}` maps. Defaults must not replace the new
+page's identity, title, language or parent. Do not hardcode a customer's types in
+Core. Optional `content/page-directory-groups.json` is an array of
+`{label, pages: [rootPageId, ...]}`; it groups roots visually without changing
+ancestry or addresses. Unassigned roots remain visible. No customer grouping or
+content migration is shipped with Core.
+
+Tests: `tests/page-directory-smoke.py`, `tests/page-directory-ui.test.cjs`,
+`tests/page-directory-browser-check.py`, plus existing page-language, move and
+writing checks. Browser fixtures contain neutral pages only.

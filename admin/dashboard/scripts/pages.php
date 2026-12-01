@@ -288,6 +288,8 @@
             if (trash?.success) pageTrashCount = (trash.data || []).length;
             if (result.success) {
                 applyPageList(result.data);
+                if(pageListSearchScope==='content'&&pageListSearchQuery&&pageListContentMatches===null)handlePageListSearch(pageListSearchRaw);
+                PageDirectory.restoreScroll();
             }
         } catch (error) {
             console.error('Error loading page list:', error);
@@ -361,13 +363,14 @@
     }
 
     function renderPageList(data, viewLang) {
+        PageDirectory.render();
         const { pages, languages } = data;
         const langs = Object.keys(languages);
         const otherLangs = langs.filter(l => l !== viewLang);
         const thead = document.querySelector('#pageListTable thead tr');
         const tbody = document.getElementById('pageListBody');
 
-        // Build header: Title | Date | lang columns...
+        // Build header: Title | Content type | Date | lang columns...
         thead.innerHTML = '';
         const thTitle = document.createElement('th');
         thTitle.className = 'page-list-col-title page-list-sortable';
@@ -375,6 +378,9 @@
         thTitle.innerHTML = t('pages.col_title') + ' <span class="page-list-sort-icon"></span>';
         thTitle.onclick = () => sortPageList('title');
         thead.appendChild(thTitle);
+
+        const thType=document.createElement('th');
+        thType.className='page-list-col-type';thType.textContent=t('directory.type');thType.scope='col';thead.appendChild(thType);
 
         const thDate = document.createElement('th');
         thDate.className = 'page-list-col-date page-list-sortable';
@@ -392,10 +398,12 @@
 
         // Build rows — only show pages that exist in the view language (or are defined for it)
         tbody.innerHTML = '';
-        const visiblePages = pages.filter(page => {
+        const sortedPages=[...pages].sort((a,b)=>{const x=a.languages[viewLang]||{},y=b.languages[viewLang]||{};const k=pageListSortField==='date'?'lastModified':'title';return String(x[k]||'').localeCompare(String(y[k]||''),viewLang)*(pageListSortDir==='asc'?1:-1);});
+        const visiblePages = sortedPages.filter(page => {
             const viewInfo = page.languages[viewLang];
             // Skip pages that have no entry at all for this language
             if (!viewInfo) return false;
+            if (!PageDirectory.matches(viewInfo)) return false;
             if (pageStatusFilter !== 'all' && (viewInfo.visibility || 'public') !== pageStatusFilter) return false;
             const titleText = viewInfo.title || pageVersionSlug(page, viewLang);
             if (pageListSearchQuery) {
@@ -410,12 +418,17 @@
         });
         renderPageFilterLinks(document.getElementById('pageFilterLinks'), false);
         const pageSize = getDashboardPageSize();
-        const paged = pageSlice(visiblePages, 'pages', pageSize);
+        const outlinedPages=PageDirectory.outline(visiblePages,viewLang);
+        const paged = pageSlice(outlinedPages, 'pages', pageSize);
         renderAdminListFooter('pageListFooter', 'pages', visiblePages.length, pageSize, function() {
             renderPageList(data, viewLang);
         }, 'pageListFooterTop');
+        const directorySummary = document.getElementById('pageDirectorySummary');
+        const summary = document.querySelector('#pageListFooter .admin-list-summary');
+        if (directorySummary && summary) directorySummary.replaceChildren(summary.cloneNode(true));
+        document.querySelector('#pageListFooterTop .admin-list-summary')?.remove();
 
-        paged.items.forEach(page => {
+        paged.items.forEach(({page,depth,context},index) => {
             const viewInfo = page.languages[viewLang];
             const viewSlug = pageVersionSlug(page, viewLang);
             const tr = document.createElement('tr');
@@ -523,7 +536,9 @@
             }
 
             tdTitle.appendChild(actions);
+            // Separate editing from navigating into a page's child contents.
             tr.appendChild(tdTitle);
+            PageDirectory.decorate(tr, viewInfo, depth, context||(index===0&&depth?PageDirectory.ancestors(viewInfo.directory.parent).map(n=>n.label).join(' › '):''));
 
             // Date cell — show date for this language
             const tdDate = document.createElement('td');
@@ -584,7 +599,7 @@
         });
 
         if (visiblePages.length === 0) {
-            nbRenderEmptyRow(tbody, 2 + otherLangs.length, pageListSearchQuery
+            nbRenderEmptyRow(tbody, 3 + otherLangs.length, pageListSearchQuery
                 ? t(pageListSearchScope === 'content' ? 'pages.search_none_content' : 'pages.search_none_title')
                 : t('pages.no_pages'));
         }
@@ -641,6 +656,7 @@
     }
 
     function openPageFromList(lang, slug) {
+        if(document.getElementById('pageListContainer').style.display!=='none')PageDirectory.remember();
         // Set selectors and load
         document.getElementById('langSelect').value = lang;
         updatePageSelect(slug);
@@ -759,7 +775,7 @@
         if (!pageListCache) return;
         const { pages, languages } = pageListCache;
         const viewLang = document.getElementById('pageListLang').value;
-        const versions = pages.map(page => page.languages[viewLang]).filter(Boolean);
+        const versions = pages.map(page => page.languages[viewLang]).filter(v=>v&&PageDirectory.matches(v));
         const count = status => versions.filter(v => (v.visibility || 'public') === status).length;
         const status = (value, label, total) => ({ value, label, count: total, active: !inTrash && pageStatusFilter === value, onSelect() {
             pageStatusFilter = value;
@@ -997,7 +1013,8 @@
         text.innerHTML =
             '<div class="modal-form">' +
                 '<label class="modal-label">' + t('modal.new_page_title') + '<input type="text" id="newPageTitle" class="modal-input" placeholder="' + t('modal.new_page_title_placeholder') + '" autofocus></label>' +
-                '<label class="modal-label">' + t('modal.page_parent') + '<select id="newPageParent" class="modal-input">' + parentPageOptions(lang) + '</select></label>' +
+                '<label class="modal-label">' + t('modal.page_parent') + '<select data-native-select id="newPageParent" class="modal-input">' + parentPageOptions(lang,PageDirectory.current()?.slug==='home'?'':PageDirectory.current()?.slug||'') + '</select></label>' +
+                '<label class="modal-label">'+escapeHtml(t('directory.type'))+'<select id="newPageContentType" class="modal-input">'+Object.entries(pageListCache.contentTypes||{}).map(([k,d])=>'<option value="'+escapeHtml(k)+'"'+(k===(PageDirectory.current()?.childType||'page')?' selected':'')+'>'+escapeHtml(d.label)+'</option>').join('')+'</select></label>' +
                 '<label class="modal-label">' + t('modal.new_page_slug') + '<input type="text" id="newPageSlug" class="modal-input" placeholder="' + t('modal.new_page_slug_placeholder') + '"><span class="modal-hint">' + t('modal.new_page_slug_hint') + '</span></label>' +
                 '<p class="modal-hint modal-address">' + t('modal.page_address') + ': <code id="newPageAddress">/</code></p>' +
             '</div>';
@@ -1010,6 +1027,7 @@
 
         const titleInput = document.getElementById('newPageTitle');
         const parentSelect = document.getElementById('newPageParent');
+        PageDirectory.enhanceParentSelect(parentSelect,'slug');
         const slugInput = document.getElementById('newPageSlug');
         const address = document.getElementById('newPageAddress');
         let slugManuallyEdited = false;
@@ -1020,7 +1038,8 @@
             updateAddress();
         });
         slugInput.addEventListener('input', () => { slugManuallyEdited = true; updateAddress(); });
-        parentSelect.addEventListener('change', updateAddress);
+        parentSelect.addEventListener('change', ()=>{updateAddress();const type=document.getElementById('newPageContentType');type.value=PageDirectory.nodes().find(n=>n.slug===parentSelect.value)?.childType||'page';type.dispatchEvent(new Event('change',{bubbles:true}));});
+        updateAddress();
 
         confirmBtn.onclick = async () => {
             const pageTitle = titleInput.value.trim();
@@ -1035,7 +1054,8 @@
             confirmBtn.disabled = true;
             confirmBtn.textContent = '...';
             try {
-                const result = await createPage(lang, pageTitle, pageSlug);
+                const parentNode=PageDirectory.nodes().find(n=>n.slug===parentSelect.value);
+                const result = await createPage(lang, pageTitle, pageSlug, document.getElementById('newPageContentType').value,parentNode?.id||'');
                 closeModal();
                 showToast(t('toast.page_created', {title: pageTitle}), 'success');
                 if (result.pageList) applyPageList(result.pageList);
@@ -1061,7 +1081,7 @@
         const html =
             '<div class="modal-form">' +
                 '<p class="modal-hint">' + escapeHtml(t('modal.move_page_hint')) + '</p>' +
-                '<label class="modal-label">' + t('modal.page_parent') + '<select id="movePageParent" class="modal-input">' + parentPageOptions(lang, parent, path) + '</select></label>' +
+                '<label class="modal-label">' + t('modal.page_parent') + '<select data-native-select id="movePageParent" class="modal-input">' + parentPageOptions(lang, parent, path) + '</select></label>' +
                 '<label class="modal-label">' + t('modal.new_page_slug') + '<input type="text" id="movePageSlug" class="modal-input" value="' + escapeHtml(segment) + '"></label>' +
                 '<p class="modal-hint modal-address">' + t('modal.page_address') + ': <code id="movePageAddress">/' + escapeHtml(path) + '</code></p>' +
             '</div>';
@@ -1081,6 +1101,7 @@
                 formData.append('csrf_token', CSRF_TOKEN);
                 formData.append('page', currentPage);
                 formData.append('slug', newPath);
+                formData.append('parentId',PageDirectory.nodes().find(n=>n.slug===parentSelect.value)?.id||'');
                 const result = await fetch('api.php', { method: 'POST', body: formData }).then(r => r.json());
                 if (!result.success) throw new Error(result.message || 'Error moving page');
                 closeModal();
@@ -1094,6 +1115,7 @@
             }
         }, { html: true, confirmText: t('modal.move_page_confirm'), confirmClass: 'btn btn-primary', focusSelector: '#movePageSlug' });
         const parentSelect = document.getElementById('movePageParent');
+        PageDirectory.enhanceParentSelect(parentSelect,'slug');
         const slugInput = document.getElementById('movePageSlug');
         const address = document.getElementById('movePageAddress');
         const updateAddress = () => { address.textContent = '/' + joinPagePath(parentSelect.value, slugInput.value.trim()); };
@@ -1101,13 +1123,15 @@
         slugInput.addEventListener('input', updateAddress);
     }
 
-    async function createPage(lang, title, slug) {
+    async function createPage(lang, title, slug, contentType='', parentId='') {
         const formData = new FormData();
         formData.append('action', 'create-page');
         formData.append('csrf_token', CSRF_TOKEN);
         formData.append('lang', lang);
         formData.append('title', title);
         formData.append('slug', slug);
+        formData.append('contentType',contentType);
+        formData.append('parentId',parentId);
 
         const response = await fetch('api.php', { method: 'POST', body: formData });
         const result = await response.json();
@@ -1120,7 +1144,7 @@
     // A custom template's JSON has no field types: its rendered editor markup tells which fields
     // are HTML. Without that answer they stay plain text boxes, the value is not touched either way.
     async function loadHtmlFieldPaths(url) {
-        htmlFieldPaths = new Set();
+        htmlFieldPaths = new Set(pageListCache?.contentTypes?.[currentContent?.contentType]?.htmlFields||[]);
         if (Array.isArray(currentContent.sections)) return;
         try {
             const html = await fetch(url, { cache: 'no-store' }).then(r => r.text());
@@ -1183,7 +1207,7 @@
     }
 
     // Read-only meta keys that should not be editable
-    const META_KEYS = new Set(['page', 'path', 'lang', 'lastModified']); // path changes via "Move / rename"
+    const META_KEYS = new Set(['page', 'path', 'lang', 'lastModified', 'siteId', 'structure', 'contentType', 'migration', 'migrationOriginalTitle', 'migrationOriginalBody', 'editorLayout']); // path changes via "Move / rename"
     // Keys that get their own special renderer
     const SPECIAL_KEYS = new Set(['sections']);
     // Keys rendered in the dedicated "Page Settings" panel
@@ -2220,6 +2244,7 @@
         initManualTextareaResize(container);
         // The writing view (scripts/page-writing.php) is optional; without it the plain editor stays
         window.NbPageEditor?.enhance(currentContent, { markDirty, pushUndoSnapshot });
+        PageDirectory.settings(currentContent);
         mountPageLanguageSwitch();
     }
 

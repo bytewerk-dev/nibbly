@@ -353,6 +353,7 @@
 
     // Collect all content from the form back into currentContent
     function collectAllContent() {
+        if(typeof PageDirectory!=='undefined')PageDirectory.collect(currentContent);
         // Collect page settings (title, description, nav, breadcrumb)
         collectPageSettings();
 

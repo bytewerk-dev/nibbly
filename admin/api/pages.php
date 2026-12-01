@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 require_once dirname(__DIR__, 2) . '/includes/search-helper.php';
+require_once dirname(__DIR__, 2) . '/includes/page-directory.php';
 
 // The search index follows every change of a page (the response is sent first; the rebuild runs at shutdown)
 if (in_array($action, ['save', 'create-page', 'copy-page', 'delete-page', 'duplicate-page', 'restore-page', 'restore', 'move-page'], true)) {
@@ -91,6 +92,13 @@ switch ($action) {
             ],
         ];
 
+        $parent=trim((string)($_POST['parentId']??''));
+        if($parent===''){
+            foreach(nibblyPageDirectory($lang) as $node)if($node['slug']===dirname($slug)){$parent=$node['id'];break;}
+        }
+        $content=nibblyPagePrepareNew($content,$parent,(string)($_POST['contentType']??''));
+        if($error=nibblyPageStructureValidate($content,$pageName))jsonResponse(false,null,$error);
+
         $result = file_put_contents(
             $filepath,
             json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
@@ -144,6 +152,8 @@ switch ($action) {
         }
 
         // Update metadata for the new language
+        $content['siteId']='page-'.bin2hex(random_bytes(8));
+        unset($content['structure']);
         $content['page'] = $targetPage;
         $content['path'] = $slug;
         $content['lang'] = $targetLang;
@@ -183,6 +193,9 @@ switch ($action) {
         }
 
         $timestamp = date('Y-m-d_His');
+        $deletingData=json_decode((string)file_get_contents($filepath),true);
+        $deletingId=$deletingData['siteId']??$page;
+        foreach(nibblyPageDirectory() as $node)if($node['parent']===$deletingId||in_array($deletingId,$node['relatedParents'],true))jsonResponse(false,null,t('directory.has_children'));
         $trashName = $page . '_' . $timestamp . '.json';
         if (!rename($filepath, PAGES_TRASH_PATH . $trashName)) {
             jsonResponse(false, null, 'Error moving page to trash');
@@ -220,6 +233,14 @@ switch ($action) {
             jsonResponse(false, null, 'Page does not exist');
         }
 
+        $directory=nibblyPageDirectory($lang);
+        $movingData=json_decode((string)file_get_contents(CONTENT_PATH.$page.'.json'),true);
+        $movingId=$movingData['siteId']??$page;
+        $newParent=array_key_exists('parentId',$_POST)?trim((string)$_POST['parentId']):($movingData['structure']['parent']??null);
+        if(!array_key_exists('parentId',$_POST))foreach($directory as $node)if($node['slug']===dirname($newPath))$newParent=$node['id'];
+        $movingData['structure']['parent']=$newParent?:null;
+        if($error=nibblyPageStructureValidate($movingData,$page))jsonResponse(false,null,$error);
+
         // Pages to rename: the page and all subpages (same language), old key → new key
         $oldPrefix = nibblyPageContentKey($lang, $oldPath);
         $newPrefix = nibblyPageContentKey($lang, $newPath);
@@ -249,6 +270,8 @@ switch ($action) {
             @unlink(CONTENT_PATH . $fromKey . '.json.lock');
             $data = json_decode((string)file_get_contents(CONTENT_PATH . $toKey . '.json'), true);
             if (is_array($data)) {
+                if($fromKey===$page)$data['structure']['parent']=$newParent?:null;
+                $data['siteId']=$data['siteId']??$fromKey;
                 $data['page'] = $toKey;
                 $data['path'] = str_replace('__', '/', substr($toKey, 3));
                 $data['lastModified'] = date('c');
@@ -347,7 +370,7 @@ switch ($action) {
         // Extract lang and slug from source
         $underscorePos = strpos($sourcePage, '_');
         $lang = substr($sourcePage, 0, $underscorePos);
-        $slug = substr($sourcePage, $underscorePos + 1);
+        $slug = str_replace('__','/',substr($sourcePage, $underscorePos + 1));
 
         $copySlug = $slug . '-copy';
         $counter = 2;
@@ -362,6 +385,7 @@ switch ($action) {
             jsonResponse(false, null, 'Error reading source page');
         }
 
+        $content['siteId']='page-'.bin2hex(random_bytes(8));
         $content['page'] = $newPage;
         $content['path'] = $copySlug;
         if (isset($content['title'])) {
@@ -532,6 +556,12 @@ switch ($action) {
 
         $filepath = CONTENT_PATH . $page . '.json';
         $existingData = file_exists($filepath) ? (json_decode(file_get_contents($filepath), true) ?: []) : [];
+        if(nibblyPageParseContentKey($page)!==null){
+            $contentData['siteId']=$existingData['siteId']??$page;
+            $contentData['structure']=$contentData['structure']??$existingData['structure']??[];
+            $contentData['contentType']=$contentData['contentType']??$existingData['contentType']??'page';
+            if($error=nibblyPageStructureValidate($contentData,$page))jsonResponse(false,null,$error);
+        }
         $contentData = normalizePageVisibility($contentData, $existingData);
         $contentData = normalizePageSeo($contentData);
 
