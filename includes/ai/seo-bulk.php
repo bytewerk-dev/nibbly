@@ -41,6 +41,8 @@ function nibblySeoBulkCatalog(): array {
 }
 function nibblySeoBulkCreate(array $keys, string $mode, array $fields): array {
     if (!$keys || count($keys)>2000 || !in_array($mode,['missing','rewrite'],true) || !$fields || array_diff($fields,NIBBLY_SEO_BULK_FIELDS)) throw new RuntimeException('Invalid selection');
+    // Detect installation/storage problems before spending time and tokens on a large job.
+    if ((!is_dir(BACKUP_PATH) && !@mkdir(BACKUP_PATH,0755,true)) || !is_writable(BACKUP_PATH)) throw new RuntimeException('Backup directory is not writable; no suggestions were generated');
     $catalog = array_column(nibblySeoBulkCatalog(), null, 'key');
     $job = ['id'=>'seo_' . bin2hex(random_bytes(12)), 'owner'=>nibblySeoBulkOwner(), 'created'=>date('c'), 'mode'=>$mode, 'fields'=>array_values(array_unique($fields)), 'rows'=>[]];
     foreach (array_unique($keys) as $key) {
@@ -70,7 +72,7 @@ function nibblySeoBulkStep(array &$job, int $index): void {
         $data=json_decode($bytes,true,512,JSON_THROW_ON_ERROR); $fields=[];
         foreach ($job['fields'] as $field) if ($job['mode']==='rewrite' || trim((string)($data['seo'][$field] ?? ''))==='') $fields[]=$field;
         if (!$fields) { $row['status']='skipped'; return; }
-        $suggestion=nibblyPageToolsSuggestSeo($row['key'],$data);
+        $suggestion=nibblyPageToolsSuggestSeo($row['key'],$data,[],null,$fields);
         $row['proposal']=[];
         foreach ($fields as $field) {
             if (!isset($suggestion['seo'][$field]) || trim($suggestion['seo'][$field])==='') throw new RuntimeException('Incomplete SEO suggestion');
@@ -94,7 +96,9 @@ function nibblySeoBulkApply(array &$job, int $index): void {
         // Recover a successful write whose final job acknowledgement was interrupted.
         if (isset($row['afterRevision']) && hash_equals($row['afterRevision'],$revision)) { $row['status']='applied'; return; }
         if (!hash_equals($row['revision'],$revision)) { $row['status']='conflict'; return; }
-        $data=json_decode((string)file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
+        // Preserve object/array shapes in untouched fields (notably empty metadata objects).
+        $data=(array)json_decode((string)file_get_contents($file),false,512,JSON_THROW_ON_ERROR);
+        $data['seo']=(array)($data['seo'] ?? []);
         foreach ($row['proposal'] as $field=>$value) {
             if (!in_array($field,$job['fields'],true) || !in_array($field,NIBBLY_SEO_BULK_FIELDS,true)) throw new RuntimeException('Invalid SEO field');
             $data['seo'][$field]=$value;

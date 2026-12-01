@@ -3235,5 +3235,14 @@
     "seo_bulk.search_pending": "Die Inhaltssuche läuft noch. Bitte kurz warten.",
     "seo_bulk.chat_note": "Auswahl und Vorschläge im SEO-Auftrag prüfen. Es wurde noch kein Inhalt geändert und keine KI-Erstellung gestartet.",
     "agent.step.prepare_bulk_seo": "SEO-Sammelbearbeitung vorbereiten",
-    "seo_bulk.news_type": "Newsbeitrag"
+    "seo_bulk.news_type": "Newsbeitrag",
+    "seo_bulk.show_results": "Anzeigen",
+    "seo_bulk.all_results": "Alle Ergebnisse",
+    "seo_bulk.problems": "Fehler und Konflikte",
+    "seo_bulk.export_notes": "Inhaltshinweise exportieren",
+    "seo_bulk.notes_hint": "Diese Empfehlungen ändern keine Texte automatisch. Sie bleiben im gespeicherten Auftrag erhalten und können als Aufgabenliste exportiert werden.",
+    "seo_bulk.previous": "Zurück",
+    "seo_bulk.next": "Weiter",
+    "seo_bulk.retry_save": "Speichern erneut versuchen",
+    "seo_bulk.unapplied": "Noch nicht übernommen"
 }

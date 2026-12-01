@@ -25,6 +25,8 @@
   <p>Review old and proposed values together, then deselect unwanted entries. Content advice appears separately. <b>Apply selected changes</b> saves the SEO fields. Each changed file gets its own verified backup immediately before saving. A failed backup prevents that file from being changed. Backups are available in the normal page or news history, with the configured retention policy.</p>
   <p>Individual errors do not stop the remaining entries. A concurrent content change causes a conflict; prepare a new job for that entry. Pausing or closing stops after the current request. <b>Resume saved jobs</b> lists your recent jobs. They do not continue by themselves while the window is closed. Retrying an interrupted AI request is explicit and may incur another charge.</p>
   <p>The general chat can prepare the same workflow, for example: “Fill missing SEO settings for all news posts.” Its link opens the preselected form without starting generation or saving content. Bulk SEO preserves content, URLs, publication and indexing settings.</p>
+  <p>Large jobs show 20 results at a time. Actions at the bottom of the window remain accessible while scrolling. Use <b>Errors and conflicts</b> to find problematic entries. <b>Retry saving</b> applies existing proposals without new AI requests.</p>
+  <p><b>Content suggestions</b> are editorial recommendations; they never change text automatically. They remain in the saved job after closing the dialog or saving SEO fields. <b>Export content advice</b> downloads all entries’ recommendations as a plain-text task list, regardless of the visible results page.</p>
 </div>
 
 <?php if ($hb->isAdmin): ?>

@@ -26,6 +26,20 @@ const assert=require('node:assert/strict');
   await page.locator('[data-bulk=close]').click();await page.setViewportSize({width:1440,height:1000});
   await page.goto(base+'/admin/dashboard.php?seoBulk=1&seoKind=news&seoMode=missing#news');await page.locator('.nb-bulk-picker [data-key]').waitFor();assert.equal(await page.locator('select[name=scope]').inputValue(),'news');assert.equal(await page.locator('.nb-bulk-picker [data-key]').count(),1);assert.equal(calls,2);
   await page.screenshot({path:'local-only/seo-bulk-selection.png'});
+  await page.locator('.nb-bulk-recent summary').click();await page.locator('[data-job="seo_111111111111111111111111"]').click();await page.locator('.nb-bulk-results article').first().waitFor();
+  assert.equal(await page.locator('.nb-bulk-results article').count(),20);
+  for(let i=0;i<9;i++)await page.locator('[data-bulk=next]').click();
+  assert.equal(await page.locator('.nb-bulk-results article').count(),13);
+  await page.locator('.nb-bulk-body').evaluate(el=>el.scrollTop=el.scrollHeight);
+  const box=await page.locator('[data-bulk=apply]').boundingBox();assert(box&&box.y+box.height<=1000);
+  const download=page.waitForEvent('download');await page.locator('[data-bulk=export-notes]').click();
+  const file=await (await download).path();const notes=require('node:fs').readFileSync(file,'utf8');assert(notes.includes('Editorial advice 0')&&notes.includes('Editorial advice 192'));
+  assert.equal(calls,2,'Reopening/exporting a saved job must not generate again');
+  await page.locator('[data-results-filter]').selectOption('problems');assert.equal(await page.locator('.nb-bulk-results article').count(),20);
+  await page.setViewportSize({width:390,height:844});await page.locator('.nb-bulk-body').evaluate(el=>el.scrollTop=el.scrollHeight);
+  const mobileBox=await page.locator('[data-bulk=apply]').boundingBox();assert(mobileBox&&mobileBox.y+mobileBox.height<=844);
+  await page.screenshot({path:'local-only/seo-bulk-recovery-mobile.png'});
+
   assert.deepEqual(errors,[]);console.log('PASS bulk UI: 55 filtered entries across pagination, manual selection, review before apply, one-file backup, resume with exclusions, mobile fit and chat preselection without generation');
  }catch(e){console.error(await page.locator('.nb-seo-bulk').innerText().catch(()=>''));console.error(errors);throw e;}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

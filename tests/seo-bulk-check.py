@@ -17,13 +17,16 @@ class Provider(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Provider);threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
  with tempfile.TemporaryDirectory(prefix='nibbly-seo-bulk-') as folder:
-  site=Site(folder);write_json(site.root/'content/settings.json',{'modules':{'ai':True}})
+  site=Site(folder)
+  # Older installed sites have neither the bootstrap wrapper nor its include.
+  bootstrap=site.root/'admin/api/bootstrap.php';source=bootstrap.read_text();source=source.replace("require_once NIBBLY_ADMIN_DIR . '/../includes/page-history.php';",'');start=source.index('function dashboardPageHistory():');end=source.index('function validateImageFilename',start);bootstrap.write_text(source[:start]+source[end:])
+  write_json(site.root/'content/settings.json',{'modules':{'ai':True}})
   url=f'http://127.0.0.1:{server.server_port}'
   write_json(site.root/'content/ai-settings.json',{'enabled':True,'provider':'openai-compatible','allowLocalProvider':True,'baseUrl':url,'apiKey':'fixture-key-123','textModel':'seo-model','chatModel':'chat-model','providerCredentials':{'openai-compatible':{'baseUrl':url,'apiKey':'fixture-key-123'}},'features':{'seoTextGeneration':True}})
   paths={};original={}
   for i in range(55):
    key=f'en_bulk{i}';p=site.root/f'content/pages/{key}.json';paths[key]=p
-   write_json(p,{'title':f'Topic {i:02}','lang':'en','contentType':'topic','visibility':{'status':'public'},'seo':{'title':'Existing title' if i==0 else '', 'description':'Existing description' if i==0 else '', 'robots':'noindex, nofollow','canonical':'https://example.test/keep'},'sections':[{'type':'text','content':'<h2>Topic</h2><p>Content to preserve.</p>'}]});original[key]=p.read_bytes()
+   write_json(p,{'title':f'Topic {i:02}','lang':'en','contentType':'topic','metadata':{},'emptyList':[],'nested':{'object':{},'list':[]},'visibility':{'status':'public'},'seo':{'title':'Existing title' if i==0 else '', 'description':'Existing description' if i==0 else '', 'robots':'noindex, nofollow','canonical':'https://example.test/keep'},'sections':[{'type':'text','content':'<h2>Topic</h2><p>Content to preserve.</p>'}]});original[key]=p.read_bytes()
   paths['news:fixture']=site.root/'content/news/imported-fixture.json';write_json(paths['news:fixture'],{'id':'fixture','title':'A news article','date':'2026-01-01','lang':'en','hidden':True,'content':'<p>News.</p>','seo':{'robots':'noindex'}});original['news:fixture']=paths['news:fixture'].read_bytes()
   site.start()
   try:

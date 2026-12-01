@@ -17,6 +17,8 @@ try:
   write_json(site.root/'content/ai-settings.json',{'enabled':True,'provider':'openai-compatible','allowLocalProvider':True,'baseUrl':url,'apiKey':'fixture-key-123','textModel':'seo-model','chatModel':'chat-model','providerCredentials':{'openai-compatible':{'baseUrl':url,'apiKey':'fixture-key-123'}},'features':{'seoTextGeneration':True}})
   for i in range(55):write_json(site.root/f'content/pages/en_bulk{i}.json',{'title':f'Bulk topic {i:02}','lang':'en','contentType':'topic','sections':[{'type':'text','content':'<p>A useful topic.</p>'}]})
   write_json(site.root/'content/news/fixture.json',{'id':'fixture','slug':'fixture','title':'Example news','date':'2026-01-01','lang':'en','content':'<p>Some news.</p>'})
+  (site.root/'content/ai-agent/seo-jobs').mkdir(parents=True,exist_ok=True)
+  write_json(site.root/'content/ai-agent/seo-jobs/seo_111111111111111111111111.json',{'id':'seo_111111111111111111111111','owner':'u_admin','created':'2026-01-01T00:00:00+00:00','updated':'2026-01-01T00:00:00+00:00','mode':'missing','fields':['title'],'rows':[{'key':f'en_bulk{i}','title':f'Saved topic {i:03}','url':f'/saved-{i}','kind':'pages','before':{},'proposal':{'title':'Suggested title'},'notes':[f'Editorial advice {i}'],'status':'save-error','error':'Old storage failure','selected':True} for i in range(193)]})
   site.start()
   try:subprocess.run(['node',str(ROOT/'tests/seo-bulk-browser-check.js')],cwd=ROOT,env=dict(os.environ,BULK_URL=f'http://127.0.0.1:{site.port}',BULK_PASSWORD=site.password),check=True,timeout=100)
   finally:site.close()

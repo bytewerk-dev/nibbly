@@ -3235,5 +3235,14 @@
     "seo_bulk.search_pending": "Content search is still running. Please wait.",
     "seo_bulk.chat_note": "Review the selection and suggestions in the SEO job. No content has been changed and no generation has started.",
     "agent.step.prepare_bulk_seo": "Preparing bulk SEO review",
-    "seo_bulk.news_type": "News post"
+    "seo_bulk.news_type": "News post",
+    "seo_bulk.show_results": "Show",
+    "seo_bulk.all_results": "All results",
+    "seo_bulk.problems": "Errors and conflicts",
+    "seo_bulk.export_notes": "Export content advice",
+    "seo_bulk.notes_hint": "These recommendations do not change content automatically. They remain in the saved job and can be exported as a task list.",
+    "seo_bulk.previous": "Previous",
+    "seo_bulk.next": "Next",
+    "seo_bulk.retry_save": "Retry saving",
+    "seo_bulk.unapplied": "Not yet applied"
 }

@@ -28,6 +28,7 @@
     }
     function option(value,label) { return `<option value="${esc(value)}">${esc(label)}</option>`; }
     function setup() {
+        state.dialog.querySelector('.nb-bulk-footer-actions').replaceChildren();
         const types=[...new Set(state.catalog.map(x=>x.type))].sort(), langs=[...new Set(state.catalog.map(x=>x.lang))].sort();
         const typeLabel=value=>value==='news'?t('news_type'):(window.NB_SEO_LISTS?.typeLabels?.[value]?.label || value);
         state.body.innerHTML=`<p>${esc(t('intro'))}</p><form>
@@ -41,19 +42,35 @@
             <label class="nb-bulk-mode">${esc(t('mode'))}<select name="mode">${option('missing',t('missing'))}${option('rewrite',t('rewrite'))}</select></label>
             <fieldset><legend>${esc(t('fields'))}</legend><div class="nb-bulk-actions">${fields.map(f=>`<label><input type="checkbox" name="fields" value="${f}" ${['title','description'].includes(f)?'checked':''}> ${esc(t(f))}</label>`).join('')}</div></fieldset>
             <p class="nb-bulk-hint">${esc(t('cost'))}</p>${button('create','create')}
-            </form><details class="nb-bulk-recent"><summary>${esc(t('recent'))}</summary>${state.jobs.map(j=>`<p><button class="btn btn-secondary btn-sm" data-job="${esc(j.id)}">${esc(new Date(j.updated).toLocaleString())} · ${j.count} ${esc(t('entries'))}</button></p>`).join('')||esc(t('no_jobs'))}</details>`;
+            </form><details class="nb-bulk-recent"><summary>${esc(t('recent'))}</summary>${state.jobs.map(j=>`<p><button class="btn btn-secondary btn-sm" data-job="${esc(j.id)}">${esc(new Date(j.updated).toLocaleString())} · ${j.count} ${esc(t('entries'))} · ${esc(Object.entries(j.states||{}).map(([k,v])=>v+' '+t(k)).join(', '))}</button></p>`).join('')||esc(t('no_jobs'))}</details>`;
         const form=state.body.querySelector('form'); form.onsubmit=e=>e.preventDefault();
         for(const [key,value] of Object.entries(state.preset||{})) if(form.elements[key]&&[...form.elements[key].options].some(o=>o.value===value)) form.elements[key].value=value;
         renderPicker();
     }
     function renderJob() {
-        const job=state.job, counts={}; job.rows.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
-        state.body.innerHTML=`<p>${esc(t('job_hint'))}</p><div class="nb-bulk-actions">${button('generate','generate',state.busy||!counts.pending)}${button('retry','retry',state.busy||!(counts.error||counts.running))}${button('pause','pause',!state.busy)}${button('apply','apply',state.busy||!job.rows.some(r=>r.selected&&['ready','applying','save-error'].includes(r.status)))}${button('new','new',state.busy)}</div>
+        const scroll=state.body.scrollTop, job=state.job, counts={}; job.rows.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
+        const filter=state.resultFilter||'all';
+        const rows=job.rows.map((row,i)=>({row,i})).filter(({row})=>filter==='all'||(filter==='unapplied'?row.proposal&&row.status!=='applied':filter==='problems'?['error','save-error','conflict','running','applying'].includes(row.status):row.notes?.length));
+        const pages=Math.max(1,Math.ceil(rows.length/20));state.resultPage=Math.max(0,Math.min(state.resultPage||0,pages-1));
+        const visible=rows.slice(state.resultPage*20,state.resultPage*20+20);
+        state.body.innerHTML=`<p>${esc(t('job_hint'))}</p>
         <p class="nb-bulk-progress">${Object.entries(counts).map(([k,v])=>`${v} ${esc(t(k))}`).join(' · ')}</p><progress max="${job.rows.length}" value="${job.rows.filter(r=>!['pending','running'].includes(r.status)).length}" aria-label="${esc(t('progress'))}"></progress>
-        <div class="nb-bulk-results">${job.rows.map((row,i)=>`<article><header><label><input type="checkbox" data-row="${i}" ${row.selected?'checked':''} ${state.busy||!['ready','save-error','applying'].includes(row.status)?'disabled':''}><strong>${esc(row.title)}</strong></label><span>${esc(t(row.status))}</span></header><small>${esc(row.url || row.title)}</small>
+        <div class="nb-bulk-actions"><label>${esc(t('show_results'))} <select data-native-select data-results-filter>${option('all',t('all_results'))}${option('problems',t('problems'))}${option('unapplied',t('unapplied'))}${option('notes',t('advice'))}</select></label>${button('export-notes','export_notes',!job.rows.some(r=>r.notes?.length))}</div>
+        <p class="nb-bulk-hint">${esc(t('notes_hint'))}</p>
+        <div class="nb-bulk-results">${visible.map(({row,i})=>`<article data-result-index="${i}"><header><label><input type="checkbox" data-row="${i}" ${row.selected?'checked':''} ${state.busy||!['ready','save-error','applying'].includes(row.status)?'disabled':''}><strong>${esc(row.title)}</strong></label><span>${esc(t(row.status))}</span></header><small>${esc(row.url || row.title)}</small>
         ${row.proposal?`<dl>${Object.entries(row.proposal).map(([field,value])=>`<dt>${esc(t(field))}</dt><dd><div><small>${esc(t('before'))}</small><p>${esc(row.before[field]||'—')}</p></div><div><small>${esc(t('after'))}</small><p>${esc(value)}</p></div></dd>`).join('')}</dl>`:''}
-        ${row.notes?.length?`<details><summary>${esc(t('advice'))}</summary><ul>${row.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></details>`:''}
-        ${row.truncated?`<p>${esc(t('truncated'))}</p>`:''}${row.error?`<p class="nb-bulk-error">${esc(row.error)}</p>`:''}${row.status==='conflict'?`<p>${esc(t('conflict_hint'))}</p>`:''}${row.backup?`<small>${esc(t('backup'))}: ${esc(row.backup)}</small>`:''}</article>`).join('')}</div>`;
+        ${row.notes?.length?`<details data-notes-index="${i}"><summary>${esc(t('advice'))}</summary><ul>${row.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></details>`:''}
+        ${row.truncated?`<p>${esc(t('truncated'))}</p>`:''}${row.error?`<p class="nb-bulk-error">${esc(row.error)}</p>`:''}${row.status==='conflict'?`<p>${esc(t('conflict_hint'))}</p>`:''}${row.backup?`<small>${esc(t('backup'))}: ${esc(row.backup)}</small>`:''}</article>`).join('') || `<p>${esc(t('empty'))}</p>`}</div>`;
+        state.body.querySelector('[data-results-filter]').value=filter;
+        state.dialog.querySelector('.nb-bulk-footer-actions').innerHTML=`<div class="nb-bulk-pagination">${button('previous','previous',state.resultPage===0)}<span>${state.resultPage+1} / ${pages} · ${rows.length} ${esc(t('entries'))}</span>${button('next','next',state.resultPage>=pages-1)}</div><div class="nb-bulk-actions">${button('generate','generate',state.busy||!counts.pending)}${button('retry','retry',state.busy||!(counts.error||counts.running))}${button('pause','pause',!state.busy)}${button('apply',counts['save-error']?'retry_save':'apply',state.busy||!job.rows.some(r=>r.selected&&['ready','applying','save-error'].includes(r.status)))}${button('new','new',state.busy)}</div>`;
+        state.body.scrollTop=scroll;
+    }
+    function exportNotes() {
+        const job=state.job;
+        const parts=[t('advice'),new Date(job.created).toLocaleString(),t('notes_hint'),''];
+        job.rows.filter(r=>r.notes?.length).forEach(row=>parts.push(row.title,row.url||row.key,...row.notes.map(n=>'☐ '+n),''));
+        const url=URL.createObjectURL(new Blob(['\uFEFF'+parts.join('\n')],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');link.href=url;link.download='seo-content-notes-'+job.id+'.txt';state.dialog.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
     async function run(kind) {
         state.busy=true; state.stop=false; const current=state; renderJob();
@@ -76,12 +93,13 @@
         if(state?.dialog.open) return;
         state?.dialog.remove();
         const dialog=document.createElement('dialog');dialog.className='nb-seo-bulk';dialog.setAttribute('aria-labelledby','nb-bulk-title');
-        dialog.innerHTML=`<header><h2 id="nb-bulk-title">${esc(t('title_label'))}</h2>${button('close','close')}</header><div class="nb-bulk-body"></div><footer><span role="status" aria-live="polite"></span></footer>`;
+        dialog.innerHTML=`<header><h2 id="nb-bulk-title">${esc(t('title_label'))}</h2>${button('close','close')}</header><div class="nb-bulk-body"></div><footer><div class="nb-bulk-footer-actions"></div><span role="status" aria-live="polite"></span></footer>`;
         document.body.append(dialog);
         state={dialog,body:dialog.querySelector('.nb-bulk-body'),kind,preset,filtered:preset?null:window.NB_SEO_LISTS?.[kind],selected:new Set(),busy:false,stop:false};
         dialog.addEventListener('close',()=>{state.stop=true;});
         dialog.addEventListener('change',e=>{
-            if(e.target.dataset.key){e.target.checked?state.selected.add(e.target.dataset.key):state.selected.delete(e.target.dataset.key);renderPicker();}
+            if(e.target.hasAttribute('data-results-filter')){state.resultFilter=e.target.value;state.resultPage=0;renderJob();}
+            else if(e.target.dataset.key){e.target.checked?state.selected.add(e.target.dataset.key):state.selected.delete(e.target.dataset.key);renderPicker();}
             else if(e.target.dataset.row!==undefined){state.job.rows[Number(e.target.dataset.row)].selected=e.target.checked;const b=dialog.querySelector('[data-bulk=apply]');b.disabled=!state.job.rows.some(r=>r.selected&&['ready','save-error','applying'].includes(r.status));const id=state.job.id,selected=JSON.stringify(state.job.rows.flatMap((r,i)=>r.selected?[i]:[]));state.selectionError=null;state.selectionPromise=(state.selectionPromise||Promise.resolve()).then(()=>api('seo-bulk-select',{id,selected})).catch(error=>{state.selectionError=error.message;message(error.message);});}
             else if(e.target.closest('form')&&e.target.name!=='fields'&&e.target.name!=='mode')renderPicker();
         });
@@ -89,7 +107,7 @@
         dialog.addEventListener('click',async e=>{
             const b=e.target.closest('button');if(!b)return;
             try {
-                if(b.dataset.job){state.job=await api('load-seo-bulk-job',{id:b.dataset.job});renderJob();return;}
+                if(b.dataset.job){state.resultPage=0;state.resultFilter='all';state.job=await api('load-seo-bulk-job',{id:b.dataset.job});renderJob();return;}
                 switch(b.dataset.bulk){
                     case 'close':state.stop=true;dialog.close();break;
                     case 'select-all':shown().forEach(r=>state.selected.add(r.key));renderPicker();break;
@@ -98,9 +116,12 @@
                         const form=new FormData(dialog.querySelector('form')),keys=shown().filter(r=>state.selected.has(r.key)).map(r=>r.key), selectedFields=form.getAll('fields');
                         if(!keys.length||!selectedFields.length)throw new Error(t('choose'));
                         b.disabled=true;
-                        try {state.job=await api('seo-bulk-create',{keys:JSON.stringify(keys),fields:JSON.stringify(selectedFields),mode:form.get('mode')});renderJob();}finally{b.disabled=false;}
+                        try {state.resultPage=0;state.resultFilter='all';state.job=await api('seo-bulk-create',{keys:JSON.stringify(keys),fields:JSON.stringify(selectedFields),mode:form.get('mode')});renderJob();}finally{b.disabled=false;}
                         break;
                     }
+                    case 'previous':state.resultPage--;renderJob();state.body.scrollTop=0;break;
+                    case 'next':state.resultPage++;renderJob();state.body.scrollTop=0;break;
+                    case 'export-notes':exportNotes();break;
                     case 'generate':await run('generate');break;
                     case 'apply':await run('apply');break;
                     case 'pause':state.stop=true;message(t('pausing'));break;
