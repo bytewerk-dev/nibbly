@@ -17,6 +17,8 @@ Git milestones and the gaps in publication records.
 
 ### Changed
 
+- Content-reference picker: page areas follow an expandable hierarchy, separately from post categories. An optional direct-children filter includes additional parent assignments; existing destinations remain intact when filters change. Updated bilingual handbook guidance and screenshots.
+
 - Dashboard disclosures use the page tree’s right/down chevrons consistently across list items, sections and native details panels, with keyboard-accessible field-group and list-item controls.
 
 - Editorial handbook: updated German/English instructions and screenshots for the page tree, search scope, content-type assignment, live content references and sortable lists.

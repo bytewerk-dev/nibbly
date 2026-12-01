@@ -3045,7 +3045,7 @@
     "reference.could_not_load_content": "Could not load content.",
     "reference.loading_content": "Loading content …",
     "reference.select_content": "Select content",
-    "reference.content_type": "Content type",
+    "reference.content_type": "Content kind",
     "reference.pages_and_posts": "Pages and posts",
     "reference.pages": "Pages",
     "reference.posts": "Posts",
@@ -3070,5 +3070,13 @@
     "reference.image_description": "Image description",
     "reference.select": "Select content",
     "block.content_reference": "Content reference",
-    "field.reference": "Linked content"
+    "field.reference": "Linked content",
+    "reference.page_sections": "Page section",
+    "reference.all_page_sections": "All page sections",
+    "reference.direct_children": "Direct children only",
+    "reference.section_help": "Unless restricted to direct children, content from deeper subsections is included.",
+    "reference.post_categories": "Post category",
+    "reference.all_post_categories": "All post categories",
+    "reference.page_categories": "Page categories",
+    "reference.all_page_categories": "All page categories"
 }

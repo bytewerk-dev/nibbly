@@ -24,21 +24,22 @@ function nibblyContentReferenceCatalog(?string $lang = null): array {
         $data = json_decode((string)file_get_contents($file), true);
         if (!is_array($data) || !empty($data['hidden']) || ($data['published'] ?? true) === false || in_array($data['visibility']['status'] ?? 'public', ['private','draft'], true)) continue;
         $image = nibblyReferenceImage(($data['image'] ?? '') ?: ($data['hero']['image'] ?? ''), $data['imageAlt'] ?? '');
-        $item = ['id'=>'page:' . ($data['siteId'] ?? $key), 'page'=>$key, 'kind'=>'page', 'pageType'=>(string)($data['contentType'] ?? 'page'), 'title'=>(string)($data['title'] ?? $key), 'url'=>nibblyPageUrlPath($lang,$parsed['path']), 'image'=>$image, 'fit'=>'cover', 'position'=>'50% 50%', 'categories'=>[]];
+        $item = ['id'=>'page:' . ($data['siteId'] ?? $key), 'page'=>$key, 'kind'=>'page', 'pageType'=>(string)($data['contentType'] ?? 'page'), 'title'=>(string)($data['title'] ?? $key), 'url'=>nibblyPageUrlPath($lang,$parsed['path']), 'image'=>$image, 'fit'=>'cover', 'position'=>'50% 50%', 'categories'=>[], 'directSections'=>[]];
         $node=$nodes[$data['siteId']??$key]??null;
         if($node){
             foreach(array_filter(array_merge([$node['parent']],$node['relatedParents'])) as $parent){
+                $item['directSections'][]='section:'.$parent;
                 foreach(nibblyPageDirectoryAncestors($nodes,$parent) as $ancestor){
                     if($nodes[$ancestor]['slug']==='home')continue;
                     $id='section:'.$ancestor;
-                    $categories[$id]=['id'=>$id,'label'=>$nodes[$ancestor]['label'],'kind'=>'page'];$item['categories'][]=$id;
+                    $categories[$id]=['id'=>$id,'label'=>$nodes[$ancestor]['label'],'kind'=>'page','taxonomy'=>'section','parent'=>$nodes[$ancestor]['parent'] ? 'section:'.$nodes[$ancestor]['parent'] : null,'order'=>$nodes[$ancestor]['order']];$item['categories'][]=$id;
                 }
             }
         }
         $item['categories']=array_values(array_unique($item['categories']));
         foreach ((array)($data['categories'] ?? []) as $category) {
             if (!is_string($category)) continue;
-            $id = 'page-category:' . $category; $categories[$id] = ['id'=>$id,'label'=>$category,'kind'=>'page']; $item['categories'][]=$id;
+            $id = 'page-category:' . $category; $categories[$id] = ['id'=>$id,'label'=>$category,'kind'=>'page','taxonomy'=>'page-category']; $item['categories'][]=$id;
         }
         if (is_callable($adapter)) $item = $adapter($item, $data, $categories);
         $items[] = $item;
@@ -50,10 +51,13 @@ function nibblyContentReferenceCatalog(?string $lang = null): array {
         $ids = [];
         foreach ((array)($post['categories'] ?? []) as $category) {
             if (!is_string($category)) continue;
-            $id = 'news-category:' . $category; $categories[$id]=['id'=>$id,'label'=>$names[$category] ?? $category,'kind'=>'news']; $ids[]=$id;
+            $id = 'news-category:' . $category; $categories[$id]=['id'=>$id,'label'=>$names[$category] ?? $category,'kind'=>'news','taxonomy'=>'news-category']; $ids[]=$id;
         }
         $items[] = ['id'=>'news:' . ($post['id'] ?? $post['slug']), 'kind'=>'news', 'pageType'=>'', 'title'=>(string)($post['title'] ?? ''), 'url'=>nibblyNewsUrl($post,$lang), 'image'=>nibblyReferenceImage($post['image'] ?? '',$post['imageAlt'] ?? ''), 'fit'=>'cover', 'position'=>'50% 50%', 'categories'=>$ids];
     }
+    foreach ($categories as &$category) {
+        if (($category['taxonomy'] ?? '') === 'section' && !isset($categories[$category['parent'] ?? ''])) $category['parent']=null;
+    } unset($category);
     usort($items, fn($a,$b)=>strnatcasecmp($a['title'],$b['title']));
     uasort($categories, fn($a,$b)=>strnatcasecmp($a['label'],$b['label']));
     return $cache[$lang] = ['items'=>$items, 'categories'=>array_values($categories), 'contentTypes'=>nibblyPageTypes()];

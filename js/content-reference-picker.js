@@ -2,8 +2,10 @@
 (function () {
     'use strict';
     const catalogs = new Map();
+    let branchId = 0;
     const clone = value => JSON.parse(JSON.stringify(value || {}));
-    const fallback={"reference.could_not_load_content": "Could not load content.", "reference.loading_content": "Loading content …", "reference.select_content": "Select content", "reference.content_type": "Content type", "reference.pages_and_posts": "Pages and posts", "reference.pages": "Pages", "reference.posts": "Posts", "reference.page_type": "Page type", "reference.all_page_types": "All page types", "reference.sections": "Sections", "reference.all_sections": "All sections", "reference.page_or_post": "Page or post", "reference.the_current_target_is_outside_these_filters_and_is_retained_until_you_select_another_one": "The current target is outside these filters and is retained until you select another one.", "reference.the_previous_target_is_no_longer_available_please_choose_another_page": "The previous target is no longer available. Please choose another page.", "reference.available_items": "available items", "reference.title": "Title", "reference.inherited_from_selection": "Inherited from selection", "reference.leave_empty_to_inherit_the_linked_content_s_title": "Leave empty to inherit the linked content’s title.", "reference.use_original_title": "Use original title", "reference.card_image": "Card image", "reference.custom_image_for_this_card": "Custom image for this card.", "reference.image_is_inherited_from_the_linked_content": "Image is inherited from the linked content.", "reference.the_selection_has_no_image_yet": "The selection has no image yet.", "reference.choose_another_image": "Choose another image", "reference.use_original_image": "Use original image", "reference.image_description": "Image description"};
+    const fallback={"reference.could_not_load_content": "Could not load content.", "reference.loading_content": "Loading content …", "reference.select_content": "Select content", "reference.content_type": "Content kind", "reference.pages_and_posts": "Pages and posts", "reference.pages": "Pages", "reference.posts": "Posts", "reference.page_type": "Page type", "reference.all_page_types": "All page types", "reference.sections": "Sections", "reference.all_sections": "All sections", "reference.page_or_post": "Page or post", "reference.the_current_target_is_outside_these_filters_and_is_retained_until_you_select_another_one": "The current target is outside these filters and is retained until you select another one.", "reference.the_previous_target_is_no_longer_available_please_choose_another_page": "The previous target is no longer available. Please choose another page.", "reference.available_items": "available items", "reference.title": "Title", "reference.inherited_from_selection": "Inherited from selection", "reference.leave_empty_to_inherit_the_linked_content_s_title": "Leave empty to inherit the linked content’s title.", "reference.use_original_title": "Use original title", "reference.card_image": "Card image", "reference.custom_image_for_this_card": "Custom image for this card.", "reference.image_is_inherited_from_the_linked_content": "Image is inherited from the linked content.", "reference.the_selection_has_no_image_yet": "The selection has no image yet.", "reference.choose_another_image": "Choose another image", "reference.use_original_image": "Use original image", "reference.image_description": "Image description"};
+    Object.assign(fallback,{"reference.page_sections": "Page section", "reference.all_page_sections": "All page sections", "reference.direct_children": "Direct children only", "reference.section_help": "Unless restricted to direct children, content from deeper subsections is included.", "reference.post_categories": "Post category", "reference.all_post_categories": "All post categories", "reference.page_categories": "Page categories", "reference.all_page_categories": "All page categories"});
     const tr = key => window.NB_REFERENCE_STRINGS?.[key] || fallback[key] || key;
     function catalog(apiUrl, lang) {
         const url = new URL(apiUrl, location.href);
@@ -25,16 +27,33 @@
         return result;
     }
     function matches(item, value) {
-        return (!value.kind || item.kind===value.kind) && (!value.pageType || item.pageType===value.pageType) && (!value.categories?.length || value.categories.some(id=>item.categories.includes(id)));
+        if ((value.kind && item.kind!==value.kind) || (value.pageType && item.pageType!==value.pageType)) return false;
+        return !value.categories?.length || value.categories.some(id=>
+            value.directChildren===true && id.startsWith('section:')
+                ? (item.directSections || []).includes(id)
+                : item.categories.includes(id));
     }
     function mount(host, options) {
         let value=clone(options.value), data=null;
+        const expandedSections=new Set();
         value.type='content-reference'; value.categories=value.categories || [];
         host.classList.add('nb-reference');
         host.nbReference={read:()=>clone(value)}; // Preserve the full value while loading or if the API fails.
         host.textContent=tr("reference.loading_content");
         catalog(options.apiUrl, options.lang).then(result=>{
-            data=result; render();
+            data=result;
+            const byId=new Map(data.categories.map(c=>[c.id,c]));
+            value.categories.forEach(id=>{
+                const seen=new Set();let parent=byId.get(id)?.parent;
+                while(parent && !seen.has(parent)){seen.add(parent);expandedSections.add(parent);parent=byId.get(parent)?.parent;}
+            });
+            // Older references allowed a mixed picker. Choose the destination's kind
+            // when opening one, without changing its identity or presentation overrides.
+            if (!value.kind) {
+                value.kind=data.items.find(item=>item.id===value.target)?.kind || byId.get(value.categories[0])?.kind || 'page';
+                value.categories=value.categories.filter(id=>!byId.has(id)||byId.get(id).kind===value.kind);
+            }
+            render();
         }).catch(error=>{host.textContent=error.message;});
         function changed() { options.onChange?.(clone(value)); options.onPreview?.(resolve(value,data)?.title || tr("reference.select_content")); }
         function el(tag,text,parent) { const node=document.createElement(tag);if(text)node.textContent=text;if(parent)parent.append(node);return node; }
@@ -43,19 +62,82 @@
             const wrap=el('label',label,host), input=el('select','',wrap);
             input.dataset.referenceFilter=key;
             choices.forEach(([id,text])=>option(input,id,text));input.value=value[key] || '';
-            input.addEventListener('change',()=>{value[key]=input.value;if(key==='kind'){value.categories=[];value.pageType='';} changed();render();host.querySelector(`[data-reference-filter="${key}"]`)?.focus();});
+            input.addEventListener('change',()=>{value[key]=input.value;if(key==='kind'){value.categories=[];value.pageType='';value.directChildren=false;} changed();render();host.querySelector(`[data-reference-filter="${key}"]`)?.focus();});
+        }
+        function categoryGroup(id) {
+            if (id.startsWith('section:')) return 'section';
+            if (id.startsWith('news-category:')) return 'news';
+            return 'page-category';
+        }
+        function categoryCheck(parent, id, label, group) {
+            const row=el('label','',parent), input=el('input','',row);
+            input.type='checkbox';input.dataset.referenceCategory=id;input.dataset.referenceCategoryGroup=group;
+            input.checked=id ? value.categories.includes(id) : !value.categories.some(c=>categoryGroup(c)===group);
+            const text=el('span',label,row);text.title=label;
+            input.addEventListener('change',()=>{
+                value.categories=id ? (input.checked ? [...new Set([...value.categories,id])] : value.categories.filter(c=>c!==id)) : value.categories.filter(c=>categoryGroup(c)!==group);
+                changed();render();
+                [...host.querySelectorAll('[data-reference-category]')].find(c=>c.dataset.referenceCategory===id && c.dataset.referenceCategoryGroup===group)?.focus();
+            });
+            return row;
+        }
+        function renderCategoryFilters() {
+            const categories=data.categories.filter(c=>!value.kind||c.kind===value.kind);
+            if(value.kind!=='news') {
+                const filters=el('fieldset','',host);filters.className='nb-reference-sections';
+                el('legend',tr('reference.page_sections'),filters);
+                categoryCheck(filters,'',tr('reference.all_page_sections'),'section');
+                const sections=categories.filter(c=>categoryGroup(c.id)==='section');
+                const byId=new Map(sections.map(c=>[c.id,c]));
+                const tree=el('ul','',filters);tree.className='nb-reference-tree';
+                const seen=new Set();
+                function branch(parent,container) {
+                    sections.filter(c=>(byId.has(c.parent)?c.parent:null)===parent).sort((a,b)=>(a.order??100)-(b.order??100)||a.label.localeCompare(b.label)).forEach(c=>{
+                        if(seen.has(c.id))return;seen.add(c.id);
+                        const li=el('li','',container),row=el('div','',li);row.className='nb-reference-tree-row';
+                        row.classList.toggle('is-selected',value.categories.includes(c.id));
+                        const children=sections.some(child=>child.parent===c.id);
+                        let toggle;
+                        if(children){
+                            toggle=el('button','',row);toggle.type='button';toggle.className='nb-reference-tree-toggle';
+                            toggle.dataset.referenceToggle=c.id;toggle.setAttribute('aria-label',c.label);
+                            toggle.setAttribute('aria-expanded',String(expandedSections.has(c.id)));
+                            toggle.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+                        }else el('span','',row).className='nb-reference-tree-spacer';
+                        categoryCheck(row,c.id,c.label,'section');
+                        if(children){
+                            const nested=el('ul','',li);nested.id='nb-reference-branch-'+(++branchId);
+                            nested.hidden=!expandedSections.has(c.id);toggle.setAttribute('aria-controls',nested.id);
+                            branch(c.id,nested);
+                            toggle.addEventListener('click',()=>{
+                                const open=!expandedSections.has(c.id);
+                                if(open)expandedSections.add(c.id);else expandedSections.delete(c.id);
+                                toggle.setAttribute('aria-expanded',String(open));nested.hidden=!open;
+                            });
+                        }
+                    });
+                }
+                branch(null,tree);
+                const direct=el('label','',filters);direct.className='nb-reference-direct';
+                const input=el('input','',direct);input.type='checkbox';input.dataset.referenceDirect='';input.checked=value.directChildren===true;
+                input.disabled=!value.categories.some(c=>categoryGroup(c)==='section');
+                el('span',tr('reference.direct_children'),direct);
+                input.addEventListener('change',()=>{value.directChildren=input.checked;changed();render();host.querySelector('[data-reference-direct]')?.focus();});
+                el('small',tr('reference.section_help'),filters);
+            }
+            for(const [group,title,all] of [['news','reference.post_categories','reference.all_post_categories'],['page-category','reference.page_categories','reference.all_page_categories']]){
+                const entries=categories.filter(c=>categoryGroup(c.id)===group);
+                if(!entries.length && !(group==='news' && value.kind==='news'))continue;
+                const filters=el('fieldset','',host);filters.className='nb-reference-categories';el('legend',tr(title),filters);
+                categoryCheck(filters,'',tr(all),group);
+                entries.forEach(c=>categoryCheck(filters,c.id,c.label,group));
+            }
         }
         function render() {
             host.replaceChildren();
-            selectField(tr("reference.content_type"),'kind', [['',tr("reference.pages_and_posts")],['page',tr("reference.pages")],['news',tr("reference.posts")]]);
+            selectField(tr("reference.content_type"),'kind', [['page',tr("reference.pages")],['news',tr("reference.posts")]]);
             if (value.kind==='page') selectField(tr("reference.page_type"),'pageType', [['',tr("reference.all_page_types")],...Array.from(new Set(data.items.filter(i=>i.kind==='page').map(i=>i.pageType))).sort().map(t=>[t,data.contentTypes?.[t]?.label || t])]);
-            const filters=el('fieldset','',host);el('legend',tr("reference.sections"),filters);
-            const check=(id,label,checked)=>{const row=el('label','',filters),input=el('input','',row);input.type='checkbox';input.dataset.referenceCategory=id;input.checked=checked;el('span',label,row);input.addEventListener('change',()=>{
-                value.categories=id ? (input.checked ? [...new Set([...value.categories,id])] : value.categories.filter(c=>c!==id)) : [];
-                changed();render();[...host.querySelectorAll('[data-reference-category]')].find(c=>c.dataset.referenceCategory===id)?.focus();
-            });};
-            check('',tr("reference.all_sections"),!value.categories.length);
-            data.categories.filter(c=>!value.kind||c.kind===value.kind).sort((a,b)=>Number(value.categories.includes(b.id))-Number(value.categories.includes(a.id))).forEach(c=>check(c.id,c.label,value.categories.includes(c.id)));
+            renderCategoryFilters();
             const label=el('label',tr("reference.page_or_post"),host), select=el('select','',label);
             option(select,'',tr("reference.select_content"));
             const available=data.items.filter(item=>matches(item,value));

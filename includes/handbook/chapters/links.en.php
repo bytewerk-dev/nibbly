@@ -20,10 +20,10 @@
 </div>
 <ol class="hb-steps">
   <li><span>In the Visual Editor, open the card with <b>Edit</b> in its toolbar. In the Content Editor, expand the corresponding section or list entry.</span></li>
-  <li><span>If needed, limit the choices to <b>Pages</b> or <b>Posts</b>. For pages, you can also choose a <b>Page type</b>. Under <b>Sections</b>, leave all selected or choose one or more. With several selected, belonging to any one of them is enough.</span></li>
+  <li><span>Choose the <b>Content kind</b>: pages or posts. For pages, select a <b>Page section</b> in the expandable tree and optionally a <b>Page type</b>. Descendants are included; <b>Direct children only</b> restricts the choices to immediately assigned pages. For posts, choose a <b>Post category</b> instead. Selecting several sections or categories combines their matching content.</span></li>
   <li><span>Select the destination under <b>Page or post</b>. Only matching, available content is listed.</span></li>
   <li><span>Leave <b>Title</b> empty to inherit the destination’s title. Your own text applies only to this card. The card image is inherited too; <b>Choose another image</b> lets you use your own and enter its description.</span></li>
   <li><span><b>Use original title</b> and <b>Use original image</b> remove an override. Subsequent changes to the destination are then inherited again. In the Visual Editor, apply the dialog first, then save in the top bar; in the Content Editor, save the page.</span></li>
 </ol>
-<?php echo $hb->shot('content-reference.webp', 'Content picker with section filters, destination page, custom card title and inherited image', '<b>Content reference.</b> This card has its own title; its image still comes from the linked page.'); ?>
+<?php echo $hb->shot('content-reference.webp', 'Content picker with page-section tree, destination page, custom card title and inherited image', '<b>Content reference.</b> This card has its own title; its image still comes from the linked page.'); ?>
 <?php echo $hb->note('Your selection is retained', 'Changing the filters never silently replaces an existing destination. If it falls outside the filters, a notice appears. If it is no longer available, choose another destination; visitors will not see an empty reference card.'); ?>

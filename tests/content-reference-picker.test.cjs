@@ -18,3 +18,12 @@ assert.equal(resolve({target:'page:a',imageOverride:{src:'/custom.webp',alt:'Cus
 assert.equal(resolve({target:'page:a',imageOverride:{src:'javascript:alert(1)'}},data).image.src,'/original.webp');
 assert.equal(a.image.src,'/original.webp');
 console.log('PASS: OR category filtering, content/page types, inheritance, overrides and missing targets.');
+
+const child={...a,categories:['section:root','section:branch'],directSections:['section:branch']};
+assert(matches(child,{categories:['section:root']}));
+assert(!matches(child,{categories:['section:root'],directChildren:true}));
+assert(matches(child,{categories:['section:branch'],directChildren:true}));
+assert(matches(child,{categories:['section:root','section:branch'],directChildren:true}));
+assert(matches({...child,directSections:['section:branch','section:related']},{categories:['section:related'],directChildren:true}));
+assert(matches(a,{categories:['animals'],directChildren:true}));
+console.log('PASS: direct children, descendants, multiple areas and related placement; legacy categories unchanged.');

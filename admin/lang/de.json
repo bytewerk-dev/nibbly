@@ -3045,7 +3045,7 @@
     "reference.could_not_load_content": "Inhalte konnten nicht geladen werden.",
     "reference.loading_content": "Inhalte werden geladen …",
     "reference.select_content": "Inhalt auswählen",
-    "reference.content_type": "Inhaltstyp",
+    "reference.content_type": "Inhaltsart",
     "reference.pages_and_posts": "Seiten und Beiträge",
     "reference.pages": "Seiten",
     "reference.posts": "Beiträge",
@@ -3054,7 +3054,7 @@
     "reference.sections": "Rubriken",
     "reference.all_sections": "Alle Rubriken",
     "reference.page_or_post": "Seite oder Beitrag",
-    "reference.the_current_target_is_outside_these_filters_and_is_retained_until_you_select_another_one": "Das bisherige Ziel liegt außerhalb der gewählten Rubriken. Es bleibt erhalten, bis ein anderes ausgewählt wird.",
+    "reference.the_current_target_is_outside_these_filters_and_is_retained_until_you_select_another_one": "Das bisherige Ziel liegt außerhalb der gewählten Filter. Es bleibt erhalten, bis ein anderes ausgewählt wird.",
     "reference.the_previous_target_is_no_longer_available_please_choose_another_page": "Das bisherige Ziel ist nicht mehr verfügbar. Bitte eine andere Seite auswählen.",
     "reference.available_items": "Inhalte zur Auswahl",
     "reference.title": "Titel",
@@ -3070,5 +3070,13 @@
     "reference.image_description": "Bildbeschreibung",
     "reference.select": "Inhalt auswählen",
     "block.content_reference": "Inhaltsverweis",
-    "field.reference": "Verknüpfter Inhalt"
+    "field.reference": "Verknüpfter Inhalt",
+    "reference.page_sections": "Seitenbereich",
+    "reference.all_page_sections": "Alle Seitenbereiche",
+    "reference.direct_children": "Nur direkte Unterseiten",
+    "reference.section_help": "Ohne Einschränkung auf direkte Unterseiten werden auch Inhalte aus tieferen Unterbereichen angeboten.",
+    "reference.post_categories": "Beitragsrubrik",
+    "reference.all_post_categories": "Alle Beitragsrubriken",
+    "reference.page_categories": "Seitenkategorien",
+    "reference.all_page_categories": "Alle Seitenkategorien"
 }

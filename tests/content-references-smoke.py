@@ -12,6 +12,12 @@ with tempfile.TemporaryDirectory(prefix='nibbly-references-') as folder:
     write_json(site.root/'content/news/draft.json',{'id':'draft-id','lang':'en','title':'Draft post','slug':'draft','hidden':True})
     ref={'type':'content-reference','target':'page:stable-source','categories':['page-category:Animals'],'kind':'page'}
     write_json(site.root/'content/pages/en_cards.json',{'page':'en_cards','lang':'en','title':'Cards','Cards':[{'reference':ref}]})
+    for key,extra in [
+        ('knowledge',{'structure':{'parent':None,'order':1}}),
+        ('animals',{'structure':{'parent':'knowledge'}}),
+        ('dogs',{'structure':{'parent':'animals','relatedParents':['other']}}),
+        ('other',{'structure':{'parent':None,'order':2}})]:
+        write_json(site.root/f'content/pages/en_{key}.json',{'page':'en_'+key,'lang':'en','siteId':key,'title':key,**extra})
     site.start()
     try:
         assert Client(site).api('list-content-references')[0] in (401,403)
@@ -19,12 +25,23 @@ with tempfile.TemporaryDirectory(prefix='nibbly-references-') as folder:
         code,result=client.api('list-content-references',lang='en')
         assert code==200,result
         items=result['data']['items'];ids=[i['id'] for i in items]
+        areas={c['id']:c for c in result['data']['categories']}
+        assert areas['section:animals']['parent']=='section:knowledge'
+        assert areas['section:knowledge']['parent'] is None
+        assert areas['section:knowledge']['taxonomy']=='section'
+        assert areas['page-category:Animals']['taxonomy']=='page-category'
+        assert areas['news-category:tips']['taxonomy']=='news-category'
+        dog=next(i for i in items if i['id']=='page:dogs')
+        assert set(dog['directSections'])=={'section:animals','section:other'}
+        assert set(dog['categories'])=={'section:knowledge','section:animals','section:other'}
+
         assert 'page:stable-source' in ids and 'news:post-id' in ids
         assert not any(i in ids for i in ['page:stable-private','page:stable-hidden','page:stable-draft','news:draft-id'])
         assert next(i for i in items if i['id']=='page:stable-source')['image']['alt']=='Original alt'
-        loaded=client.api('load',page='en_cards')[1];loaded['data']['Cards'][0]['reference']['titleOverride']='Card title'
+        loaded=client.api('load',page='en_cards')[1];loaded['data']['Cards'][0]['reference']['titleOverride']='Card title';loaded['data']['Cards'][0]['reference']['directChildren']=True
         assert client.api('save',page='en_cards',revision=loaded['revision'],content=json.dumps(loaded['data']))[0]==200
         assert client.api('load',page='en_cards')[1]['data']['Cards'][0]['reference']['titleOverride']=='Card title'
+        assert client.api('load',page='en_cards')[1]['data']['Cards'][0]['reference']['directChildren'] is True
         def resolve(value):
             code="define('SITE_LANG_DEFAULT','en');require 'includes/content-references.php';echo json_encode(nibblyResolveContentReference(json_decode($argv[1],true),'en'));"
             return json.loads(subprocess.check_output(['php','-r',code,json.dumps(value)],cwd=site.root,text=True))

@@ -340,7 +340,7 @@
         // Clone the structure of the first item or create an empty string
         if (arr.length > 0 && typeof arr[0] === 'object' && arr[0] !== null) {
             const blank = value => {
-                if (value?.type === 'content-reference') return {type:'content-reference',kind:value.kind||'',categories:[...(value.categories||[])],pageType:value.pageType||'',target:'',label:''};
+                if (value?.type === 'content-reference') return {type:'content-reference',kind:value.kind||'',categories:[...(value.categories||[])],directChildren:value.directChildren===true,pageType:value.pageType||'',target:'',label:''};
                 if (Array.isArray(value)) return [];
                 if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,blank(v)]));
                 return typeof value === 'boolean' ? false : typeof value === 'number' ? 0 : '';
