@@ -44,22 +44,48 @@ const assert=require('node:assert/strict');
   const expected=['anthropic/new','anthropic/older','openai/new','google/new','mistralai/new'];
   assert.deepEqual(await page.evaluate(()=>aiModelSuggestions()),expected);
   const toggle=page.locator('#aiModelCol_chat .nb-combobox__toggle');await toggle.click();
+  const header=name=>page.locator('#aiModelCol_chat .nb-combobox__group-label').filter({hasText:name});
+  const field=page.locator('#aiChatModel');
   assert.deepEqual(await page.locator('#aiModelCol_chat .nb-combobox__group-label').allTextContents(),['Anthropic','OpenAI','Google','Mistral']);
-  assert.equal(await page.locator('#aiChatModel').inputValue(),original);
+  assert.equal(await header('OpenAI').getAttribute('aria-expanded'),'true');
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await page.locator('#aiModelCol_chat .nb-combobox__option:visible').allTextContents(),['openai/new']);
+  await header('Anthropic').click();
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'true');
+  assert.equal(await field.getAttribute('aria-expanded'),'true');
+  await header('Anthropic').click();
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'false');
+  assert.equal(await field.inputValue(),original);
+  await toggle.click();await toggle.click();
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'false');
   await filter.uncheck();await toggle.click();
   assert.deepEqual(await page.locator('#aiModelCol_chat .nb-combobox__option').allTextContents(),[...expected,'qwen/new']);
   assert.equal(await page.locator('#aiModelCol_chat [role=group][aria-label=Qwen]').count(),1);
-  await page.locator('#aiChatModel').fill('qwen');
-  assert.deepEqual(await page.locator('#aiModelCol_chat .nb-combobox__option').allTextContents(),['qwen/new']);
-  await page.locator('#aiChatModel').press('ArrowDown');await page.locator('#aiChatModel').press('Enter');
-  assert.equal(await page.locator('#aiChatModel').inputValue(),'qwen/new');
-  await filter.check();assert.equal(await page.locator('#aiChatModel').inputValue(),'qwen/new');
+  await field.fill('qwen');
+  assert.equal(await header('Qwen').getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await page.locator('#aiModelCol_chat .nb-combobox__option:visible').allTextContents(),['qwen/new']);
+  await field.press('ArrowDown');await field.press('ArrowDown');await field.press('Enter');
+  assert.equal(await field.inputValue(),'qwen/new');
+  await filter.check();assert.equal(await field.inputValue(),'qwen/new');
   await toggle.click();
-  await page.locator('#aiChatModel').press('ArrowDown');await page.locator('#aiChatModel').press('ArrowDown');
-  await page.locator('#aiChatModel').press('ArrowDown');await page.locator('#aiChatModel').press('Enter');
-  assert.equal(await page.locator('#aiChatModel').inputValue(),'openai/new');
+  await field.press('ArrowDown'); // Anthropic header
+  await field.press('ArrowRight'); // expand
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'true');
+  await field.press('ArrowDown'); // new
+  await field.press('ArrowLeft'); // parent
+  await field.press('ArrowLeft'); // collapse
+  assert.equal(await header('Anthropic').getAttribute('aria-expanded'),'false');
+  await field.press('ArrowDown'); // OpenAI header, hidden Anthropic models skipped
+  assert.equal(await field.getAttribute('aria-activedescendant'),await header('OpenAI').getAttribute('id'));
+  await field.press('Enter'); // expand without selecting
+  assert.equal(await field.inputValue(),'qwen/new');
+  await field.press('ArrowDown');await field.press('Enter');
+  assert.equal(await field.inputValue(),'openai/new');
   assert.equal(await page.locator('#aiTextModel').inputValue(),'openai/selected-text');
-  console.log('PASS provider groups: four default vendors, full list toggle, search, preserved selections and keyboard navigation across groups');
+  await toggle.click();await field.press('Escape');
+  assert.equal(await field.getAttribute('aria-expanded'),'false');
+  assert.equal(await field.getAttribute('aria-activedescendant'),null);
+  console.log('PASS provider disclosures: default selected group, mouse toggles, retained state, automatic search expansion, keyboard collapse/expand, hidden models skipped and Escape');
   assert.deepEqual(errors,[]);
   console.log('PASS model refresh UI: cache status, forced request, loading state, updated dropdown, preserved choices and failure fallback');
  }finally{await browser.close();}

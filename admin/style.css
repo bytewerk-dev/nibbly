@@ -9273,13 +9273,36 @@ button.icon-manager-card__preview,
 .settings-form .ai-model-toolbar .checkbox-label { margin: 0; font-weight: 400; }
 .nb-combobox__group { flex: 0 0 auto; }
 .nb-combobox__group + .nb-combobox__group { margin-top: var(--nb-space-2); }
-.nb-combobox__group-label {
+.nb-combobox .nb-combobox__group-label {
+    display: flex;
+    align-items: center;
+    gap: var(--nb-space-2);
+    width: 100%;
+    min-height: 32px;
     padding: var(--nb-space-2) var(--nb-space-2-5);
-    font-size: var(--nb-text-xs);
-    font-weight: 700;
-    color: var(--nb-text-muted);
-    border-bottom: 1px solid var(--nb-border);
+    border: 0;
+    border-radius: var(--nb-radius-sm);
+    background: transparent;
+    color: var(--nb-text);
+    font: inherit;
+    font-size: var(--nb-text-sm);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
 }
+.nb-combobox__group-label::before {
+    content: '';
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.nb-combobox__group-label[aria-expanded="true"]::before { transform: rotate(90deg); }
+.nb-combobox .nb-combobox__group-label:hover,
+.nb-combobox .nb-combobox__group-label.is-active { background: var(--nb-bg-hover); }
+.nb-combobox__group-items[hidden] { display: none; }
+.nb-combobox__group-items .nb-combobox__option { padding-left: calc(var(--nb-space-2-5) + var(--nb-space-2) + 12px); }
 
 .ai-local-toggle,
 .ai-section-hint {
