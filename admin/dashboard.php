@@ -2453,7 +2453,13 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.models'); ?></legend>
-                        <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadOpenRouterModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
+                        <div class="ai-model-toolbar" id="aiModelToolbar" hidden>
+                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadOpenRouterModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
+                            <label class="checkbox-label" title="Anthropic, OpenAI, Google, Mistral">
+                                <input type="checkbox" id="aiImportantVendorsOnly" checked onchange="aiModelComboboxes.forEach(function(box) { box.refresh(); })">
+                                <span><?php echo t('ai.important_vendors_only'); ?></span>
+                            </label>
+                        </div>
                         <p class="form-hint ai-section-hint" id="aiModelsHint" aria-live="polite"></p>
                         <div class="ai-model-columns">
                             <div class="ai-model-col" id="aiModelCol_chat">

@@ -1170,6 +1170,8 @@
     function updateAiModelPlaceholders(provider) {
         var refreshButton = aiById('aiRefreshModelsBtn');
         if (refreshButton) refreshButton.hidden = provider !== 'openrouter';
+        var modelToolbar = aiById('aiModelToolbar');
+        if (modelToolbar) modelToolbar.hidden = provider !== 'openrouter';
         var preset = aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
         var chatInput = aiById('aiChatModel');
         var textInput = aiById('aiTextModel');
@@ -1186,13 +1188,41 @@
         }
     }
 
+    var AI_IMPORTANT_VENDORS = ['anthropic', 'openai', 'google', 'mistralai'];
+    function aiModelVendor(model) { return String(model).split('/')[0].toLowerCase(); }
+    function aiModelVendorLabel(vendor) {
+        return ({ anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', mistralai: 'Mistral',
+            'meta-llama': 'Meta', 'x-ai': 'xAI', deepseek: 'DeepSeek', qwen: 'Qwen' })[vendor] || vendor;
+    }
+    function aiGroupModelSuggestions(models) {
+        // Preserve the catalog's newest-first order within each vendor.
+        var groups = new Map();
+        models.forEach(function(model) {
+            var vendor = aiModelVendor(model);
+            if (!groups.has(vendor)) groups.set(vendor, []);
+            groups.get(vendor).push(model);
+        });
+        return Array.from(groups.keys()).sort(function(a, b) {
+            var aRank = AI_IMPORTANT_VENDORS.indexOf(a), bRank = AI_IMPORTANT_VENDORS.indexOf(b);
+            if (aRank !== -1 || bRank !== -1) return (aRank === -1 ? 99 : aRank) - (bRank === -1 ? 99 : bRank);
+            return aiModelVendorLabel(a).localeCompare(aiModelVendorLabel(b));
+        }).flatMap(function(vendor) { return groups.get(vendor); });
+    }
+
     function aiModelSuggestions() {
         var provider = document.getElementById('aiProvider')?.value
             || (currentAiSettings && currentAiSettings.provider) || 'openai-compatible';
         var preset = AI_TEXT_MODEL_PRESETS[provider] || AI_TEXT_MODEL_PRESETS['openai-compatible'];
         // The provider's own list wins once it is loaded; the presets are the fallback.
         if (provider !== 'openrouter' && aiLiveModels[provider] && aiLiveModels[provider].length) return aiLiveModels[provider].slice();
-        return preset.suggestions.slice();
+        var models = preset.suggestions.slice();
+        if (provider === 'openrouter') {
+            if (aiById('aiImportantVendorsOnly')?.checked !== false) {
+                models = models.filter(function(model) { return AI_IMPORTANT_VENDORS.includes(aiModelVendor(model)); });
+            }
+            return aiGroupModelSuggestions(models);
+        }
+        return models;
     }
 
     // Models the saved provider offers (GET /models through the server, admins only).
@@ -1239,6 +1269,7 @@
         if (!input || !list) return null;
         var activeIndex = -1;
         var items = [];
+        var lastFilter = '';
 
         function close() {
             list.hidden = true;
@@ -1256,7 +1287,7 @@
 
         function highlight(index) {
             activeIndex = index;
-            Array.from(list.children).forEach(function(item, i) {
+            Array.from(list.querySelectorAll('.nb-combobox__option')).forEach(function(item, i) {
                 item.classList.toggle('is-active', i === index);
                 item.setAttribute('aria-selected', i === index ? 'true' : 'false');
                 if (i === index) item.scrollIntoView({ block: 'nearest' });
@@ -1264,6 +1295,8 @@
         }
 
         function open(filterText) {
+            lastFilter = filterText;
+            var grouped = !root.hasAttribute('data-image-combobox') && aiCurrentProvider() === 'openrouter';
             var all = root.hasAttribute('data-image-combobox') ? aiImageServiceSuggestions() : aiModelSuggestions();
             var filter = String(filterText || '').trim().toLowerCase();
             items = filter && all.indexOf(input.value.trim()) === -1
@@ -1271,7 +1304,22 @@
                 : all;
             if (!items.length) { close(); return; }
             list.innerHTML = '';
+            var group = list, previousVendor = null;
             items.forEach(function(model, index) {
+                var vendor = aiModelVendor(model);
+                if (grouped && vendor !== previousVendor) {
+                    group = document.createElement('div');
+                    group.className = 'nb-combobox__group';
+                    group.setAttribute('role', 'group');
+                    group.setAttribute('aria-label', aiModelVendorLabel(vendor));
+                    var heading = document.createElement('div');
+                    heading.className = 'nb-combobox__group-label';
+                    heading.setAttribute('aria-hidden', 'true');
+                    heading.textContent = aiModelVendorLabel(vendor);
+                    group.appendChild(heading);
+                    list.appendChild(group);
+                    previousVendor = vendor;
+                }
                 var item = document.createElement('div');
                 item.className = 'nb-combobox__option';
                 item.setAttribute('role', 'option');
@@ -1280,7 +1328,7 @@
                     event.preventDefault();
                     select(model);
                 });
-                list.appendChild(item);
+                group.appendChild(item);
             });
             list.hidden = false;
             input.setAttribute('aria-expanded', 'true');
@@ -1295,7 +1343,7 @@
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 if (list.hidden) { open(input.value); return; }
-                var count = list.children.length;
+                var count = items.length;
                 if (!count) return;
                 var next = event.key === 'ArrowDown'
                     ? (activeIndex + 1) % count
@@ -1327,7 +1375,7 @@
             });
         }
 
-        return { refresh: function() { if (!list.hidden) open(input.value); } };
+        return { refresh: function() { if (!list.hidden) open(lastFilter); } };
     }
 
     document.querySelectorAll('[data-model-combobox]').forEach(function(root) {

@@ -9264,9 +9264,21 @@ button.icon-manager-card__preview,
     margin-top: var(--nb-label-offset);
 }
 
-#aiRefreshModelsBtn:not([hidden]) {
+.ai-model-toolbar:not([hidden]) {
     display: flex;
-    width: fit-content;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nb-space-3) var(--nb-space-5);
+}
+.settings-form .ai-model-toolbar .checkbox-label { margin: 0; font-weight: 400; }
+.nb-combobox__group { flex: 0 0 auto; }
+.nb-combobox__group + .nb-combobox__group { margin-top: var(--nb-space-2); }
+.nb-combobox__group-label {
+    padding: var(--nb-space-2) var(--nb-space-2-5);
+    font-size: var(--nb-text-xs);
+    font-weight: 700;
+    color: var(--nb-text-muted);
+    border-bottom: 1px solid var(--nb-border);
 }
 
 .ai-local-toggle,
