@@ -2962,7 +2962,7 @@ svg.topbar-logo {
 
 .ce-array-item-actions .btn {
     padding: var(--nb-space-0-5) var(--nb-space-1-5);
-    font-size: 0.75em;
+    font-size: var(--nb-text-sm);
     line-height: 1;
 }
 
