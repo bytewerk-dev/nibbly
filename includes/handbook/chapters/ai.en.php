@@ -18,6 +18,8 @@
   <div><dt>Featured image</dt><dd>Choose an image from the media library and edit its alternative text. News also provides photo credit and lead image display settings. Content images remain editable in their blocks. Suitable entry types get a hint when a featured image is missing. <b>Develop an image idea with AI</b> first suggests an editable prompt. Only <b>Generate image</b> starts an image job. Select the result as the featured image and save separately. Verify the suggested alternative text against the finished image. Closing the tools does not cancel an active job; its result remains available in the media library.</dd></div>
 </dl>
 
+<div class="hb-prose"><p>The Proofreading, SEO and Featured image tabs switch the working area. The SEO tab shows the status pill, check results and AI action at the top. SEO fields, sharing metadata and technical settings remain visible. Stored content advice also appears in Proofreading: select relevant notes before starting the review. Only selected notes are considered as additional context. Advice-based rewrites appear as optional suggestions; technical changes and new facts are not added automatically.</p></div>
+
 <h3>Edit SEO for multiple entries</h3>
 <div class="hb-prose">
   <p>In the <b>Pages</b> and <b>News</b> lists, choose <b>Edit SEO in bulk</b>. The first 25 matches in the current list are initially selected, including matches from subsequent pages. Deselect individual entries, or switch to all pages or news and filter by content type, language and status. Custom page types are included in the content type filter.</p>

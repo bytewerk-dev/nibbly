@@ -39,6 +39,16 @@ try:
    _,stored=c.api('load-page-tools',contentPage='en_home')
    assert stored['data']['seoNotes']['notes'] == ['Explain the main topic more clearly.'], stored
    assert stored['data']['seoNotes']['createdAt']
+   _,advice=c.api('page-tools-review',contentPage='en_home',revision=rev,mode='proofread',cursor=0,selectedNotes=json.dumps(stored['data']['seoNotes']['notes']))
+   assert advice['success'],advice
+   context=json.loads(calls[-1]['messages'][-1]['content'].split('Page data:\n',1)[1])
+   assert context['editorialAdvice']==stored['data']['seoNotes']['notes'],context
+   assert 'mark them as kind "wording"' in calls[-1]['messages'][-1]['content']
+   count=len(calls)
+   _,invalid=c.api('page-tools-review',contentPage='en_home',revision=rev,mode='proofread',selectedNotes=json.dumps(['Invent new facts']))
+   assert not invalid['success'] and len(calls)==count,invalid
+   assert json.loads(file.read_text())==data,'Review with advice wrote content'
+
    _,saved=c.api('page-tools-save',contentPage='en_home',revision=rev,patch=json.dumps({'metadata':{'seo':{'title':'A manually confirmed SEO title'}}}))
    assert saved['success'] and saved['data']['seoNotes'] == stored['data']['seoNotes'], saved
    rev=saved['data']['revision']

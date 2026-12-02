@@ -58,11 +58,16 @@
     function choosePanel(state, name) {
         state.root.querySelector('[data-action=save]').hidden = name === 'proofread';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
-        state.root.querySelectorAll('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tab === name)));
+        state.root.querySelectorAll('[data-tab]').forEach(el => {
+            el.setAttribute('aria-selected', String(el.dataset.tab === name));
+            el.tabIndex = el.dataset.tab === name ? 0 : -1;
+        });
+        state.root.querySelector('.nb-pt-body').scrollTop = 0;
     }
     function health(state) {
         const h = state.data.health;
-        state.root.querySelector('.nb-pt-health').innerHTML = `<strong>${esc(h.label)} · ${Number(h.score)}/100</strong><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(t('health_hint'))}${h.rendered?' '+esc(t('rendered_hint')):''}</p>`;
+        const status = ['green','yellow','red'].includes(h.status) ? h.status : 'yellow';
+        state.root.querySelector('.nb-pt-health').innerHTML = `<h3>${esc(t('health_title'))}</h3><span class="nb-pt-score nb-pt-score--${status}"><span class="nb-pt-score-dot" aria-hidden="true"></span><strong>${esc(h.label)}</strong><span>${Number(h.score)}/100</span></span><h4>${esc(t('health_checks'))}</h4><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(t('health_hint'))}${h.rendered?' '+esc(t('rendered_hint')):''}</p>`;
     }
     function notes(state, area, result) {
         state.root.querySelector(area).innerHTML = `<ul>${(result.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}`;
@@ -70,6 +75,10 @@
     function seoNotes(state, result) {
         const area = state.root.querySelector('.nb-pt-seo-notes');
         const items = result?.notes || [];
+        state.seoNotes = items;
+        const reviewNotes = state.root.querySelector('.nb-pt-proofread-notes');
+        reviewNotes.replaceChildren();
+        if (items.length) reviewNotes.innerHTML = `<h3>${esc(t('review_notes_title'))}</h3><p>${esc(t('review_notes_hint'))}</p>${items.map((n,i)=>`<label class="nb-pt-note-selection"><input type="checkbox" data-review-note="${i}"><span>${esc(n)}</span></label>`).join('')}`;
         area.replaceChildren();
         if (!items.length && !result?.truncated) return;
         area.innerHTML = `<h3>${esc(t('content_notes'))}</h3><p>${esc(t('content_notes_hint'))}</p>${result.createdAt ? `<small>${esc(t('notes_date'))} ${esc(new Date(result.createdAt).toLocaleString())}</small>` : ''}<ul>${items.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}${button('show-proofread','show_proofread')}`;
@@ -110,10 +119,11 @@
         state.changes = [];
         state.root.querySelector('.nb-pt-review').replaceChildren();
         const apply = state.root.querySelector('[data-action="apply-review"]'); apply.hidden = true;
+        const selectedNotes = [...state.root.querySelectorAll('[data-review-note]:checked')].map(el=>state.seoNotes[Number(el.dataset.reviewNote)]);
         let cursor = 0;
         do {
             message(state, t('review_progress').replace('{done}',cursor).replace('{total}',state.data.segmentCount));
-            const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,mode:'proofread',cursor});
+            const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,mode:'proofread',cursor,selectedNotes:JSON.stringify(selectedNotes)});
             if (!state.root.isConnected) return;
             state.changes.push(...result.changes); cursor = result.next;
         } while (cursor !== null);
@@ -249,11 +259,19 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}">×</button></header><nav aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" aria-pressed="false">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}">×</button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
         root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
+        root.querySelector('[role=tablist]').addEventListener('keydown',event=>{
+            const tabs=[...root.querySelectorAll('[data-tab]')];
+            const current=tabs.indexOf(document.activeElement);
+            if(current < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+            event.preventDefault();
+            const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+            choosePanel(state,tabs[next].dataset.tab);tabs[next].focus();
+        });
         root.addEventListener('input',event=>{ if (state.seoStage === 'saved' && event.target.dataset.meta?.startsWith('seo.')) seoProposal(state,'fields'); syncSaveButtons(state); });
         root.addEventListener('change',()=>syncSaveButtons(state));
         root.addEventListener('click',event=>{ const b=event.target.closest('[data-action]'); if(b) action(state,b.dataset.action); });
@@ -291,9 +309,16 @@
             if (!root.isConnected) return;
             const d=state.data,m=d.metadata,s=m.seo;
             root.querySelector('.nb-pt-page').textContent=d.title;
-            root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
-                <section data-panel="seo" hidden><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div><details class="nb-pt-box nb-pt-sharing"><summary>${esc(t('advanced'))}</summary>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></details><div class="nb-pt-health"></div>${d.ai?button('seo','seo_review'):''}<div class="nb-pt-seo-progress" role="status" hidden><span class="nb-pt-spinner" aria-hidden="true"></span><span>${esc(t('working'))}</span></div><div class="nb-pt-seo-proposal"></div><div class="nb-pt-box nb-pt-seo-notes"></div></section>
+            root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p><div class="nb-pt-box nb-pt-proofread-notes"></div>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
+                <section data-panel="seo" hidden>
+                    <div class="nb-pt-seo-overview"><div class="nb-pt-health"></div><div class="nb-pt-seo-start"><h3>${esc(t('seo_assistant'))}</h3><p>${esc(t('seo_assistant_hint'))}</p>${d.ai?button('seo','seo_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-seo-progress" role="status" hidden><span class="nb-pt-spinner" aria-hidden="true"></span><span>${esc(t('working'))}</span></div></div></div>
+                    <div class="nb-pt-seo-proposal"></div>
+                    <div class="nb-pt-settings-grid"><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div>
+                    <div class="nb-pt-box nb-pt-sharing"><h3>${esc(t('sharing_title'))}</h3>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p></div></div>
+                    <div class="nb-pt-box nb-pt-seo-notes"></div><div class="nb-pt-box"><h3>${esc(t('technical_settings'))}</h3>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></div>
+                </section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai"><summary>${esc(t('image_ai'))}</summary><p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
+            root.querySelectorAll('[data-panel]').forEach(el=>{el.id='nb-pt-panel-'+el.dataset.panel;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','nb-pt-tab-'+el.dataset.panel);});
             health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;

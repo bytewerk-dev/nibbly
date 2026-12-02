@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(10000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let reviews=0,generations=0,failNextSeo=false;
+ let reviews=0,generations=0,failNextSeo=false,selectedReviewNotes=[];
  await page.route('**/admin/api.php*',async route=>{
   const req=route.request(),u=new URL(req.url()),body=new URLSearchParams(req.postData()||''),action=u.searchParams.get('action')||body.get('action');
   if(action==='load-page-tools'){
@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
    return route.fulfill({response,json});
   }
   if(action==='page-tools-review'){
-   reviews++;const mode=body.get('mode'); if(mode==='seo') { await new Promise(resolve=>setTimeout(resolve,500)); if(failNextSeo){failNextSeo=false;return route.fulfill({json:{success:false,message:'Fixture review failed'}});} }
+   reviews++;const mode=body.get('mode'); if(mode==='proofread') selectedReviewNotes=JSON.parse(body.get('selectedNotes')||'[]'); if(mode==='seo') { await new Promise(resolve=>setTimeout(resolve,500)); if(failNextSeo){failNextSeo=false;return route.fulfill({json:{success:false,message:'Fixture review failed'}});} }
    const data=mode==='seo'?{seo:{title:'A thoughtful SEO title',description:'A clear and helpful description'},notes:['Clarify the main heading.']}:mode==='image-prompt'?{prompt:'A calm garden, photorealistic',alt:'A garden',notes:['Use a symbolic image.']}:{changes:[{id:1,path:'sections.0.content',before:'A typo here.',after:'A correction here.',kind:'correction',reason:'Spelling'},{id:0,path:'title',before:'Example page',after:'A clearer example',kind:'wording',reason:'Clarity'}],next:null,total:2};
    return route.fulfill({json:{success:true,data}});
   }
@@ -26,7 +26,17 @@ const assert=require('node:assert/strict');
   await page.goto(base+'/admin/dashboard.php#pages');await page.waitForFunction(()=>pageListCache?.pages?.length>0);await page.evaluate(()=>openPageFromList('en','home'));await page.locator('#editorContainer [data-page-tools]').waitFor({state:'visible'});
   await page.locator('#editorContainer [data-page-tools]').click();await page.locator('[data-action=proofread]').waitFor();
   assert.equal(await page.locator('[role=dialog][aria-modal=true]').count()>=1,true);
-  await page.locator('[data-tab=seo]').click();await page.locator('[data-meta="seo.title"]').fill('An edited SEO title');await page.locator('[data-action=save]').click();
+  await page.locator('[data-tab=seo]').click();
+  assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('data-tab'),'seo');
+  assert.equal(await page.locator('.nb-pt-sharing [data-meta="seo.ogTitle"]').isVisible(),true);
+  assert.equal(await page.locator('.nb-pt-score').count(),1);
+  const positions=await page.evaluate(()=>({action:document.querySelector('[data-action=seo]').getBoundingClientRect().top,fields:document.querySelector('.nb-pt-seo-settings').getBoundingClientRect().top}));
+  assert.ok(positions.action<positions.fields);
+  await page.locator('[role=tab][data-tab=seo]').focus();await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('data-tab'),'proofread');
+  await page.keyboard.press('ArrowRight');
+  await page.screenshot({path:'/tmp/nibbly-seo-tabs-overview.png'});
+  await page.locator('[data-meta="seo.title"]').fill('An edited SEO title');await page.locator('[data-action=save]').click();
   await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));
   await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>currentContent.seo?.title==='An edited SEO title');
   // Dirty editor content is never overwritten by tools reading an older saved version.
@@ -54,6 +64,13 @@ const assert=require('node:assert/strict');
   await page.locator('[data-action=show-proofread]').click();
   assert.equal(await page.locator('[data-panel=proofread]').isVisible(),true);
   assert.equal(reviews,3,'Opening proofreading must not trigger an AI call');
+  assert.match(await page.locator('.nb-pt-proofread-notes').textContent(),/Clarify the main heading/);
+  assert.equal(await page.locator('[data-review-note="0"]').isChecked(),false);
+  await page.locator('[data-review-note="0"]').check();
+  await page.locator('[data-action=proofread]').click();await page.locator('[data-action=apply-review]').waitFor();
+  assert.deepEqual(selectedReviewNotes,['Clarify the main heading.']);
+  await page.locator('[data-tab=seo]').click();await page.locator('[data-tab=proofread]').click();
+  assert.equal(await page.locator('[data-review-note="0"]').isChecked(),true);
   await page.locator('[data-tab=image]').click();await page.locator('.nb-pt-image-ai summary').click();await page.locator('[data-action=image-prompt]').click();await page.waitForFunction(()=>document.querySelector('#nb-pt-prompt').value.length>0);assert.equal(generations,0);
   await page.locator('[data-action=generate]').click();await page.locator('[data-action=use-image]').waitFor();assert.equal(await page.locator('[data-meta=image]').inputValue(),'');
   await page.locator('[data-action=use-image]').click();assert.equal(await page.locator('[data-meta=imageAlt]').inputValue(),'A garden');
@@ -63,7 +80,7 @@ const assert=require('node:assert/strict');
   await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>currentContent.sections[0].content.includes('A correction here.'));assert.equal(await page.evaluate(()=>currentContent.title),'Example page');
   await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/admin/dashboard.php?tab=news&post=test');await page.locator('#newsEditorContainer [data-page-tools]').waitFor({state:'visible'});await page.locator('#newsEditorContainer [data-page-tools]').click();await page.locator('[data-meta=photoCredit]').waitFor({state:'attached'});await page.locator('[data-tab=image]').click();await page.locator('[data-meta=photoCredit]').fill('Photo author');await page.locator('[data-action=save]').click();await page.waitForFunction(()=>document.querySelector('.nb-pt-status').textContent.startsWith('Saved'));await page.locator('.nb-pt-close').click();await page.waitForFunction(()=>editingPost.photoCredit==='Photo author');
   await page.goto(base+'/');await page.locator('#admin-bar [data-page-tools]').waitFor({state:'visible'});await page.evaluate(()=>InlineEditor.enterEditMode());await page.locator('#admin-bar [data-page-tools]').waitFor({state:'visible'});await page.locator('#admin-bar [data-page-tools]').click();await page.locator('[data-action=proofread]').waitFor();await page.locator('[data-tab=seo]').click();assert.equal(await page.locator('[data-meta="seo.title"]').inputValue(),'A thoughtful SEO title');await page.locator('.nb-pt-close').click();
-  assert.deepEqual(errors,[]);assert.equal(reviews,4);
+  assert.deepEqual(errors,[]);assert.equal(reviews,5);
   console.log('PASS page/news/visual entry points, unsaved guard, reviewed selection, SEO preview/manual save, preserved noindex, prompt before generation, media picker and mobile fit');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});
