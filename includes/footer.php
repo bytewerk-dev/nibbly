@@ -649,6 +649,11 @@ if (trim($_footerSummaryHtml) === '') {
     <?php endforeach; ?>
     <?php endif; ?>
 
+    <?php if (!empty($GLOBALS['nibblyVideoRendered']) || $isAdminLoggedIn): // admins can add video blocks without a reload ?>
+    <link rel="stylesheet" href="<?php echo $basePath; ?>css/video-player.css?v=<?php echo filemtime(__DIR__ . '/../css/video-player.css'); ?>">
+    <script src="<?php echo $basePath; ?>js/video-player.js?v=<?php echo filemtime(__DIR__ . '/../js/video-player.js'); ?>"></script>
+    <?php endif; ?>
+
     <?php if (!empty($GLOBALS['nibblyAudioRendered']) || $isAdminLoggedIn): // custom audio player only with an audio block on the page; admins always (blocks added in the editor) ?>
     <script src="<?php echo $basePath; ?>js/audio-player.js"></script>
     <?php endif; ?>

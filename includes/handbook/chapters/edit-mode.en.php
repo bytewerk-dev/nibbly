@@ -44,3 +44,6 @@
 <div class="hb-prose">
   <p>The footer is the same on every page, so changes to it apply to the whole website. In edit mode, clicking a footer entry opens the <?php echo $hb->ui('Edit footer'); ?> window with link text and address, per language. This, too, is applied only when you save.<?php if ($hb->module('menus') && $hb->isAdmin): ?> You also manage the footer's links and contact details together under <?php echo $hb->ref('menus'); ?>.<?php endif; ?></p>
 </div>
+
+<h3>External videos</h3>
+<div class="hb-prose"><p>YouTube blocks initially show a local placeholder. A connection to the provider is made only after clicking <b>Load YouTube video</b>. This also applies to the Visual Editor preview. No remote thumbnails or players load beforehand. Activation applies only to the selected video and is not stored; reloading the page requires another click. Without JavaScript, a link opens the video on the provider’s website.</p></div>

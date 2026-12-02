@@ -9,15 +9,10 @@
 $html = '';
 $title = $section['title'] ?? '';
 
-if (!empty($section['videoId'])) {
-    $videoId = htmlspecialchars($section['videoId']);
-    $html .= '<div class="video-container video-container-framed">' . "\n";
-    $html .= '    <iframe src="https://www.youtube-nocookie.com/embed/' . $videoId . '"' . "\n";
-    $html .= '        frameborder="0"' . "\n";
-    $html .= '        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"' . "\n";
-    $html .= '        allowfullscreen>' . "\n";
-    $html .= '    </iframe>' . "\n";
-    $html .= '</div>' . "\n";
+require_once dirname(__DIR__) . '/video-helper.php';
+$videoId = trim((string)($section['videoId'] ?? ''));
+if (preg_match('/\A[A-Za-z0-9_-]{11}\z/D', $videoId)) {
+    $html .= nibblyVideoPlaceholder('https://www.youtube-nocookie.com/embed/' . $videoId, $title);
 } elseif ($editable) {
     $html .= '<div class="video-container video-container-placeholder">' . "\n";
     $html .= '    <span class="placeholder-text">Enter YouTube Video ID</span>' . "\n";

@@ -44,3 +44,6 @@
 <div class="hb-prose">
   <p>Der Footer ist auf allen Seiten gleich. Änderungen daran gelten deshalb für die ganze Website. Im Bearbeitungsmodus öffnet ein Klick auf einen Footer-Eintrag das Fenster <?php echo $hb->ui('Footer bearbeiten'); ?> mit Linktext und Adresse, je Sprache. Auch das wird erst mit Speichern übernommen.<?php if ($hb->module('menus') && $hb->isAdmin): ?> Die Links und Kontaktangaben im Footer verwaltest du außerdem gesammelt unter <?php echo $hb->ref('menus'); ?>.<?php endif; ?></p>
 </div>
+
+<h3>Externe Videos</h3>
+<div class="hb-prose"><p>YouTube-Blöcke zeigen zunächst eine lokale Ladefläche. Erst mit <b>YouTube-Video laden</b> wird eine Verbindung zum Anbieter hergestellt. Das gilt auch für die Vorschau im Visual Editor. Es werden vorher weder externe Vorschaubilder noch Player geladen. Die Freigabe gilt nur für das angeklickte Video und wird nicht gespeichert; nach einem Neuladen ist wieder ein Klick nötig. Ohne JavaScript führt ein Link direkt zum Video beim Anbieter.</p></div>

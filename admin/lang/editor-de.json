@@ -287,5 +287,8 @@
     "news_block.to_image": "In Einzelbild umwandeln",
     "post_image.layout_column": "Titelbild in der Bildspalte",
     "post_image.layout_full": "Titelbild in voller Breite",
-    "post_image.layout_hidden": "Titelbild nicht im Beitrag (nur in Vorschauen)"
+    "post_image.layout_hidden": "Titelbild nicht im Beitrag (nur in Vorschauen)",
+    "video.load_youtube": "YouTube-Video laden",
+    "video.youtube_notice": "Erst beim Anklicken werden Daten an YouTube übertragen.",
+    "video.preview_hint": "Gültige YouTube-Video-ID für die Vorschau eingeben."
 }

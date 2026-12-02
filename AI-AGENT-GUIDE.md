@@ -2730,3 +2730,23 @@ actions still require a valid session. Do not add unconditional keepalive timers
 
 Validation: `python3 tests/session-activity-check.py` uses disposable short-lived
 sessions, real cookie renewal, account revocation and typing in both editors.
+
+### Click-to-load external video
+
+The `youtube` block renders a local placeholder; it never includes an iframe or an
+external thumbnail until the visitor clicks. The inline-editor preview follows the
+same rule. `includes/footer.php` loads `css/video-player.css` and `js/video-player.js`
+when `$GLOBALS['nibblyVideoRendered']` is set (and always for logged-in editors).
+Custom page templates must retain this footer asset integration.
+
+Site modules can require `includes/video-helper.php` and call
+`nibblyVideoPlaceholder($embedUrl, $title, $lang)` for canonical HTTPS YouTube
+(`www.youtube-nocookie.com/embed/{11-character-id}`) or Vimeo
+(`player.vimeo.com/video/{numeric-id}`, optionally `?h={unlisted-hash}`) player URLs.
+The helper returns the full responsive wrapper and sets the asset flag. Arbitrary
+hosts, parameters and invalid IDs are rejected. The standard block remains YouTube;
+this does not automatically rewrite hard-coded third-party iframes in site templates.
+No activation is persisted, and each player requires its own click. Public labels
+follow the page language (German/English with English fallback). No-JavaScript users
+get a direct provider link. This is a technical activation mechanism, not a general
+consent-management system or a substitute for a site's privacy notice.

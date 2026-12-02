@@ -4397,15 +4397,21 @@
     function updateYoutubePreview() {
         const input = document.getElementById('editor-input-videoId-input');
         const preview = document.getElementById('editor-youtube-preview');
+        if (!input || !preview) return;
         const videoId = input.value.trim();
-
-        if (videoId) {
-            preview.innerHTML = `
-                <iframe src="https://www.youtube-nocookie.com/embed/${escHtml(videoId)}"
-                    frameborder="0" allowfullscreen style="width:100%;height:200px;"></iframe>
-            `;
+        preview.replaceChildren();
+        const video = /^[A-Za-z0-9_-]{11}$/.test(videoId) && window.NibblyVideo?.create(
+            'https://www.youtube-nocookie.com/embed/' + videoId,
+            'YouTube-Video',
+            { load: t('video.load_youtube'), notice: t('video.youtube_notice') }
+        );
+        if (video) {
+            preview.append(video);
         } else {
-            preview.innerHTML = '<p class="preview-placeholder">Enter video ID for preview</p>';
+            const hint = document.createElement('p');
+            hint.className = 'preview-placeholder';
+            hint.textContent = t('video.preview_hint');
+            preview.append(hint);
         }
     }
 
