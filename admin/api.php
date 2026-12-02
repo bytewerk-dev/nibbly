@@ -38,6 +38,10 @@ if (!is_string($action) || !isset($routes[$action])) {
     jsonResponse(false, null, 'Unknown action');
 }
 require __DIR__ . '/api/contracts.php';
+// Writes that can touch media files drop the cached media listing once the request is done
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array($routes[$action], ['media', 'ai', 'agent'], true)) {
+    register_shutdown_function('nibblyMediaListingCacheClear');
+}
 try {
     require __DIR__ . '/api/' . $routes[$action] . '.php';
 } catch (NibblyPageHistoryException $e) {

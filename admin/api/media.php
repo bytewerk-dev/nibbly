@@ -19,19 +19,8 @@ switch ($action) {
             ? array_keys(getMediaConfig())
             : array_filter(array_map('normalizeMediaType', explode(',', $requestedType)));
 
-        $items = [];
-        foreach ($types as $type) {
-            $items = array_merge($items, listMediaFiles($type, $trash));
-        }
-        $folders = [];
-        foreach ($types as $type) {
-            $folders = array_merge($folders, listMediaFolders($type, $trash));
-        }
-        // Keep the tree order (parents before children) and only drop duplicates across types
-        $folders = array_values(array_unique($folders));
-        usort($items, function($a, $b) {
-            return ($b['modified'] ?? 0) <=> ($a['modified'] ?? 0);
-        });
+        // Cached while the media folders stay unchanged (admin/api/bootstrap.php)
+        ['items' => $items, 'folders' => $folders] = nibblyMediaListing(array_values($types), $trash);
 
         jsonResponse(true, [
             'items' => $items,
