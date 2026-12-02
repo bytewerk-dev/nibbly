@@ -99,3 +99,5 @@
 button.seo-health-badge--editor{font-family:inherit;cursor:pointer}
 button.seo-health-badge--editor:hover{border-color:var(--nb-primary);background:var(--nb-bg-hover)}
 button.seo-health-badge--editor:focus-visible{outline:2px solid var(--nb-primary);outline-offset:3px}
+
+.nb-page-tools #nb-pt-canonical-help{margin-top:-9px}

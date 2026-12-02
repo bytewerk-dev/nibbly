@@ -23,6 +23,18 @@ function nibblySeoBulkContentPath(string $key): string {
     return '';
 }
 function nibblySeoBulkCatalog(): array {
+    // All owner-scoped jobs, not just the 30 most recent shown in the resume list.
+    $planned = [];
+    foreach (glob(nibblySeoBulkRoot().'/*.json') ?: [] as $file) {
+        $job = json_decode((string)file_get_contents($file), true);
+        if (!is_array($job) || ($job['owner'] ?? '') !== nibblySeoBulkOwner() || ($job['task'] ?? 'seo') !== 'seo') continue;
+        $fields = array_values(array_intersect((array)($job['fields'] ?? []), NIBBLY_SEO_BULK_FIELDS));
+        foreach ($job['rows'] ?? [] as $row) {
+            if (!is_string($row['key'] ?? null)) continue;
+            $mode = ($job['mode'] ?? 'missing') === 'rewrite' ? 'rewrite' : 'missing';
+            $planned[$row['key']][$mode] = array_values(array_unique(array_merge($planned[$row['key']][$mode] ?? [], $fields)));
+        }
+    }
     $out = [];
     foreach (['pages', 'news'] as $kind) foreach (glob(nibblyCopilotContentRoot() . '/' . $kind . '/*.json') ?: [] as $file) {
         $data = json_decode((string)file_get_contents($file), true);
@@ -32,7 +44,7 @@ function nibblySeoBulkCatalog(): array {
         if (!isset($data['title']) || ($kind==='pages' && nibblyCopilotContentPath($key)!==$file) || ($kind==='news' && !preg_match('/^news:[a-z0-9]+(?:-[a-z0-9]+)*$/D',$key))) continue;
         $parts=$kind==='pages' ? nibblyPageParseContentKey($key) : null;
         $url=$kind==='news' ? nibblyNewsUrl($data) : ($parts ? nibblyPageUrlPath($parts['lang'],$parts['path']) : '');
-        $out[] = ['url'=>$url, 'key'=>$key, 'kind'=>$kind, 'title'=>(string)$data['title'], 'type'=>$kind === 'news' ? 'news' : ($data['contentType'] ?? 'page'),
+        $out[] = ['seoPlanned'=>$planned[$key] ?? new stdClass(), 'url'=>$url, 'key'=>$key, 'kind'=>$kind, 'title'=>(string)$data['title'], 'type'=>$kind === 'news' ? 'news' : ($data['contentType'] ?? 'page'),
             'lang'=>$data['lang'] ?? (preg_match('/^([a-z]{2})_/', $key, $m) ? $m[1] : SITE_LANG_DEFAULT),
             'status'=>$kind === 'news' ? (!empty($data['hidden']) ? 'draft' : 'public') : (is_array($data['visibility'] ?? null) ? ($data['visibility']['status'] ?? 'public') : ($data['visibility'] ?? 'public'))];
     }

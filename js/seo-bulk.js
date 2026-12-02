@@ -22,12 +22,22 @@
             && (!values.get('status')||(values.get('status')==='draft'?row.status!=='public':row.status==='public')) && row.title.toLocaleLowerCase().includes(String(values.get('query')||'').toLocaleLowerCase()));
     }
     function limit() { return state.batchSize||25; }
-    function selectFirst() { state.selected=new Set(shown().slice(0,limit()).map(r=>r.key)); }
+    function planned(row) {
+        const form=state.dialog.querySelector('form'), values=new FormData(form), wanted=values.getAll('fields');
+        const covered=values.get('mode')==='rewrite' ? (row.seoPlanned?.rewrite||[]) : [...(row.seoPlanned?.missing||[]),...(row.seoPlanned?.rewrite||[])];
+        return wanted.length>0 && wanted.every(field=>covered.includes(field));
+    }
+    function eligible(row) { return state.dialog.querySelector('[name=includePlanned]')?.checked || !planned(row); }
+    function selectFirst() { state.selected=new Set(shown().filter(eligible).slice(0,limit()).map(r=>r.key)); }
+
     function selectionParams() { return {id:state.job.id,selected:JSON.stringify(state.job.rows.flatMap((r,i)=>r.selected?[i]:[])),changes:JSON.stringify(Object.fromEntries(state.job.rows.map((r,i)=>[i,(r.changes||[]).filter(c=>c.selected).map(c=>c.id)])))}; }
     function renderPicker() {
         const rows=shown(); const root=state.dialog;
-        root.querySelector('.nb-bulk-picker').innerHTML=rows.map(row=>`<label class="nb-bulk-pick"><input type="checkbox" data-key="${esc(row.key)}" ${state.selected.has(row.key)?'checked':''}><span>${esc(row.title)}<small>${esc(row.url || row.title)} · ${esc(row.lang)} · ${esc(t(row.status==='public'?'public':'draft'))}</small></span></label>`).join('') || `<p>${esc(t('empty'))}</p>`;
-        root.querySelector('.nb-bulk-count').textContent=`${rows.filter(row=>state.selected.has(row.key)).length} / ${rows.length} ${t('selected')} · ${t('maximum')} ${limit()}`;
+        root.querySelector('.nb-bulk-picker').innerHTML=rows.map(row=>`<label class="nb-bulk-pick"><input type="checkbox" data-key="${esc(row.key)}" ${state.selected.has(row.key)&&eligible(row)?'checked':''} ${eligible(row)?'':'disabled'}><span>${esc(row.title)}<small>${esc(row.url || row.title)} · ${esc(row.lang)} · ${esc(t(row.status==='public'?'public':'draft'))}${planned(row)?' · '+esc(t('already_planned')):''}</small></span></label>`).join('') || `<p>${esc(t('empty'))}</p>`;
+        const available=rows.filter(eligible).length;
+        root.querySelector('[data-bulk=select-all]').textContent=t('select_next').replace('{count}',limit());
+        root.querySelector('[data-bulk=select-all]').disabled=available===0;
+        root.querySelector('.nb-bulk-count').textContent=`${rows.filter(row=>state.selected.has(row.key)&&eligible(row)).length} / ${rows.length} ${t('selected')} · ${t('maximum')} ${limit()} · ${available} ${t('available')}`;
     }
     function option(value,label) { return `<option value="${esc(value)}">${esc(label)}</option>`; }
     function setup() {
@@ -42,13 +52,19 @@
             <label>${esc(t('language'))}<select name="lang">${option('',t('all_languages'))}${langs.map(x=>option(x,x)).join('')}</select></label>
             <label>${esc(t('status'))}<select name="status">${option('',t('all_status'))}${option('public',t('public'))}${option('draft',t('draft'))}</select></label>
             <label>${esc(t('search'))}<input name="query" type="search"></label></div>
-            <label>${esc(t('batch_size'))}<select data-native-select data-batch-size>${option('25','25')}${option('50','50')}</select></label><div class="nb-bulk-actions">${button('select-all','select_all')}${button('select-none','select_none')}<span class="nb-bulk-count"></span></div><div class="nb-bulk-picker"></div>
+            <label>${esc(t('batch_size'))}<select data-native-select data-batch-size>${option('25','25')}${option('50','50')}</select></label><div class="nb-bulk-actions">${button('select-all','select_all')}${button('select-none','select_none')}<span class="nb-bulk-count"></span></div><label class="nb-bulk-actions"><input type="checkbox" name="includePlanned"> ${esc(t('include_planned'))}</label><p class="nb-bulk-hint">${esc(t('next_hint'))}</p><div class="nb-bulk-picker"></div>
             <label class="nb-bulk-mode">${esc(t('mode'))}<select name="mode">${option('missing',t('missing'))}${option('rewrite',t('rewrite'))}</select></label>
             <fieldset><legend>${esc(t('fields'))}</legend><div class="nb-bulk-actions">${fields.map(f=>`<label><input type="checkbox" name="fields" value="${f}" ${['title','description'].includes(f)?'checked':''}> ${esc(t(f))}</label>`).join('')}</div></fieldset>
             <p class="nb-bulk-hint">${esc(t('cost'))}</p>${button('create','create')}
             </form>`;
         const form=state.body.querySelector('form'); form.onsubmit=e=>e.preventDefault();
         for(const [key,value] of Object.entries(state.preset||{})) if(form.elements[key]&&[...form.elements[key].options].some(o=>o.value===value)) form.elements[key].value=value;
+        if(state.selectionPreset) {
+            for(const [key,value] of Object.entries(state.selectionPreset)) {
+                if(key==='fields') form.querySelectorAll('[name=fields]').forEach(el=>el.checked=value.includes(el.value));
+                else if(form.elements[key]) {if(form.elements[key].type==='checkbox')form.elements[key].checked=value==='on';else form.elements[key].value=value;}
+            }
+        }
         state.body.querySelector('[data-batch-size]').value=String(limit());selectFirst();renderPicker();
     }
     function renderJob() {
@@ -121,9 +137,9 @@
             else if(e.target.dataset.changeRow!==undefined){state.selectionError=null;const row=state.job.rows[Number(e.target.dataset.changeRow)];row.changes.find(c=>c.id===Number(e.target.dataset.changeId)).selected=e.target.checked;row.selected=row.changes.some(c=>c.selected);const params=selectionParams();state.selectionPromise=(state.selectionPromise||Promise.resolve()).then(()=>api('seo-bulk-select',params)).catch(error=>{state.selectionError=error.message;message(error.message);});renderJob();}
             else if(e.target.dataset.key){if(e.target.checked&&shown().filter(r=>state.selected.has(r.key)).length>=limit()){e.target.checked=false;message(t('limit_hint'));return;}e.target.checked?state.selected.add(e.target.dataset.key):state.selected.delete(e.target.dataset.key);renderPicker();}
             else if(e.target.dataset.row!==undefined){state.job.rows[Number(e.target.dataset.row)].selected=e.target.checked;const b=dialog.querySelector('[data-bulk=apply]');b.disabled=!state.job.rows.some(r=>r.selected&&['ready','save-error','applying'].includes(r.status));const params=selectionParams();state.selectionError=null;state.selectionPromise=(state.selectionPromise||Promise.resolve()).then(()=>api('seo-bulk-select',params)).catch(error=>{state.selectionError=error.message;message(error.message);});}
-            else if(e.target.closest('form')&&e.target.name!=='fields'&&e.target.name!=='mode')renderPicker();
+            else if(e.target.closest('form')){selectFirst();renderPicker();}
         });
-        dialog.addEventListener('input',e=>{if(e.target.name==='query')renderPicker();});
+        dialog.addEventListener('input',e=>{if(e.target.name==='query'){selectFirst();renderPicker();}});
         dialog.addEventListener('click',async e=>{
             const b=e.target.closest('button');if(!b)return;
             try {
@@ -138,9 +154,10 @@
                         b.disabled=true;state.job=await api('seo-bulk-content',{id:state.job.id,indexes:JSON.stringify([...state.noteSelection])});state.noteSelection=new Set();state.resultPage=0;state.resultFilter='all';renderJob();break;
                     }
                     case 'create':{
-                        const form=new FormData(dialog.querySelector('form')),keys=shown().filter(r=>state.selected.has(r.key)).map(r=>r.key), selectedFields=form.getAll('fields');
+                        const form=new FormData(dialog.querySelector('form')),keys=shown().filter(r=>state.selected.has(r.key)&&eligible(r)).map(r=>r.key), selectedFields=form.getAll('fields');
                         if(keys.length>limit())throw new Error(t('limit_hint'));
                         if(!keys.length||!selectedFields.length)throw new Error(t('choose'));
+                        state.selectionPreset={...Object.fromEntries(form),fields:selectedFields,includePlanned:form.get('includePlanned')||''};
                         b.disabled=true;
                         try {state.resultPage=0;state.resultFilter='all';state.job=await api('seo-bulk-create',{keys:JSON.stringify(keys),fields:JSON.stringify(selectedFields),mode:form.get('mode')});renderJob();}finally{b.disabled=false;}
                         break;
@@ -152,7 +169,7 @@
                     case 'apply':await run('apply');break;
                     case 'pause':state.stop=true;message(t('pausing'));break;
                     case 'retry':state.job=await api('seo-bulk-retry',{id:state.job.id});renderJob();break;
-                    case 'new':await state.selectionPromise;state.noteSelection=new Set();state.selectionError=null;state.jobs=await api('list-seo-bulk-jobs');state.job=null;setup();break;
+                    case 'new':await state.selectionPromise;state.noteSelection=new Set();state.selectionError=null;[state.catalog,state.jobs]=await Promise.all([api('load-seo-bulk-catalog'),api('list-seo-bulk-jobs')]);state.job=null;setup();break;
                 }
             } catch(error){message(error.message);}
         });

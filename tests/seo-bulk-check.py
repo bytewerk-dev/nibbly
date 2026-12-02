@@ -43,6 +43,12 @@ try:
    catalog=ok('load-seo-bulk-catalog');assert len([x for x in catalog if x['type']=='topic'])==55
    assert next(x for x in catalog if x['key']=='news:fixture')['status']=='draft'
    keys=['en_bulk0','en_bulk1','news:fixture','en_bulk2','en_bulk3'];job=ok('seo-bulk-create',keys=json.dumps(keys),fields=json.dumps(['title','description']),mode='missing');jid=job['id']
+   progress={row['key']:row['seoPlanned'] for row in ok('load-seo-bulk-catalog')}
+   assert progress['en_bulk0']['missing']==['title','description'],progress['en_bulk0']
+   assert not progress['en_bulk54']
+   other=Client(site).login('editor')
+   other_catalog=other.api('load-seo-bulk-catalog')[1]
+   assert other_catalog['success'] and not any(row['seoPlanned'] for row in other_catalog['data']), 'Progress leaked between users'
    for i in range(5):job=ok('seo-bulk-step',id=jid,index=i)
    assert len(calls)==4 and all(x['model']=='seo-model' for x in calls),(len(calls),[x['model'] for x in calls],job)
    assert all(paths[k].read_bytes()==original[k] for k in keys),'Generation wrote content'

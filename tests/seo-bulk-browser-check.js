@@ -59,6 +59,24 @@ const assert=require('node:assert/strict');
   await page.screenshot({path:'local-only/seo-bulk-content-review.png'});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.locator('.nb-seo-bulk').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  // New batches skip all existing SEO jobs, including unfinished ones, after reopening.
+  await page.locator('[data-bulk=close]').click();await page.setViewportSize({width:1440,height:1000});
+  await page.evaluate(()=>NB_SEO_BULK.open('pages',{scope:'pages',type:'topic'}));
+  await page.locator('.nb-bulk-picker [data-key]').first().waitFor();
+  const selected=()=>page.locator('.nb-bulk-picker input:checked').evaluateAll(nodes=>nodes.map(el=>el.dataset.key));
+  assert.equal(await page.locator('[data-key=en_bulk0]').isDisabled(),true);
+  assert.equal(await page.locator('[data-key=en_bulk1]').isDisabled(),true);
+  const first=await selected();assert.equal(first.length,25);
+  await page.locator('[data-bulk=create]').click();await page.locator('[data-bulk=new]').click();await page.locator('.nb-bulk-picker [data-key]').first().waitFor();
+  const second=await selected();assert.equal(second.length,25);assert.equal(second.some(key=>first.includes(key)),false);
+  await page.locator('[data-bulk=create]').click();await page.locator('[data-bulk=close]').click();
+  await page.reload();await page.waitForFunction(()=>window.NB_SEO_BULK);
+  await page.evaluate(()=>NB_SEO_BULK.open('pages',{scope:'pages',type:'topic'}));await page.locator('.nb-bulk-picker [data-key]').first().waitFor();
+  const third=await selected();assert.equal(third.length,3);assert.equal(third.some(key=>first.includes(key)||second.includes(key)),false);
+  await page.locator('[data-bulk=create]').click();await page.locator('[data-bulk=new]').click();await page.locator('.nb-bulk-picker [data-key]').first().waitFor();
+  assert.equal((await selected()).length,0);assert.equal(await page.locator('[data-bulk=select-all]').isDisabled(),true);
+  await page.locator('[name=includePlanned]').check();assert.equal((await selected()).length,25);
+  await page.screenshot({path:'local-only/seo-bulk-next-selection.png'});
   assert.deepEqual(errors,[]);console.log('PASS bulk UI: 55 filtered entries across pagination, manual selection, review before apply, one-file backup, resume with exclusions, mobile fit and chat preselection without generation');
  }catch(e){console.error(await page.locator('.nb-seo-bulk').innerText().catch(()=>''));console.error(errors);throw e;}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
