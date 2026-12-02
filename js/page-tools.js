@@ -366,7 +366,7 @@
         for(const [id,kind] of [['editorContainer','page'],['newsEditorContainer','news']]) {
             const holder=document.querySelector(`#${id} .editor-header-right`);
             if(holder&&!document.querySelector(`#${id} [data-page-tools]`)) {
-                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary';b.dataset.pageTools=kind;b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open(kind);holder.prepend(b);
+                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.dataset.pageTools=kind;b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open(kind);holder.prepend(b);
             }
         }
     }
