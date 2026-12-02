@@ -8,6 +8,7 @@
     let eventsData = null;
     let eventsLoaded = false;
     let currentEventIndex = null;
+    let eventSavedState = '';
     const EVENT_TRANSLATABLE = ['title', 'location', 'description', 'admission'];
     function adminLangCodes() {
         return Object.keys(SITE_LANGUAGES || {});
@@ -278,6 +279,12 @@
             </div>`;
         if (headerActions) body.querySelector('.nb-page-save-controls').append(headerActions);
         renderEventFields(body.querySelector('.nb-event-main'), event, index, body.querySelector('.nb-page-sidebar'));
+        eventSavedState = JSON.stringify(collectEventData(index));
+        const viewBtn = document.getElementById('eventViewBtn');
+        viewBtn.style.display = event.id ? '' : 'none';
+        viewBtn.href = event.id ? '../events/' + encodeURIComponent(event.id) : '#';
+        viewBtn.onclick = e => viewWithUnsavedCheck(e, viewBtn, eventHasUnsavedChanges, saveCurrentEvent);
+
     }
 
     function closeEventEditor() {
@@ -286,9 +293,13 @@
         currentEventIndex = null;
     }
 
+    function eventHasUnsavedChanges() {
+        return currentEventIndex !== null && JSON.stringify(collectEventData(currentEventIndex)) !== eventSavedState;
+    }
+
     function saveCurrentEvent() {
-        if (currentEventIndex === null) return;
-        saveEventDashboard(currentEventIndex);
+        if (currentEventIndex === null) return Promise.resolve(false);
+        return saveEventDashboard(currentEventIndex);
     }
 
     function deleteCurrentEvent() {
@@ -430,7 +441,7 @@
 
         if (!event.date || !event.title[DEFAULT_LANG]) {
             showToast(t('toast.events_date_required'), 'error');
-            return;
+            return false;
         }
 
         try {
@@ -449,12 +460,14 @@
                 if (reload.success) eventsData = reload.data;
                 closeEventEditor();
                 renderEventsList();
+                return true;
             } else {
                 showToast(t('toast.error_generic', {message: result.message}), 'error');
             }
         } catch (error) {
             showToast(t('toast.error_saving', {message: error.message}), 'error');
         }
+        return false;
     }
 
     function addNewEvent() {

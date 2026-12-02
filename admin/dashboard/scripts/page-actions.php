@@ -367,7 +367,9 @@
             const tab = openTab();
             closeModal();
             if (await save()) {
-                if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
+                // Saving can change a post's slug/date and therefore its public URL.
+                const savedUrl = link.href || url;
+                if (tab) tab.location.href = savedUrl; else window.open(savedUrl, '_blank', 'noopener');
             } else if (tab) {
                 tab.close();
             }
@@ -378,6 +380,82 @@
             onAlt() { closeModal(); window.open(url, '_blank', 'noopener'); }
         });
     }
+
+    // Resolve only the visible editor. Hidden buffers must not leave a stale topbar link.
+    function dashboardViewContext() {
+        const visible = id => isDashboardElementVisible(document.getElementById(id));
+        if (visible('editorContainer') && currentPage && currentContent) {
+            const globalElement = /^(?:[a-z]{2}_)?(?:header|footer|sidebar)$/.test(currentPage);
+            return { label: currentContent.contentType === 'event' ? 'nav.view_event' : 'nav.view_page', link: globalElement ? null : document.getElementById('editorViewBtn'), dirty: () => isDirty, save: saveContent };
+        }
+        if (visible('newsEditorContainer')) {
+            return { label: 'nav.view_post', link: editingPostId ? document.getElementById('newsViewBtn') : null, dirty: newsHasUnsavedChanges, save: savePost };
+        }
+        if (visible('eventsEditorView') && currentEventIndex !== null) {
+            return { label: 'nav.view_event', link: eventsData?.events[currentEventIndex]?.id ? document.getElementById('eventViewBtn') : null, dirty: eventHasUnsavedChanges, save: saveCurrentEvent };
+        }
+        return null;
+    }
+
+    function syncDashboardViewLink() {
+        const link = document.getElementById('topbarContentView');
+        if (!link) return;
+        const context = dashboardViewContext();
+        link.hidden = !context?.link;
+        if (context?.link) {
+            link.href = context.link.href;
+            link.querySelector('span').textContent = t(context.label);
+        } else {
+            link.removeAttribute('href');
+        }
+    }
+
+    // Visibility changes cover list/editor switches and routing; href changes cover saves.
+    // Observe only these state attributes, not the editor's large content subtree.
+    const dashboardViewObserver = new MutationObserver(syncDashboardViewLink);
+    ['contentTab', 'newsTab', 'eventsTab', 'editorContainer', 'newsEditorContainer', 'eventsEditorView',
+        'editorViewBtn', 'newsViewBtn', 'eventViewBtn'].forEach(id => {
+        const node = document.getElementById(id);
+        if (node) dashboardViewObserver.observe(node, {attributes: true, attributeFilter: ['style', 'hidden', 'href']});
+    });
+    queueMicrotask(syncDashboardViewLink);
+    document.getElementById('topbarContentView')?.addEventListener('click', event => {
+        const context = dashboardViewContext();
+        if (!context?.link) { event.preventDefault(); return; }
+        // Refresh synchronously too, including a save which just changed the destination.
+        event.currentTarget.href = context.link.href;
+        viewWithUnsavedCheck(event, context.link, context.dirty, context.save);
+    });
+
+    let dashboardConfirmedLeave = false;
+    document.getElementById('topbarWebsiteView')?.addEventListener('click', event => {
+        const context = dashboardViewContext();
+        if (!context?.dirty()) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            viewWithUnsavedCheck(event, event.currentTarget, context.dirty, context.save);
+            return;
+        }
+        event.preventDefault();
+        const url = event.currentTarget.href;
+        showModal(t('editor.view_unsaved_title'), t('editor.leave_for_website'), () => {
+            closeModal();
+            dashboardConfirmedLeave = true;
+            window.location.assign(url);
+        }, {confirmText: t('editor.leave_without_saving'), confirmClass: 'btn btn-primary'});
+    });
+    // Middle-click opens a new tab too; it must show the same unsaved-change choice.
+    document.addEventListener('auxclick', event => {
+        if (event.button !== 1) return;
+        const link = event.target.closest('#topbarContentView, #topbarWebsiteView, #editorViewBtn, #newsViewBtn, #eventViewBtn');
+        const context = link && dashboardViewContext();
+        if (context) viewWithUnsavedCheck(event, link.id === 'topbarContentView' ? context.link : link, context.dirty, context.save);
+    });
+    window.addEventListener('beforeunload', event => {
+        if (!dashboardConfirmedLeave && dashboardViewContext()?.dirty()) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
 
     // Format date without seconds
     function formatDateShort(dateStr) {

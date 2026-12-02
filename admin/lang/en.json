@@ -3300,5 +3300,10 @@
     "page_tools.automatic_title": "Automatically uses the page title.",
     "page_tools.automatic_description": "Automatically uses the page description or excerpt.",
     "page_tools.automatic_ogTitle": "Automatically uses the SEO title.",
-    "page_tools.automatic_ogDescription": "Automatically uses the meta description."
+    "page_tools.automatic_ogDescription": "Automatically uses the meta description.",
+    "nav.view_page": "View page",
+    "nav.view_post": "View post",
+    "nav.view_event": "View event",
+    "editor.leave_for_website": "You have unsaved changes. Do you really want to leave the editor and open the website? Your changes will be lost.",
+    "editor.leave_without_saving": "Leave without saving"
 }

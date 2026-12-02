@@ -225,7 +225,11 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <button class="btn btn-primary btn-sm" onclick="loadContent()"><?php echo t('btn.load'); ?></button>
         </div>
         <div class="topbar-actions">
-            <a href=".." class="topbar-viewsite">
+            <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" target="_blank" rel="noopener" hidden>
+                <?php echo nbIcon('eye'); ?>
+                <span></span>
+            </a>
+            <a href=".." class="topbar-viewsite" id="topbarWebsiteView">
                 <?php echo nbIcon('eye'); ?>
                 <span><?php echo t('nav.view_site'); ?></span>
             </a>
@@ -699,6 +703,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </button>
                     <button class="btn btn-secondary btn-sm" onclick="closeEventEditor()"><?php echo t('btn.cancel'); ?></button>
                     <button class="btn btn-primary btn-sm" onclick="saveCurrentEvent()"><?php echo t('btn.save'); ?></button>
+                    <a class="btn btn-secondary btn-sm" id="eventViewBtn" href="#" target="_blank" rel="noopener" style="display:none"><?php echo t('pages.view'); ?></a>
                 </div>
             </div>
             <div id="eventEditorBody">

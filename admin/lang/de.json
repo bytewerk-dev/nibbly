@@ -3300,5 +3300,10 @@
     "page_tools.automatic_title": "Automatisch aus dem Seitentitel übernommen.",
     "page_tools.automatic_description": "Automatisch aus der Kurzbeschreibung übernommen.",
     "page_tools.automatic_ogTitle": "Automatisch aus dem SEO-Titel übernommen.",
-    "page_tools.automatic_ogDescription": "Automatisch aus der Meta-Beschreibung übernommen."
+    "page_tools.automatic_ogDescription": "Automatisch aus der Meta-Beschreibung übernommen.",
+    "nav.view_page": "Seite anzeigen",
+    "nav.view_post": "Beitrag anzeigen",
+    "nav.view_event": "Termin anzeigen",
+    "editor.leave_for_website": "Es gibt ungespeicherte Änderungen. Möchtest du den Editor wirklich verlassen und die Website öffnen? Die Änderungen gehen dabei verloren.",
+    "editor.leave_without_saving": "Ohne Speichern verlassen"
 }

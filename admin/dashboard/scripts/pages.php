@@ -1176,6 +1176,7 @@
 
             if (result.success) {
                 currentContent = result.data;
+                isDirty = false; // Freshly loaded data has no pending editor changes.
                 const _defLang = '<?php echo SITE_LANG_DEFAULT; ?>';
                 const _viewPath = page === 'home' ? '' : page; // the start page lives at the root, /home is not a page
                 const _viewUrl = (lang === _defLang) ? '../' + _viewPath : '../' + lang + '/' + _viewPath;

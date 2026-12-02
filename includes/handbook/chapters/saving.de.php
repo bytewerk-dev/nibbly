@@ -21,3 +21,6 @@
 <div class="hb-prose">
   <p>Bei jedem Speichern sichert nibbly den vorherigen Stand der Seite oder des Beitrags, die letzten 30 bleiben erhalten. Damit kommst du auch nach dem Speichern noch zu einem früheren Stand zurück, siehe <?php echo $hb->ref('backups'); ?>.</p>
 </div>
+
+<h3>Den geöffneten Inhalt ansehen</h3>
+<div class="hb-prose"><p>Im Dashboard steht oben neben <b>Website anzeigen</b> je nach geöffnetem Inhalt <b>Seite anzeigen</b>, <b>Beitrag anzeigen</b> oder <b>Termin anzeigen</b>. Dieser Link und <b>Ansehen</b> im Speicherbereich öffnen genau diesen Inhalt in einem neuen Tab. Bei ungespeicherten Änderungen kannst du vorher speichern, den zuletzt gespeicherten Stand ansehen oder abbrechen. <b>Website anzeigen</b> öffnet dagegen die Startseite; beim Verlassen des Editors wird vor dem Verlust ungespeicherter Änderungen gewarnt. Für neue, noch nicht gespeicherte Inhalte erscheint der Ansehen-Link erst nach dem Speichern.</p></div>

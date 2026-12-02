@@ -1197,8 +1197,13 @@ svg.topbar-logo {
     gap: var(--nb-space-3);
     margin-left: auto;
     padding-left: var(--nb-space-4);
-    border-left: 1px solid var(--nb-topbar-divider, var(--nb-border));
     flex-shrink: 0;
+}
+
+.topbar-viewcontent[hidden] { display: none; }
+#topbarWebsiteView {
+    padding-left: var(--nb-space-4);
+    border-left: 1px solid var(--nb-topbar-divider, var(--nb-border));
 }
 
 .topbar-viewsite {
