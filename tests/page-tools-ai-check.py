@@ -9,6 +9,7 @@ class Provider(BaseHTTPRequestHandler):
  def do_POST(self):
   body=json.loads(self.rfile.read(int(self.headers['Content-Length'])));calls.append(body)
   text=body['messages'][-1]['content'];context=json.loads(text.split('Page data:\n',1)[1])
+  system=' '.join(m['content'] for m in body['messages'] if m['role']=='system');assert 'du/dein' in system and 'preserve the website audience' in system
   if 'fragments' in context:
    assert all('Legacy import' not in f['text'] for f in context['fragments'])
    changes=[{'id':f['id'],'after':f['text'].replace('pagge','page').strip(),'reason':'Spelling','kind':'correction'} for f in context['fragments'] if 'pagge' in f['text']]

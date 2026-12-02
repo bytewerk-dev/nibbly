@@ -62,8 +62,9 @@
 
 .nb-page-tools summary{list-style:none;display:flex;align-items:center;gap:9px}
 .nb-page-tools summary::-webkit-details-marker{display:none}
-.nb-page-tools summary::before{content:"";display:block;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex-shrink:0;transition:transform .15s ease}
-.nb-page-tools details[open]>summary::before{transform:rotate(45deg)}
+.nb-page-tools summary::before{content:none;display:none}
+.nb-page-tools .nb-pt-chevron{display:block;width:14px;height:14px;flex:0 0 14px;transition:transform .15s ease}
+.nb-page-tools details[open]>summary>.nb-pt-chevron{transform:rotate(90deg)}
 .nb-page-tools button:disabled{cursor:default}
 
 /* Page tools share the editor's tab model: selection changes the panel below. */
@@ -89,3 +90,7 @@
 
 .nb-page-tools .nb-pt-close svg{display:block;width:20px;height:20px;margin:0;flex:none}
 .nb-pt-auto-value{font-size:12px;line-height:1.4;font-weight:400;color:var(--nb-text-muted,#626772)}
+
+.nb-page-tools [data-action=show-proofread]{background:var(--nb-bg-elevated,#fff)}
+.nb-page-tools [data-action=show-proofread]:hover{background:var(--nb-primary-subtle,#edf0f7)}
+@media(prefers-reduced-motion:reduce){.nb-page-tools .nb-pt-chevron{transition:none}}
