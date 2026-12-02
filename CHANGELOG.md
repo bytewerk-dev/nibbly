@@ -16,6 +16,7 @@ Git milestones and the gaps in publication records.
 ### Fixed
 
 - Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
+- Visual editor dialogs on sites with `color-scheme: dark`: the inputs (e.g. the alt text prompt) stayed dark grey under dark text and were hard to read. The dialogs now keep a light colour scheme and the prompt input a white background.
 - Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file.
 
 ## [2.13.3] — 2026-11-30

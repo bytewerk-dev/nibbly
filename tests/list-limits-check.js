@@ -61,8 +61,24 @@ async function until(condition, message) {
         if (!await shown(0, '.list-delete-btn')) throw Error('delete hidden above the minimum');
         await page.screenshot({ path: process.env.REVIEW_SCREENSHOTS + '/row-max.png' });
 
+        // Editor dialogs on a site with color-scheme: dark keep light, readable inputs
+        const fields = await page.evaluate(() => {
+            const style = document.createElement('style');
+            style.textContent = 'html { color-scheme: dark; }';
+            document.head.appendChild(style);
+            const modal = document.createElement('div');
+            modal.className = 'editor-modal';
+            modal.style.display = 'flex';
+            modal.innerHTML = '<div class="editor-modal-content"><input type="text" class="prompt-dialog-input" value="x"><select class="prompt-dialog-input"><option>x</option></select></div>';
+            document.body.appendChild(modal);
+            const result = [...modal.querySelectorAll('.prompt-dialog-input')].map(el => getComputedStyle(el).backgroundColor);
+            modal.remove(); style.remove();
+            return result;
+        });
+        if (fields.some(color => color !== 'rgb(255, 255, 255)')) throw Error('dialog inputs on a dark site: ' + fields.join(', '));
+
         if (errors.length) throw Error(errors.join('\n'));
-        console.log('PASS list limits: min/max attributes, no delete at min, no add at max, horizontal reorder with right-edge marker');
+        console.log('PASS list limits: min/max attributes, no delete at min, no add at max, horizontal reorder with right-edge marker; dialog inputs light on dark sites');
     } finally {
         await browser.close();
     }
