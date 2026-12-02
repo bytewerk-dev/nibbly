@@ -353,7 +353,8 @@ function nibblySeoRenderablePages(): array {
     // News posts at their configured URL (news.urlPattern), plus one entry per category archive
     require_once __DIR__ . '/news-helper.php';
     $newsLanguages = [];
-    foreach (nibblyNewsAllPosts() as $post) {
+    $newsIndex = nibblyNewsPostMetaIndex();
+    foreach ($newsIndex as $post) {
         if (!empty($post['hidden'])) continue;
         $slug = trim((string)($post['slug'] ?? ''));
         if ($slug === '') continue;
@@ -371,7 +372,7 @@ function nibblySeoRenderablePages(): array {
     if (nibblyNewsSettings()['archive']['base'] !== '') {
         foreach (array_keys($newsLanguages) as $lang) {
             foreach (nibblyNewsCategories() as $category) {
-                $used = array_filter(nibblyNewsAllPosts(), static fn($post) => empty($post['hidden']) && ($post['lang'] ?? $defaultLang) === $lang && nibblyNewsPostMatchesFilters($post, ['category' => $category['slug']]));
+                $used = array_filter($newsIndex, static fn($post) => empty($post['hidden']) && ($post['lang'] ?? $defaultLang) === $lang && nibblyNewsPostMatchesFilters($post, ['category' => $category['slug']]));
                 if (!$used) continue;
                 $pages[] = ['lang' => $lang, 'slug' => ltrim(nibblyNewsArchiveUrl('category', $category['slug'], $lang), '/'),
                     'url' => rtrim(nibblySeoBaseUrl(), '/') . nibblyNewsArchiveUrl('category', $category['slug'], $lang),

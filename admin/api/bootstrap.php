@@ -1041,6 +1041,11 @@ function findMediaJsonReferences(string $needle): array {
             continue;
         }
         $path = $fileInfo->getPathname();
+        // Generated caches (hidden files such as content/news/.index-cache.json, the search index)
+        // repeat what content says; they are not places that use the file
+        if (str_starts_with($fileInfo->getFilename(), '.') || $path === $contentRoot . DIRECTORY_SEPARATOR . 'search-index.json') {
+            continue;
+        }
         $raw = (string)file_get_contents($path);
         if ($raw === '' || strpos($raw, $needle) === false) {
             continue;

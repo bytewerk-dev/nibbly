@@ -54,7 +54,8 @@ async function confirmModal(page) {
 
 function newsFiles() {
     const dir = path.join(siteRoot, 'content/news');
-    return fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.endsWith('.json')) : [];
+    // Post files only: hidden files are caches (.index-cache.json)
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.endsWith('.json') && !name.startsWith('.')) : [];
 }
 
 async function mainFlow(browser, user) {

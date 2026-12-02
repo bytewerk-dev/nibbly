@@ -1942,9 +1942,9 @@ function renderGallery($page) {
 function loadNewsPosts($limit = 0, $lang = '', array $options = []) {
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
 
+    // Filter, sort and page on the post index; only the posts returned are read in full
     $posts = [];
-    foreach (nibblyNewsAllPosts() as $post) {
-        unset($post['_file']);
+    foreach (nibblyNewsPostMetaIndex() as $post) {
         if (!empty($post['hidden'])) continue;
 
         // Posts without lang field default to primary language
@@ -1986,6 +1986,14 @@ function loadNewsPosts($limit = 0, $lang = '', array $options = []) {
     } elseif ($limit > 0 || $offset > 0) {
         $posts = array_slice($posts, $offset, $limit > 0 ? $limit : null);
     }
+
+    foreach ($posts as $i => $post) {
+        if (isset($post['_file'])) {
+            $posts[$i] = nibblyNewsLoadPostFile((string)$post['_file']) ?? $post;
+        }
+        unset($posts[$i]['_file']);
+    }
+    $posts = array_values($posts);
 
     if (!empty($options['withTotal'])) {
         return ['posts' => $posts, 'total' => $total];
