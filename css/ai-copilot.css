@@ -65,18 +65,27 @@ body:not(.visual-editing) .nb-copilot-selected-field {
 
 .nb-copilot-toggle {
     --nb-hover-from: var(--editor-primary, var(--nb-primary, #2563eb));
-    --nb-hover-peak: var(--nb-hover-lift, var(--editor-primary-hover, var(--nb-primary-hover, #1d4ed8)));
-    --nb-hover-to: var(--nb-hover-settle, var(--editor-primary-hover, var(--nb-primary-hover, #1d4ed8)));
+    /* Resolve from this button's actual colour: inherited hover tokens may
+       still belong to the default blue theme outside the admin bar. */
+    --nb-hover-peak: color-mix(in srgb, var(--nb-hover-from) 90%, white);
+    --nb-hover-to: color-mix(in srgb, var(--nb-hover-from) 95%, white);
     transition: background-color var(--nb-duration-hover-out, 320ms) ease-out;
 }
 
+@supports (color: oklch(from red l c h)) {
+    .nb-copilot-toggle {
+        --nb-hover-peak: oklch(from var(--nb-hover-from) min(calc(l + 0.045 + max(0, 0.3 - l) * 0.25), 0.95) calc(c * 1.16) h);
+        --nb-hover-to: oklch(from var(--nb-hover-from) min(calc(l + 0.03 + max(0, 0.3 - l) * 0.15), 0.93) calc(c * 1.08) h);
+    }
+}
+
 .nb-copilot-toggle:hover {
-    background: var(--nb-hover-settle, var(--editor-primary-hover, var(--nb-primary-hover, #1d4ed8)));
+    background: var(--nb-hover-to);
     animation: nb-hover-fill var(--nb-duration-hover-in, 1400ms) linear both;
 }
 
 .nb-copilot-toggle:focus-visible {
-    background: var(--nb-hover-settle, var(--editor-primary-hover, var(--nb-primary-hover, #1d4ed8)));
+    background: var(--nb-hover-to);
     outline: 2px solid var(--nb-border-focus, var(--nb-primary, #2563eb));
     outline-offset: 3px;
 }
