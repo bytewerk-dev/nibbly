@@ -68,7 +68,7 @@ try {
         $cursor = max(0, (int)($_POST['cursor'] ?? 0));
         $batch = nibblyPageToolsBatch($segments, $cursor);
         if (!$batch) jsonResponse(true, ['changes'=>[], 'next'=>null, 'total'=>count($segments)]);
-        $prompt = 'Proofread these text fragments from one page. Correct spelling and grammar and suggest worthwhile improvements to phrasing without changing meaning or tone. Preserve leading/trailing whitespace. Return {"changes":[{"id":integer,"after":"complete replacement text, no HTML","reason":"brief explanation","kind":"correction or wording"}]}. Only include changed fragments. Do not repeat unchanged text. Fragment boundaries reflect HTML formatting; do not merge or move text across IDs.';
+        $prompt = 'Proofread these text fragments from one page. Correct spelling and grammar and suggest worthwhile improvements to phrasing without changing meaning or tone. Preserve leading/trailing whitespace. Return {"changes":[{"id":integer,"after":"complete replacement text, no HTML","reason":"brief explanation","kind":"correction or wording"}]}. Only include changed fragments. Do not repeat unchanged text. Fragment boundaries reflect HTML formatting; do not merge or move text across IDs. Never return an empty replacement or delete an entire fragment. If advice requires removing an HTML element, link or complete fragment, omit that change; it needs manual editing. Each replacement must be at most 7000 characters.';
         $context = ['language'=>$lang,'pageTitle'=>$data['title'] ?? '', 'fragments'=>array_map(static fn($s)=>['id'=>$s['id'],'text'=>$s['text']], $batch)];
         $selectedNotes = json_decode((string)($_POST['selectedNotes'] ?? '[]'), true);
         $storedNotes = nibblyPageToolsSeoNotes($key)['notes'] ?? [];
@@ -90,19 +90,8 @@ try {
     if (!is_array($raw)) throw new RuntimeException('Invalid AI response');
     if ($mode === 'proofread') {
         if (!is_array($raw['changes'] ?? null)) throw new RuntimeException('Incomplete AI response');
-        $allowed = array_column($batch, null, 'id'); $changes = [];
-        foreach ($raw['changes'] as $change) {
-            $id = $change['id'] ?? null;
-            if (!is_int($id) || !isset($allowed[$id]) || !is_string($change['after'] ?? null)) throw new RuntimeException('Invalid AI target');
-            $before = $allowed[$id]['text']; $after = $change['after'];
-            // Text nodes often border inline links or emphasis: preserve their spacing exactly.
-            preg_match('/^\s*/u', $before, $leading); preg_match('/\s*$/u', $before, $trailing);
-            $after = $leading[0] . preg_replace('/^\s+|\s+$/u', '', $after) . $trailing[0];
-            if (trim($after) === '' || mb_strlen($after)>7000) throw new RuntimeException('Invalid AI replacement');
-            if ($before === $after) continue;
-            $changes[$id] = ['id'=>$id,'path'=>$allowed[$id]['path'],'before'=>$before,'after'=>$after,'reason'=>mb_substr(strip_tags((string)($change['reason'] ?? '')),0,500),'kind'=>($change['kind'] ?? '')==='wording'?'wording':'correction'];
-        }
-        jsonResponse(true, ['changes'=>array_values($changes),'next'=>$cursor+count($batch)<count($segments)?$cursor+count($batch):null,'total'=>count($segments)]);
+        $review = nibblyPageToolsReviewSuggestions($batch, $raw['changes']);
+        jsonResponse(true, $review + ['next'=>$cursor+count($batch)<count($segments)?$cursor+count($batch):null,'total'=>count($segments)]);
     }
     $out = ['notes'=>array_values(array_filter(array_map(static fn($n)=>is_string($n)?mb_substr(strip_tags($n),0,1000):'', array_slice((array)($raw['notes'] ?? []),0,12)))), 'truncated'=>$context['contentTruncated']];
     if ($mode === 'image-prompt' && (!is_string($raw['prompt'] ?? null) || trim($raw['prompt']) === '')) throw new RuntimeException('Incomplete AI response');

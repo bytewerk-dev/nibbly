@@ -74,6 +74,35 @@ function nibblyPageToolsBatch(array $segments, int $cursor): array {
     return $batch;
 }
 
+/** Invalid individual suggestions must not discard the rest of a paid review. Never infer a deletion. */
+function nibblyPageToolsReviewSuggestions(array $batch, array $suggestions): array {
+    $allowed = array_column($batch, null, 'id'); $changes = []; $skipped = []; $seen = [];
+    foreach ($suggestions as $change) {
+        $id = is_array($change) ? ($change['id'] ?? null) : null;
+        $segment = is_int($id) ? ($allowed[$id] ?? null) : null;
+        $reason = null;
+        if (!$segment || !is_string($change['after'] ?? null)) $reason = 'invalid';
+        elseif (isset($seen[$id])) $reason = 'duplicate';
+        else {
+            $seen[$id] = true;
+            $before = $segment['text'];
+            // Preserve spaces around links/emphasis, but reject empty replacements explicitly.
+            preg_match('/^\s*/u', $before, $leading); preg_match('/\s*$/u', $before, $trailing);
+            $text = preg_replace('/^\s+|\s+$/u', '', $change['after']);
+            $after = $leading[0] . $text . $trailing[0];
+            if ($text === null || $text === '') $reason = 'empty';
+            elseif (mb_strlen($after) > 7000) $reason = 'long';
+            elseif ($before !== $after) {
+                $changes[] = ['id'=>$id,'path'=>$segment['path'],'before'=>$before,'after'=>$after,
+                    'reason'=>is_string($change['reason'] ?? null) ? mb_substr(strip_tags($change['reason']),0,500) : '',
+                    'kind'=>($change['kind'] ?? '')==='wording'?'wording':'correction'];
+            }
+        }
+        if ($reason !== null) $skipped[] = ['id'=>is_int($id)?$id:null,'before'=>$segment ? mb_substr($segment['text'],0,240) : '', 'reason'=>$reason];
+    }
+    return ['changes'=>$changes,'skipped'=>$skipped];
+}
+
 /** Apply only explicitly selected, unchanged text segments. HTML attributes and element structure cannot be generated. */
 function nibblyPageToolsApplyReview(array $data, array $changes): array {
     $segments = nibblyPageToolsSegments($data); $groups = []; $seen = [];

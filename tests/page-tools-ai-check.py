@@ -13,6 +13,11 @@ class Provider(BaseHTTPRequestHandler):
   if 'fragments' in context:
    assert all('Legacy import' not in f['text'] for f in context['fragments'])
    changes=[{'id':f['id'],'after':f['text'].replace('pagge','page').strip(),'reason':'Spelling','kind':'correction'} for f in context['fragments'] if 'pagge' in f['text']]
+   if context.get('editorialAdvice'):
+    ids=[f['id'] for f in context['fragments'] if 'pagge' not in f['text']]
+    changes += [{'id':ids[0],'after':'','reason':'Remove duplicate','kind':'wording'},
+                {'id':ids[1],'after':'x'*7001,'reason':'Too long','kind':'wording'},
+                {'id':-1,'after':'Invented target'}, {'id':ids[2],'after':None}]
    answer={'changes':changes}
   elif 'SEO metadata' in text:answer={'seo':{'title':'A useful title','description':'Clear description','robots':'index, follow'},'notes':['Explain the main topic more clearly.']}
   else:answer={'prompt':'A relevant symbolic landscape photograph','alt':'A landscape','notes':[]}
@@ -42,6 +47,8 @@ try:
    assert stored['data']['seoNotes']['createdAt']
    _,advice=c.api('page-tools-review',contentPage='en_home',revision=rev,mode='proofread',cursor=0,selectedNotes=json.dumps(stored['data']['seoNotes']['notes']))
    assert advice['success'],advice
+   assert len(advice['data']['changes'])==1 and [x['reason'] for x in advice['data']['skipped']]==['empty','long','invalid','invalid'],advice
+   assert advice['data']['next'] is not None, 'Invalid suggestions must not stop subsequent batches'
    context=json.loads(calls[-1]['messages'][-1]['content'].split('Page data:\n',1)[1])
    assert context['editorialAdvice']==stored['data']['seoNotes']['notes'],context
    assert 'mark them as kind "wording"' in calls[-1]['messages'][-1]['content']

@@ -59,6 +59,8 @@
     function hasMetadataChanges(state) { return Object.keys(metadataPatch(state)).length > 0; }
     function syncSaveButtons(state) {
         automaticSeoHints(state);
+        const dirty = hasMetadataChanges(state);
+        state.root.querySelector('[data-action=save]').hidden = state.root.querySelector('[data-tab=proofread]').getAttribute('aria-selected') === 'true' && !dirty;
         state.root.querySelectorAll('[data-action=save],[data-action=save-seo]').forEach(button => {
             button.disabled = state.busy || !hasMetadataChanges(state);
         });
@@ -74,12 +76,12 @@
         else state.opener?.focus();
     }
     function choosePanel(state, name) {
-        state.root.querySelector('[data-action=save]').hidden = name === 'proofread';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
             el.tabIndex = el.dataset.tab === name ? 0 : -1;
         });
+        syncSaveButtons(state);
         state.root.querySelector('.nb-pt-body').scrollTop = 0;
     }
     function health(state) {
@@ -129,22 +131,35 @@
             health(state); message(state, t('saved'));
         } finally { state.writing = false; }
     }
+    function renderReview(state) {
+        state.root.querySelector('.nb-pt-review').innerHTML = state.changes.map((change,i) => `<article class="nb-pt-change"><label class="nb-pt-selection"><input type="checkbox" data-change="${i}" ${change.kind === 'correction' ? 'checked' : ''}><strong>${esc(t(change.kind))}</strong></label><p>${esc(change.reason)}</p><details>${summary('location')}<code>${esc(change.path)}</code></details><div class="nb-pt-diff"><div><small>${esc(t('before'))}</small><p>${esc(change.before)}</p></div><div><small>${esc(t('after'))}</small><p>${esc(change.after)}</p></div></div></article>`).join('');
+        state.root.querySelector('[data-action="apply-review"]').hidden = !state.changes.length || !state.data.canApply;
+        if (state.skipped?.length) {
+            const warning = document.createElement('div'); warning.className = 'nb-pt-box nb-pt-review-warnings';
+            warning.innerHTML = `<h3>${esc(t('review_skipped_title'))}</h3><p>${esc(t('review_skipped_hint'))}</p><ul>${state.skipped.map(item=>`<li>${item.before ? `<q>${esc(item.before)}</q> — ` : ''}${esc(t('review_skip_'+item.reason))}</li>`).join('')}</ul>`;
+            state.root.querySelector('.nb-pt-review').prepend(warning);
+        }
+    }
     async function proofread(state) {
         if (hasMetadataChanges(state)) throw new Error(t('save_settings_first'));
-        state.changes = [];
+        state.changes = []; state.skipped = [];
         state.root.querySelector('.nb-pt-review').replaceChildren();
         const apply = state.root.querySelector('[data-action="apply-review"]'); apply.hidden = true;
         const selectedNotes = [...state.root.querySelectorAll('[data-review-note]:checked')].map(el=>state.seoNotes[Number(el.dataset.reviewNote)]);
         let cursor = 0;
-        do {
-            message(state, t('review_progress').replace('{done}',cursor).replace('{total}',state.data.segmentCount));
-            const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,mode:'proofread',cursor,selectedNotes:JSON.stringify(selectedNotes)});
-            if (!state.root.isConnected) return;
-            state.changes.push(...result.changes); cursor = result.next;
-        } while (cursor !== null);
-        state.root.querySelector('.nb-pt-review').innerHTML = state.changes.map((change,i) => `<article class="nb-pt-change"><label class="nb-pt-selection"><input type="checkbox" data-change="${i}" ${change.kind === 'correction' ? 'checked' : ''}><strong>${esc(t(change.kind))}</strong></label><p>${esc(change.reason)}</p><details>${summary('location')}<code>${esc(change.path)}</code></details><div class="nb-pt-diff"><div><small>${esc(t('before'))}</small><p>${esc(change.before)}</p></div><div><small>${esc(t('after'))}</small><p>${esc(change.after)}</p></div></div></article>`).join('');
-        apply.hidden = !state.changes.length || !state.data.canApply;
-        message(state, state.changes.length ? t('review_done').replace('{count}', state.changes.length) : t('no_changes'));
+        try {
+            do {
+                message(state, t('review_progress').replace('{done}',cursor).replace('{total}',state.data.segmentCount));
+                const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,mode:'proofread',cursor,selectedNotes:JSON.stringify(selectedNotes)});
+                if (!state.root.isConnected) return;
+                state.changes.push(...result.changes); state.skipped.push(...(result.skipped || [])); cursor = result.next;
+            } while (cursor !== null);
+        } catch (error) {
+            throw new Error(t('review_incomplete') + ' ' + error.message);
+        } finally {
+            if (state.root.isConnected) renderReview(state);
+        }
+        message(state, (state.changes.length ? t('review_done').replace('{count}', state.changes.length) : state.skipped.length ? t('review_finished') : t('no_changes')) + (state.skipped.length ? ' ' + t('review_skipped_count').replace('{count}',state.skipped.length) : ''));
     }
     function pickImage(state, key) {
         if (!window.NbImageManager) throw new Error(t('error'));
