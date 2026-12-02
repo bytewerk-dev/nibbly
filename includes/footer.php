@@ -813,6 +813,15 @@ if (trim($_footerSummaryHtml) === '') {
     window.NB_ICON_PLAYBACK_MODES = <?php echo json_encode(function_exists('nibblyIconPlaybackModes') ? nibblyIconPlaybackModes() : [], JSON_HEX_TAG); ?>;
     window.NB_ICON_EVENT_ACTIONS = <?php echo json_encode(function_exists('nibblyIconEventActions') ? nibblyIconEventActions() : [], JSON_HEX_TAG); ?>;
     window.NB_ADMIN_BAR_THEME = <?php echo json_encode($_abConfig, JSON_HEX_TAG); ?>;
+    <?php
+    // Logo and name of the admin bar, resolved like load-settings did for the bar: the bar is
+    // drawn at once instead of waiting for a settings request
+    $_abBranding = is_array($_settings['branding'] ?? null) ? $_settings['branding'] : [];
+    $_abDefaultFavicon = defined('NIBBLY_DEFAULT_FAVICON') ? NIBBLY_DEFAULT_FAVICON : '/assets/images/favicon.svg';
+    $_abLogo = (string)($_settings['logo'] ?? '') ?: (string)($_settings['favicon'] ?? $_abDefaultFavicon) ?: (string)($_abBranding['logo'] ?? '') ?: '/assets/images/favicon.svg';
+    $_abName = (string)($_settings['siteName'] ?? '') ?: (string)($_abBranding['name'] ?? '') ?: (defined('SITE_NAME') ? SITE_NAME : 'CMS');
+    ?>
+    window.NB_ADMIN_BRANDING = <?php echo json_encode(['logo' => $_abLogo, 'name' => $_abName, 'showBranding' => ($_abBranding['showBranding'] ?? true) !== false], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
     window.NB_SEO_HEALTH = <?php echo json_encode($_seoHealth ?? ['status' => 'yellow', 'score' => 0, 'label' => 'SEO prüfen', 'issues' => ['SEO-Daten konnten nicht berechnet werden.']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_AI_FEATURES_ENABLED = <?php echo json_encode($_aiModuleEnabled, JSON_HEX_TAG); ?>;
     window.NB_AI_COPILOT_AVAILABLE = <?php echo json_encode($_aiCopilotAvailable, JSON_HEX_TAG); ?>;
