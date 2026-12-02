@@ -690,11 +690,15 @@
         const score = Number.isFinite(Number(health.score)) ? Number(health.score) : 0;
         const label = health.label || 'SEO';
         const issues = Array.isArray(health.issues) ? health.issues : [];
-        const badge = document.createElement('span');
+        const badge = document.createElement(context === 'editor' ? 'button' : 'span');
         badge.className = `seo-health-badge seo-health-badge--${status}${context ? ' seo-health-badge--' + context : ''}`;
         badge.tabIndex = 0;
-        badge.setAttribute('role', 'status');
-        badge.setAttribute('aria-label', [label + ' ' + score + '/100'].concat(issues).join('. '));
+        if (context === 'editor') {
+            badge.type = 'button';
+            badge.setAttribute('aria-haspopup', 'dialog');
+            badge.addEventListener('click', () => window.NbPageTools?.open('page', 'seo'));
+        } else badge.setAttribute('role', 'status');
+        badge.setAttribute('aria-label', (context === 'editor' ? t('page_tools.open_seo') + ': ' : '') + [label + ' ' + score + '/100'].concat(issues).map(text=>text.replace(/\.+$/, '')).join('. '));
         badge.title = [label + ' ' + score + '/100'].concat(issues).join('\n');
         badge.innerHTML = `
             <span class="seo-health-badge__dot" aria-hidden="true"></span>

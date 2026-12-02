@@ -16,7 +16,7 @@
     function field(key, label, value, multiline = false, extra = '') {
         return `<label class="nb-pt-field"><span>${esc(t(label))}</span>${multiline ? `<textarea rows="3" data-meta="${key}" ${extra}>${esc(value)}</textarea>` : `<input data-meta="${key}" value="${esc(value)}" ${extra}>`}</label>`;
     }
-    const button = (action, label, extra = '') => `<button type="button" data-action="${action}" ${extra}>${esc(t(label))}</button>`;
+    const button = (action, label, extra = '') => `<button type="button" class="nb-btn nb-btn--${['seo','save','save-seo','use-seo','apply-review'].includes(action) ? 'primary' : 'secondary'}" data-action="${action}" ${extra}>${esc(t(label))}</button>`;
     const summary = key => `<summary><svg class="nb-pt-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(t(key))}</summary>`;
     function target(kind) {
         if (window.NB_PAGE_TOOLS_HOST) return window.NB_PAGE_TOOLS_HOST.target(kind);
@@ -345,11 +345,12 @@
                     <div class="nb-pt-seo-proposal"></div>
                     <div class="nb-pt-settings-grid"><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div>
                     <div class="nb-pt-box nb-pt-sharing"><h3>${esc(t('sharing_title'))}</h3>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p></div></div>
-                    <div class="nb-pt-box nb-pt-seo-notes"></div><div class="nb-pt-box"><h3>${esc(t('technical_settings'))}</h3>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></div>
+                    <div class="nb-pt-box nb-pt-seo-notes"></div><div class="nb-pt-box"><h3>${esc(t('technical_settings'))}</h3>${field('seo.canonical','canonical',s.canonical)}<p id="nb-pt-canonical-help" class="nb-pt-field-help">${esc(t('canonical_hint'))}</p><label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></div>
                 </section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai">${summary('image_ai')}<p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
             root.querySelectorAll('[data-panel]').forEach(el=>{el.id='nb-pt-panel-'+el.dataset.panel;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','nb-pt-tab-'+el.dataset.panel);});
             root.querySelectorAll('[data-meta]').forEach(input=>{input.value=metadataValue(state,input.dataset.meta);});
+            root.querySelector('[data-meta="seo.canonical"]').setAttribute('aria-describedby','nb-pt-canonical-help');
             health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;
@@ -359,13 +360,13 @@
     function install() {
         const bar=document.querySelector('#admin-bar .admin-bar-center');
         if(bar&&!bar.querySelector('[data-page-tools]')) {
-            const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=t('title');b.onclick=()=>open('visual');bar.append(b);
+            const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open('visual');bar.append(b);
             const seo=document.querySelector('#admin-bar .admin-bar-seo');if(seo)seo.addEventListener('click',e=>{e.preventDefault();open('visual','seo');});
         }
         for(const [id,kind] of [['editorContainer','page'],['newsEditorContainer','news']]) {
             const holder=document.querySelector(`#${id} .editor-header-right`);
             if(holder&&!document.querySelector(`#${id} [data-page-tools]`)) {
-                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary';b.dataset.pageTools=kind;b.textContent=t('title');b.onclick=()=>open(kind);holder.prepend(b);
+                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary';b.dataset.pageTools=kind;b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open(kind);holder.prepend(b);
             }
         }
     }
