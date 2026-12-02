@@ -87,7 +87,7 @@
     function health(state) {
         const h = state.data.health;
         const status = ['green','yellow','red'].includes(h.status) ? h.status : 'yellow';
-        state.root.querySelector('.nb-pt-health').innerHTML = `<h3>${esc(t('health_title'))}</h3><span class="nb-pt-score nb-pt-score--${status}"><span class="nb-pt-score-dot" aria-hidden="true"></span><strong>${esc(h.label)}</strong><span>${Number(h.score)}/100</span></span><h4>${esc(t('health_checks'))}</h4><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(t('health_hint'))}${h.rendered?' '+esc(t('rendered_hint')):''}</p>`;
+        state.root.querySelector('.nb-pt-health').innerHTML = `<h3>${esc(t('health_title'))}</h3><span class="nb-pt-score nb-pt-score--${status}"><span class="nb-pt-score-dot" aria-hidden="true"></span><strong>${esc(h.label)}</strong><span>${Number(h.score)}/100</span></span><h4>${esc(t('health_checks'))}</h4><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     }
     function notes(state, area, result) {
         state.root.querySelector(area).innerHTML = `<ul>${(result.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}`;
