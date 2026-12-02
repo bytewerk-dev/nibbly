@@ -3,6 +3,25 @@
 require_once __DIR__ . '/ai/copilot-context.php';
 require_once __DIR__ . '/page-history.php';
 
+/** Last editorial advice stays available after closing tools or saving SEO fields. */
+function nibblyPageToolsSeoNotesPath(string $key): string {
+    return dirname(__DIR__) . '/content/ai-agent/page-reviews/' . hash('sha256', $key) . '.json';
+}
+function nibblyPageToolsSeoNotes(string $key): array {
+    $path = nibblyPageToolsSeoNotesPath($key);
+    $stored = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+    return is_array($stored) ? $stored : [];
+}
+function nibblyPageToolsSaveSeoNotes(string $key, array $result): array {
+    $path = nibblyPageToolsSeoNotesPath($key);
+    if (!is_dir(dirname($path)) && !mkdir(dirname($path), 0755, true) && !is_dir(dirname($path))) {
+        throw new RuntimeException('Could not save editorial notes');
+    }
+    $notes = ['notes'=>$result['notes'] ?? [], 'truncated'=>!empty($result['truncated']), 'createdAt'=>date('c')];
+    if (!nibblyJsonAtomicWrite($path, $notes)) throw new RuntimeException('Could not save editorial notes');
+    return $notes;
+}
+
 function nibblyPageToolsDocument(string $html): array {
     $doc = new DOMDocument('1.0', 'UTF-8');
     $previous = libxml_use_internal_errors(true);

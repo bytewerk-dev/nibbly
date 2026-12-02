@@ -40,6 +40,11 @@
         return patch;
     }
     function hasMetadataChanges(state) { return Object.keys(metadataPatch(state)).length > 0; }
+    function syncSaveButtons(state) {
+        state.root.querySelectorAll('[data-action=save],[data-action=save-seo]').forEach(button => {
+            button.disabled = state.busy || !hasMetadataChanges(state);
+        });
+    }
     function close(state) {
         if (state.writing) return;
         if (hasMetadataChanges(state) && !window.confirm(t('discard'))) return;
@@ -61,6 +66,18 @@
     }
     function notes(state, area, result) {
         state.root.querySelector(area).innerHTML = `<ul>${(result.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}`;
+    }
+    function seoNotes(state, result) {
+        const area = state.root.querySelector('.nb-pt-seo-notes');
+        const items = result?.notes || [];
+        area.replaceChildren();
+        if (!items.length && !result?.truncated) return;
+        area.innerHTML = `<h3>${esc(t('content_notes'))}</h3><p>${esc(t('content_notes_hint'))}</p>${result.createdAt ? `<small>${esc(t('notes_date'))} ${esc(new Date(result.createdAt).toLocaleString())}</small>` : ''}<ul>${items.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>${result.truncated ? `<p>${esc(t('truncated'))}</p>` : ''}${button('show-proofread','show_proofread')}`;
+    }
+    function seoProposal(state, stage = 'new') {
+        state.seoStage = stage;
+        const area = state.root.querySelector('.nb-pt-seo-proposal');
+        area.innerHTML = `<h3 tabindex="-1">${esc(t('proposal_'+stage))}</h3><p>${esc(t('proposal_'+stage+'_hint'))}</p><details ${stage === 'new' ? 'open' : ''}><summary>${esc(t('proposed_fields'))}</summary><dl>${Object.entries(state.seo || {}).map(([k,v])=>`<dt>${esc(t('seo_'+k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>${stage === 'new' ? button('use-seo','use_suggestions') : stage === 'fields' ? button('save-seo','save') : ''}`;
     }
     function imagePreview(state) {
         const path = state.root.querySelector('[data-meta="image"]')?.value || '';
@@ -84,6 +101,7 @@
             });
             state.changes = []; state.root.querySelector('.nb-pt-review').replaceChildren();
             state.root.querySelector('[data-action="apply-review"]').hidden = true;
+            if (patch.metadata && state.seoStage === 'fields') seoProposal(state, 'saved');
             health(state); message(state, t('saved'));
         } finally { state.writing = false; }
     }
@@ -108,7 +126,7 @@
         window.NbImageManager.init({apiUrl:apiUrl(),csrfToken:token(),t: k => (window.NB_LANG || {})[k] || k,showToast: text => message(state,text)});
         const input = state.root.querySelector(`[data-meta="${key}"]`);
         window.NbImageManager.open(path => {
-            input.value = path.replace(/^(\.\.\/)+/, '/'); imagePreview(state);
+            input.value = path.replace(/^(\.\.\/)+/, '/'); imagePreview(state); syncSaveButtons(state);
         }, input.value, {types:['image']});
         // The media dialog is a sibling, so it must not inherit our background inertness.
         const modal = document.getElementById('nb-imgmgr-modal');
@@ -153,11 +171,12 @@
     async function action(state, name) {
         if (state.busy) return;
         state.busy = true;
+        state.root.classList.add('is-busy');
         const controls = [...state.root.querySelectorAll('[data-action],input,textarea,select')];
         controls.forEach(b => b.disabled = true);
         state.root.querySelector('.nb-pt-body').setAttribute('aria-busy','true');
         try {
-            if (name === 'save') {
+            if (name === 'save' || name === 'save-seo') {
                 const patch = metadataPatch(state); if (Object.keys(patch).length) await save(state,{metadata:patch});
                 else message(state,t('unchanged'));
             } else if (name === 'proofread') await proofread(state);
@@ -168,12 +187,20 @@
                 await save(state,{changes});
             } else if (name === 'seo' || name === 'image-prompt') {
                 message(state,t('working'));
+                if (name === 'seo') {
+                    state.root.querySelector('.nb-pt-seo-progress').hidden = false;
+                    if (state.seo) {
+                        state.root.querySelector('.nb-pt-seo-proposal h3').textContent = t('previous_proposal');
+                    }
+                }
                 const result = await request('page-tools-review',{contentPage:state.target.key,revision:state.data.revision,rendered:state.rendered||'',mode:name});
                 if (!state.root.isConnected) return;
                 if (name === 'seo') {
                     state.seo = result.seo;
-                    state.root.querySelector('.nb-pt-seo-proposal').innerHTML = `<h3>${esc(t('suggestion'))}</h3><dl>${Object.entries(result.seo).map(([k,v])=>`<dt>${esc(t('seo_'+k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${button('use-seo','use_suggestions')}`;
-                    notes(state,'.nb-pt-seo-notes',result);
+                    seoProposal(state);
+                    seoNotes(state, result.seoNotes || result);
+                    const heading = state.root.querySelector('.nb-pt-seo-proposal h3');
+                    heading.scrollIntoView({block:'start'}); heading.focus({preventScroll:true});
                 } else {
                     state.root.querySelector('#nb-pt-prompt').value = result.prompt;
                     state.suggestedAlt = result.alt;
@@ -184,8 +211,10 @@
                 Object.entries(state.seo || {}).forEach(([key,value]) => {
                     const el = state.root.querySelector(`[data-meta="seo.${key}"]`); if (el) el.value = value;
                 });
+                seoProposal(state, 'fields');
                 message(state,t('save_to_apply'));
-            } else if (name === 'pick-image') pickImage(state,'image');
+            } else if (name === 'show-proofread') { choosePanel(state,'proofread'); state.root.querySelector('[data-tab=proofread]').focus(); }
+            else if (name === 'pick-image') pickImage(state,'image');
             else if (name === 'pick-og') pickImage(state,'seo.ogImage');
             else if (name === 'remove-image') { state.root.querySelector('[data-meta="image"]').value = ''; imagePreview(state); }
             else if (name === 'generate') await generateImage(state);
@@ -194,10 +223,16 @@
                 if (state.suggestedAlt) state.root.querySelector('[data-meta="imageAlt"]').value = state.suggestedAlt;
                 imagePreview(state); message(state,t('verify_alt'));
             }
-        } catch (error) { message(state,error.message,true); }
+        } catch (error) {
+            if (name === 'seo' && state.seo) seoProposal(state,state.seoStage);
+            message(state,error.message,true);
+        }
         finally {
+            state.root.classList.remove('is-busy');
+            state.root.querySelector('.nb-pt-seo-progress').hidden = true;
             state.busy = false; controls.forEach(b => b.disabled = false);
             state.root.querySelector('.nb-pt-body').removeAttribute('aria-busy');
+            syncSaveButtons(state);
         }
     }
     async function open(kind, panel = 'proofread') {
@@ -219,6 +254,8 @@
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
         root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
+        root.addEventListener('input',event=>{ if (state.seoStage === 'saved' && event.target.dataset.meta?.startsWith('seo.')) seoProposal(state,'fields'); syncSaveButtons(state); });
+        root.addEventListener('change',()=>syncSaveButtons(state));
         root.addEventListener('click',event=>{ const b=event.target.closest('[data-action]'); if(b) action(state,b.dataset.action); });
         state.keydown = event => {
             if (document.getElementById('nb-imgmgr-modal')?.classList.contains('active')) return;
@@ -255,9 +292,9 @@
             const d=state.data,m=d.metadata,s=m.seo;
             root.querySelector('.nb-pt-page').textContent=d.title;
             root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
-                <section data-panel="seo" hidden><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div><details class="nb-pt-box nb-pt-sharing"><summary>${esc(t('advanced'))}</summary>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></details><div class="nb-pt-health"></div>${d.ai?button('seo','seo_review'):''}<div class="nb-pt-seo-notes"></div><div class="nb-pt-seo-proposal"></div></section>
+                <section data-panel="seo" hidden><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div><details class="nb-pt-box nb-pt-sharing"><summary>${esc(t('advanced'))}</summary>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p>${field('seo.canonical','canonical',s.canonical)}<label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></details><div class="nb-pt-health"></div>${d.ai?button('seo','seo_review'):''}<div class="nb-pt-seo-progress" role="status" hidden><span class="nb-pt-spinner" aria-hidden="true"></span><span>${esc(t('working'))}</span></div><div class="nb-pt-seo-proposal"></div><div class="nb-pt-box nb-pt-seo-notes"></div></section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai"><summary>${esc(t('image_ai'))}</summary><p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
-            health(state); imagePreview(state); choosePanel(state,panel);
+            health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;
             message(state,error.message,true);

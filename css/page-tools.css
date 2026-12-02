@@ -47,3 +47,21 @@
 .nb-pt-seo-proposal:empty{display:none}
 .nb-pt-box{padding:16px;border:1px solid var(--nb-border,#d7dbe0);border-radius:var(--nb-radius-md,6px);background:var(--nb-surface-panel,var(--nb-bg-elevated,var(--nb-bg,#fff)));margin:14px 0}
 .nb-page-tools .nb-pt-box>h3:first-child{margin-top:0}.nb-pt-box>.nb-pt-field:last-child{margin-bottom:0}.nb-page-tools details.nb-pt-box{margin:14px 0}
+
+/* Distinguish generated metadata, unsaved field changes and editorial advice. */
+.nb-page-tools .nb-pt-seo-proposal{background:color-mix(in srgb,var(--nb-primary,#980058) 9%,var(--nb-bg,#fff));border-color:color-mix(in srgb,var(--nb-primary,#980058) 30%,var(--nb-border,#d7dbe0));border-top:3px solid var(--nb-primary,#980058)}
+.nb-page-tools .nb-pt-seo-proposal>h3{margin-top:0}
+.nb-page-tools [data-action=use-seo],.nb-page-tools [data-action=save-seo]{background:var(--nb-primary,#980058);color:var(--nb-text-on-primary,#fff);border-color:var(--nb-primary,#980058)}
+.nb-page-tools [data-action=use-seo]:hover{filter:brightness(.92)}
+.nb-pt-seo-notes:empty{display:none}
+.nb-pt-seo-notes>small{color:var(--nb-text-muted,#626772)}
+.nb-pt-seo-progress{display:flex;align-items:center;gap:10px;padding:16px 0;font-weight:600}
+.nb-pt-spinner{display:inline-block;width:18px;height:18px;flex-shrink:0;border:2px solid var(--nb-border,#d7dbe0);border-top-color:var(--nb-primary,#980058);border-radius:50%;animation:nb-pt-spin .8s linear infinite}
+@keyframes nb-pt-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.nb-pt-spinner{animation:none}}
+
+.nb-page-tools summary{list-style:none;display:flex;align-items:center;gap:9px}
+.nb-page-tools summary::-webkit-details-marker{display:none}
+.nb-page-tools summary::before{content:"";display:block;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex-shrink:0;transition:transform .15s ease}
+.nb-page-tools details[open]>summary::before{transform:rotate(45deg)}
+.nb-page-tools button:disabled{cursor:default}

@@ -3258,5 +3258,17 @@
     "seo_bulk.content_hint": "Textvorschläge aus den Inhaltshinweisen. Vorher und Nachher vergleichen und einzelne Änderungen abwählen. Erst „Ausgewählte Änderungen übernehmen“ speichert – mit Backup je Datei. Fakten, Bilder und strukturelle Aufgaben müssen gegebenenfalls redaktionell geklärt werden.",
     "seo_bulk.content_review": "Textänderungen",
     "seo_bulk.seo_review": "SEO-Vorschläge",
-    "seo_bulk.resume": "Fortsetzen"
+    "seo_bulk.resume": "Fortsetzen",
+    "page_tools.content_notes": "Hinweise zum Seiteninhalt – separat bearbeiten",
+    "page_tools.content_notes_hint": "Diese Hinweise ändern den Seitentext nicht automatisch. Sie bleiben nach dem Speichern und Schließen erhalten; eine neue SEO-Prüfung ersetzt sie. Für Rechtschreibung und Formulierungen gibt es unter „Korrekturlesen“ eine eigene Änderungsvorschau. Andere Hinweise bitte im Editor umsetzen.",
+    "page_tools.notes_date": "Letzte Prüfung:",
+    "page_tools.show_proofread": "Zum Korrekturlesen",
+    "page_tools.proposal_new": "Neu erstellt: SEO-Vorschläge zur Prüfung",
+    "page_tools.proposal_new_hint": "Noch nicht übernommen oder gespeichert. Die Schaltfläche überträgt nur die folgenden SEO-Felder. Hinweise zum Seiteninhalt stehen separat darunter.",
+    "page_tools.proposal_fields": "In die Felder übernommen – noch nicht gespeichert",
+    "page_tools.proposal_fields_hint": "Die SEO-Felder oben können noch angepasst werden. „Einstellungen speichern“ speichert ihren aktuellen Stand. Der Seitentext und die Inhaltshinweise werden dabei nicht verändert.",
+    "page_tools.proposal_saved": "SEO-Einstellungen gespeichert",
+    "page_tools.proposal_saved_hint": "Die Werte aus den SEO-Feldern sind gespeichert. Die folgenden KI-Vorschläge bleiben zum Vergleich verfügbar. Die Inhaltshinweise darunter sind damit nicht erledigt.",
+    "page_tools.proposed_fields": "Vorgeschlagene SEO-Felder",
+    "page_tools.previous_proposal": "Bisheriger Vorschlag – neue Prüfung läuft"
 }

@@ -35,6 +35,15 @@ try:
    assert json.loads(file.read_text())==data,'Review wrote content'
    assert all(call['model']=='plain-review' for call in calls)
    _,r=c.api('page-tools-review',contentPage='en_home',revision=rev,mode='seo',rendered=json.dumps({'h1Count':1,'headings':['H1: Fixture page']}));assert r['success'],r;assert 'robots' not in r['data']['seo']
+   assert json.loads(file.read_text()) == data, 'SEO generation must not save page metadata or content'
+   _,stored=c.api('load-page-tools',contentPage='en_home')
+   assert stored['data']['seoNotes']['notes'] == ['Explain the main topic more clearly.'], stored
+   assert stored['data']['seoNotes']['createdAt']
+   _,saved=c.api('page-tools-save',contentPage='en_home',revision=rev,patch=json.dumps({'metadata':{'seo':{'title':'A manually confirmed SEO title'}}}))
+   assert saved['success'] and saved['data']['seoNotes'] == stored['data']['seoNotes'], saved
+   rev=saved['data']['revision']
+   _,r=c.api('load-page-tools',contentPage='en_home')
+   assert r['data']['seoNotes'] == stored['data']['seoNotes'], r
    _,r=c.api('page-tools-review',contentPage='en_home',revision=rev,mode='image-prompt');assert r['success'] and r['data']['prompt'],r
    _,r=c.api('load-page-tools',contentPage='en_home',rendered=json.dumps({'h1Count':1,'headings':['H1: Fixture page']}));assert not any('H1' in x for x in r['data']['health']['issues']),r
    print('PASS real review endpoint: text-model selection, multiple batches, preserved spacing, excluded imports, no automatic writes, SEO allowlist, rendered H1 and image prompt')
