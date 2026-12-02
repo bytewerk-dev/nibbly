@@ -2710,3 +2710,23 @@ writing checks. Browser fixtures contain neutral pages only.
 Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
 
 The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.
+
+
+## Editor session inactivity
+
+`SESSION_LIFETIME` is an inactivity limit, not a fixed duration after login.
+`includes/session-helper.php` validates the account and renews both the server
+activity timestamp (legacy key `admin_login_time`) and the HttpOnly session
+cookie on authenticated requests. Expired sessions and revoked credentials
+cannot be renewed. PHP GC lifetime is at least the configured inactivity limit.
+
+`js/session-activity.js` is loaded for authenticated dashboard and frontend
+editing views. Trusted keyboard, input, pointer and scroll events trigger a
+CSRF-protected `keepalive` request, coalesced to at most one every 30 seconds
+(shorter for small timeouts). Idle or hidden tabs do not send periodic pings.
+The last event in a burst can be reported up to one interval later. Heartbeat
+failures never reload the page or discard unsaved writing; ordinary protected
+actions still require a valid session. Do not add unconditional keepalive timers.
+
+Validation: `python3 tests/session-activity-check.py` uses disposable short-lived
+sessions, real cookie renewal, account revocation and typing in both editors.

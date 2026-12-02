@@ -77,7 +77,7 @@ define('USERS_PATH', __DIR__ . '/../content/users.json');
 // ============================================================
 
 define('MAX_BACKUPS', 30);
-define('SESSION_LIFETIME', 3600); // 1 hour
+define('SESSION_LIFETIME', 3600); // 1 hour of inactivity; editor actions renew the session and cookie
 
 // ============================================================
 // REMOTE BACKUP OAUTH

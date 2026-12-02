@@ -17,5 +17,5 @@
 
 <h3>Abmelden</h3>
 <div class="hb-prose">
-  <p>Im Dashboard steht <?php echo $hb->nav('Abmelden', 'logout'); ?> unten in der Seitenleiste, auf der Website ganz rechts in der Leiste. Auf der Website bleibst du danach auf derselben Seite. Melde dich vor allem auf fremden Rechnern immer ab. Nach einer Stunde ohne Aktivität beendet nibbly die Sitzung von selbst; danach meldest du dich einfach neu an. Im Bearbeitungsmodus hält nibbly die Sitzung offen, solange du arbeitest.</p>
+  <p>Im Dashboard steht <?php echo $hb->nav('Abmelden', 'logout'); ?> unten in der Seitenleiste, auf der Website ganz rechts in der Leiste. Auf der Website bleibst du danach auf derselben Seite. Melde dich vor allem auf fremden Rechnern immer ab. Nach der eingestellten Zeit ohne Aktivität (standardmäßig eine Stunde) beendet nibbly die Sitzung von selbst; danach meldest du dich neu an. Tippen, Klicken und Scrollen verlängern die Sitzung im Dashboard und im visuellen Editor – auch ohne Speichern. Ein nur offen gelassener Tab verlängert sie nicht.</p>
 </div>

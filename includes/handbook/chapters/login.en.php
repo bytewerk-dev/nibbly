@@ -17,5 +17,5 @@
 
 <h3>Signing out</h3>
 <div class="hb-prose">
-  <p>In the dashboard, <?php echo $hb->nav('Log Out', 'logout'); ?> is at the bottom of the sidebar; on the website it's at the far right of the bar. On the website you stay on the same page afterwards. Always sign out, especially on other people's computers. After one hour without activity nibbly ends the session by itself; just sign in again. In edit mode nibbly keeps the session open as long as you're working.</p>
+  <p>In the dashboard, <?php echo $hb->nav('Log Out', 'logout'); ?> is at the bottom of the sidebar; on the website it's at the far right of the bar. On the website you stay on the same page afterwards. Always sign out, especially on other people's computers. After the configured period without activity (one hour by default), nibbly ends the session; sign in again to continue. Typing, clicking and scrolling renew the session in both the dashboard and visual editor, even without saving. Simply leaving a tab open does not renew it.</p>
 </div>

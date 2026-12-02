@@ -2,7 +2,7 @@
 <dl class="hb-fields">
   <div><dt>Starkes Passwort</dt><dd>Mindestens 8 Zeichen, mit Groß- und Kleinbuchstaben, einer Ziffer und einem Sonderzeichen. Erfüllt dein Passwort das nicht, zeigt das Dashboard nach der Anmeldung eine Warnung mit einem Link zum Ändern.</dd></div>
   <div><dt>Eigenes Konto</dt><dd>Jede Person bekommt ein eigenes Konto. Teile Passwörter nicht, auch nicht im Team.</dd></div>
-  <div><dt>Abmelden</dt><dd>Auf fremden oder geteilten Rechnern immer abmelden. Ohne Aktivität endet die Sitzung nach einer Stunde von selbst.</dd></div>
+  <div><dt>Abmelden</dt><dd>Auf fremden oder geteilten Rechnern immer abmelden. Ohne Aktivität endet die Sitzung nach der eingestellten Zeit von selbst (standardmäßig eine Stunde).</dd></div>
   <div><dt>Schutz der Anmeldung</dt><dd>Wiederholte Fehlversuche verlangsamen und sperren die Anmeldung, siehe <?php echo $hb->ref('login'); ?>.</dd></div>
   <div><dt>Private Seiten</dt><dd>Seiten mit Passwort und der Wartungsmodus sind für Suchmaschinen gesperrt. Vertrauliches gehört trotzdem nicht auf die Website.</dd></div>
 </dl>

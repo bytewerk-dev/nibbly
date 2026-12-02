@@ -4,6 +4,8 @@
 function nibblySessionStart(): void {
     if (session_status() !== PHP_SESSION_NONE || headers_sent()) return;
     ini_set('session.use_strict_mode', '1');
+    // PHP's default GC lifetime (often 24 minutes) must not undercut the configured idle timeout.
+    ini_set('session.gc_maxlifetime', (string)max((int)ini_get('session.gc_maxlifetime'), defined('SESSION_LIFETIME') ? SESSION_LIFETIME : 3600));
     session_set_cookie_params([
         'lifetime' => defined('SESSION_LIFETIME') ? SESSION_LIFETIME : 3600,
         'path' => '/',
@@ -39,7 +41,20 @@ function nibblySessionForgetLogin(): void {
     }
 }
 
-function nibblySessionValidate(bool $refresh = false): bool {
+/** Refresh both server activity and browser expiry; keep the legacy session key for compatibility. */
+function nibblySessionTouch(): void {
+    $_SESSION['admin_login_time'] = time();
+    if (session_status() !== PHP_SESSION_ACTIVE || headers_sent()) return;
+    $cookie = session_get_cookie_params();
+    setcookie(session_name(), session_id(), [
+        'expires' => time() + (defined('SESSION_LIFETIME') ? SESSION_LIFETIME : 3600),
+        'path' => $cookie['path'], 'domain' => $cookie['domain'],
+        'secure' => $cookie['secure'], 'httponly' => $cookie['httponly'],
+        'samesite' => $cookie['samesite'] ?? 'Strict',
+    ]);
+}
+
+function nibblySessionValidate(bool $refresh = false, bool $touch = true): bool {
     if (($_SESSION['admin_logged_in'] ?? false) !== true) return false;
     $config = dirname(__DIR__) . '/admin/config.php';
     if (!defined('SESSION_LIFETIME') && is_file($config)) require_once $config;
@@ -57,7 +72,7 @@ function nibblySessionValidate(bool $refresh = false): bool {
     }
     if ($id === 'dev_admin' && !empty($_SESSION['nibbly_dev_login'])) {
         $_SESSION['admin_role'] = 'admin';
-        $_SESSION['admin_login_time'] = time();
+        if ($touch) nibblySessionTouch();
         return true;
     }
 
@@ -75,7 +90,7 @@ function nibblySessionValidate(bool $refresh = false): bool {
     }
     $_SESSION['admin_username'] = $user['username'];
     $_SESSION['admin_role'] = $user['role'];
-    $_SESSION['admin_login_time'] = time();
+    if ($touch) nibblySessionTouch();
     return true;
 }
 

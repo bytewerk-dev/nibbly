@@ -34,7 +34,9 @@ nibblySessionStart();
 header('Content-Type: application/json; charset=utf-8');
 
 function isAuthenticated() {
-    return nibblySessionValidate();
+    // A forged heartbeat must not extend an existing session.
+    $action = $_GET['action'] ?? $_POST['action'] ?? '';
+    return nibblySessionValidate(false, $action !== 'keepalive' || validateCsrfToken());
 }
 
 // CSRF token validation
