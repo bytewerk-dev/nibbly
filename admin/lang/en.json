@@ -3279,5 +3279,9 @@
     "page_tools.technical_settings": "Address & search indexing",
     "page_tools.review_notes_title": "Content advice from the SEO review",
     "page_tools.review_notes_hint": "Select the text and wording advice to consider when proofreading. The AI also checks spelling and grammar. Technical advice, images and new content are not applied here. All changes appear in a preview first.",
-    "page_tools.notes_changed": "Content advice has changed. Reopen page tools and review your selection."
+    "page_tools.notes_changed": "Content advice has changed. Reopen page tools and review your selection.",
+    "page_tools.automatic_title": "Automatically uses the page title.",
+    "page_tools.automatic_description": "Automatically uses the page description or excerpt.",
+    "page_tools.automatic_ogTitle": "Automatically uses the SEO title.",
+    "page_tools.automatic_ogDescription": "Automatically uses the meta description."
 }

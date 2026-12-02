@@ -28,11 +28,27 @@
         const el = state.root.querySelector('.nb-pt-status');
         el.textContent = text; el.classList.toggle('is-error', error);
     }
+    function metadataValue(state, path) {
+        const [group, key] = path.split('.');
+        const raw = key ? state.data?.metadata?.[group]?.[key] : state.data?.metadata?.[group];
+        if (group === 'seo' && !String(raw ?? '').trim() && key in (state.data?.effectiveSeo || {})) return state.data.effectiveSeo[key];
+        return raw ?? '';
+    }
+    function automaticSeoHints(state) {
+        state.root.querySelectorAll('[data-meta^="seo."]').forEach(input=>{
+            const key=input.dataset.meta.slice(4), raw=state.data?.metadata?.seo?.[key];
+            const fallback=state.data?.effectiveSeo?.[key];
+            const automatic=!String(raw ?? '').trim() && !!fallback && input.value===fallback;
+            let hint=input.parentElement.querySelector('.nb-pt-auto-value');
+            if(automatic && !hint){hint=document.createElement('small');hint.className='nb-pt-auto-value';input.parentElement.append(hint);}
+            if(hint){hint.hidden=!automatic;hint.textContent=t('automatic_'+key);}
+        });
+    }
     function metadataPatch(state) {
         const patch = {};
         state.root.querySelectorAll('[data-meta]').forEach(input => {
             const [group, key] = input.dataset.meta.split('.');
-            const old = key ? state.data?.metadata?.[group]?.[key] : state.data?.metadata?.[group];
+            const old = metadataValue(state,input.dataset.meta);
             if (input.value === String(old ?? '')) return;
             if (key) (patch[group] ||= {})[key] = input.value;
             else patch[group] = input.value;
@@ -41,6 +57,7 @@
     }
     function hasMetadataChanges(state) { return Object.keys(metadataPatch(state)).length > 0; }
     function syncSaveButtons(state) {
+        automaticSeoHints(state);
         state.root.querySelectorAll('[data-action=save],[data-action=save-seo]').forEach(button => {
             button.disabled = state.busy || !hasMetadataChanges(state);
         });
@@ -104,10 +121,7 @@
             const data = await request('page-tools-save', {contentPage:state.target.key, revision:state.data.revision, rendered:state.rendered||'', patch:JSON.stringify(patch)});
             state.data = data; state.changed = true;
             // Keep the form aligned with the actual normalized values returned by the server.
-            if (patch.metadata) state.root.querySelectorAll('[data-meta]').forEach(input => {
-                const [group, key] = input.dataset.meta.split('.');
-                input.value = (key ? data.metadata[group]?.[key] : data.metadata[group]) ?? '';
-            });
+            state.root.querySelectorAll('[data-meta]').forEach(input => { input.value = metadataValue(state,input.dataset.meta); });
             state.changes = []; state.root.querySelector('.nb-pt-review').replaceChildren();
             state.root.querySelector('[data-action="apply-review"]').hidden = true;
             if (patch.metadata && state.seoStage === 'fields') seoProposal(state, 'saved');
@@ -259,7 +273,7 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}">×</button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
@@ -319,6 +333,7 @@
                 </section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai"><summary>${esc(t('image_ai'))}</summary><p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
             root.querySelectorAll('[data-panel]').forEach(el=>{el.id='nb-pt-panel-'+el.dataset.panel;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','nb-pt-tab-'+el.dataset.panel);});
+            root.querySelectorAll('[data-meta]').forEach(input=>{input.value=metadataValue(state,input.dataset.meta);});
             health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;

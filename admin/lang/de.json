@@ -3279,5 +3279,9 @@
     "page_tools.technical_settings": "Adresse & Suchmaschinen-Indexierung",
     "page_tools.review_notes_title": "Inhaltshinweise aus der SEO-Prüfung",
     "page_tools.review_notes_hint": "Wähle die Hinweise zu Text und Formulierungen aus, die beim Korrekturlesen berücksichtigt werden sollen. Die KI prüft zusätzlich Rechtschreibung und Grammatik. Technische Hinweise, Bilder und neue Inhalte werden hier nicht umgesetzt. Alle Änderungen erscheinen zuerst als Vorschau.",
-    "page_tools.notes_changed": "Die Inhaltshinweise haben sich geändert. Bitte die Seitenwerkzeuge erneut öffnen und die Auswahl prüfen."
+    "page_tools.notes_changed": "Die Inhaltshinweise haben sich geändert. Bitte die Seitenwerkzeuge erneut öffnen und die Auswahl prüfen.",
+    "page_tools.automatic_title": "Automatisch aus dem Seitentitel übernommen.",
+    "page_tools.automatic_description": "Automatisch aus der Kurzbeschreibung übernommen.",
+    "page_tools.automatic_ogTitle": "Automatisch aus dem SEO-Titel übernommen.",
+    "page_tools.automatic_ogDescription": "Automatisch aus der Meta-Beschreibung übernommen."
 }
