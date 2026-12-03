@@ -927,6 +927,9 @@ body.edit-mode-active .editable-section:hover .video-container::after {
    ============================================================ */
 
 .editor-modal {
+    /* The dialogs are light: keep the browser's form controls light too, even when the site
+       sets color-scheme: dark (inputs would otherwise turn dark grey under dark text) */
+    color-scheme: light;
     display: none;
     position: fixed;
     top: 0;
@@ -2141,6 +2144,7 @@ textarea.editor-html {
     font-size: 14px;
     font-family: inherit;
     color: #1a1a1a;
+    background-color: #fff;
 }
 
 select.prompt-dialog-input {
@@ -4189,6 +4193,10 @@ body.edit-mode-active .cell-toggle-group {
 [data-site-theme="dark"] .confirm-dialog-footer {
     background: #141414;
     border-top-color: #2a2a2a;
+}
+
+[data-site-theme="dark"] .editor-modal {
+    color-scheme: dark;
 }
 
 [data-site-theme="dark"] .prompt-dialog-label {

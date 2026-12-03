@@ -1372,6 +1372,14 @@ with `getimagesize()` and caches it in `content/media-dimensions.json` (not vers
 absolute path, stamp mtime and bytes, written once per request), and `listMediaFiles()` returns
 `width`/`height` for every image except SVG.
 
+`list-media` goes through `nibblyMediaListing($types, $trash)`: it builds the listing with
+`listMediaFiles()`/`listMediaFolders()` (originals and responsive sizes come from one folder index,
+`nibblyMediaTreeIndex()`, not from file lookups per image) and caches it in
+`content/.media-listing-cache.json` (not versioned) with the modification time of every watched folder.
+The cache is used while no folder time changed, for at most `NIBBLY_MEDIA_LISTING_TTL` seconds (600);
+POST requests to the media, AI and agent API modules clear it (`nibblyMediaListingCacheClear()`).
+Code outside the admin API that replaces a file under the same name should call that function too.
+
 
 ### AI Disclosure Labels
 

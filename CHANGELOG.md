@@ -24,6 +24,7 @@ Git milestones and the gaps in publication records.
 - Editorial handbook: updated German/English instructions and screenshots for the page tree, search scope, content-type assignment, live content references and sortable lists.
 
 - News: large archives load faster. A post index (`nibblyNewsPostMetaIndex()`, cached in `content/news/.index-cache.json`) holds the metadata of every post; `loadNewsPosts()` filters, sorts and pages on it and reads only the posts it returns in full, so results stay the same (text, gallery, blocks included). Finding a post by slug, tag counts, the sitemap and the dashboard post list use the index as well. The index is rebuilt when a post file is added, removed or changed (count, modification time and size). Measured with 1,914 posts: a page of 13 posts in 17 ms instead of 82 ms, half the memory.
+- Media library: big libraries open faster. The listing reads the folders of originals and responsive sizes once instead of probing several files per image, and keeps its result in `content/.media-listing-cache.json` (not versioned) while the media folders are unchanged (a file added, removed or renamed changes its folder's time), for at most 10 minutes; writes through the admin API (media, AI, agent) clear it at once. AI labels and states are always read fresh. Measured on a shared host with 6,500 images: about 3.1 s before, a fraction of that on a rebuild, and a few hundred milliseconds from the cache.
 
 ### Fixed
 
@@ -32,7 +33,8 @@ Git milestones and the gaps in publication records.
 - Existing imported news posts without dates remain editable; newly created or previously dated posts still require a date.
 - Site module field dialogs remain accessible even when their fields are inferred from nested data.
 - Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
-- Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file.
+- Visual editor dialogs on sites with `color-scheme: dark`: the inputs (e.g. the alt text prompt) stayed dark grey under dark text and were hard to read. The dialogs now keep a light colour scheme and the prompt input a white background.
+- Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file. Neither is the pixel-size cache `content/media-dimensions.json`, which named every image and so made every rename ask for confirmation.
 
 ## [2.13.3] — 2026-11-30
 

@@ -1055,9 +1055,11 @@ function findMediaJsonReferences(string $needle): array {
             continue;
         }
         $path = $fileInfo->getPathname();
-        // Generated caches (hidden files such as content/news/.index-cache.json, the search index)
-        // repeat what content says; they are not places that use the file
-        if (str_starts_with($fileInfo->getFilename(), '.') || $path === $contentRoot . DIRECTORY_SEPARATOR . 'search-index.json') {
+        // Generated caches (hidden files such as content/news/.index-cache.json or the media
+        // listing, the search index, the pixel-size cache) repeat what content and the library say;
+        // they are not places that use the file
+        if (str_starts_with($fileInfo->getFilename(), '.')
+            || in_array($path, [$contentRoot . DIRECTORY_SEPARATOR . 'search-index.json', $contentRoot . DIRECTORY_SEPARATOR . 'media-dimensions.json'], true)) {
             continue;
         }
         $raw = (string)file_get_contents($path);
@@ -1526,6 +1528,132 @@ function listImageFiles(string $directory, string $publicBasePath): array {
     return $images;
 }
 
+/**
+ * Relative names of the files in a folder tree as a set (name => true), plus the folders read
+ * (absolute, trailing slash). One scandir per folder: entries ending in one of $extensions count as
+ * files without a stat each, the rest is checked with is_dir and walked. Meant for listings (does a
+ * thumbnail or an original exist?); code that serves or changes a file still checks it on disk.
+ */
+function nibblyMediaTreeIndex(string $directory, array $extensions): array {
+    $index = ['files' => [], 'dirs' => []];
+    $directory = rtrim($directory, '/') . '/';
+    if (!is_dir($directory)) return $index;
+    $pattern = '/\.(' . implode('|', array_map(fn($e) => preg_quote($e, '/'), $extensions)) . ')$/i';
+    $walk = function (string $base, string $prefix, int $depth) use (&$walk, &$index, $pattern) {
+        $index['dirs'][] = $base;
+        if ($depth > NIBBLY_MEDIA_MAX_DEPTH + 1) return;
+        foreach (scandir($base) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..' || $entry[0] === '.') continue;
+            if (preg_match($pattern, $entry)) {
+                $index['files'][$prefix . $entry] = true;
+            } elseif (is_dir($base . $entry)) {
+                // Linked folders are followed like before (each file was looked up by its path); the depth limit stops loops
+                $walk($base . $entry . '/', $prefix . $entry . '/', $depth + 1);
+            }
+        }
+    };
+    $walk($directory, '', 1);
+    return $index;
+}
+
+/** Cache file of the media library listing (not versioned, rebuilt when missing). */
+function nibblyMediaListingCachePath(): string {
+    return (defined('CONTENT_PATH') ? dirname(rtrim(CONTENT_PATH, '/')) : dirname(NIBBLY_ADMIN_DIR) . '/content') . '/.media-listing-cache.json';
+}
+
+/** Seconds a cached listing is used at most, so files replaced over FTP under the same name show up. */
+const NIBBLY_MEDIA_LISTING_TTL = 600;
+
+/** Drop the cached media listing (after uploads, moves, edits; the next listing reads the folders). */
+function nibblyMediaListingCacheClear(): void {
+    $file = nibblyMediaListingCachePath();
+    if (is_file($file)) @unlink($file);
+}
+
+/** Folders whose modification time tells whether the listing of these types changed. */
+function nibblyMediaListingWatchDirs(array $types, bool $trash, array $folders): array {
+    $dirs = [];
+    foreach ($types as $type) {
+        $config = getMediaConfig($type);
+        if (!$config) continue;
+        $root = rtrim($trash ? $config['trashPath'] : $config['path'], '/') . '/';
+        if (!is_dir($root)) continue;
+        $dirs[] = $root;
+        foreach ($folders as $folder) {
+            if (is_dir($root . $folder)) $dirs[] = $root . $folder . '/';
+        }
+        if ($type === 'image' && !$trash) {
+            foreach ([nibblyMediaOriginalsPath(), nibblyMediaSizesPath()] as $extra) {
+                $dirs = array_merge($dirs, nibblyMediaTreeIndex($extra, ['jpg', 'jpeg', 'png', 'webp'])['dirs']);
+            }
+        }
+    }
+    return array_values(array_unique($dirs));
+}
+
+/**
+ * Items and folders of the media library for list-media. The result is kept in
+ * content/.media-listing-cache.json and reused while none of the watched folders changed
+ * (a file added, removed or renamed changes its folder's time), for at most
+ * NIBBLY_MEDIA_LISTING_TTL seconds. Changes through the admin API clear it right away.
+ * AI labels and states always come fresh from the media metadata.
+ */
+function nibblyMediaListing(array $types, bool $trash): array {
+    $key = implode(',', $types) . ($trash ? '|trash' : '');
+    $file = nibblyMediaListingCachePath();
+    $store = is_file($file) ? (json_decode((string)@file_get_contents($file), true) ?: []) : [];
+    $cached = $store[$key] ?? null;
+    if (is_array($cached) && ($cached['v'] ?? 0) === 1 && time() - (int)($cached['built'] ?? 0) < NIBBLY_MEDIA_LISTING_TTL) {
+        $fresh = true;
+        clearstatcache();
+        foreach ((array)($cached['dirs'] ?? []) as $dir => $mtime) {
+            if (@filemtime($dir) !== $mtime) { $fresh = false; break; }
+        }
+        if ($fresh) {
+            $items = (array)$cached['items'];
+            foreach ($items as &$item) {
+                $metaType = ($trash ? $item['type'] . '-trash' : $item['type']);
+                $item['aiLabel'] = nibblyMediaAiLabelFor($metaType, $item['name']);
+                $item['states'] = (object)nibblyMediaStatesFor($metaType, $item['name']);
+            }
+            unset($item);
+            return ['items' => $items, 'folders' => (array)$cached['folders']];
+        }
+    }
+
+    $started = time();
+    $items = [];
+    $folders = [];
+    foreach ($types as $type) {
+        $items = array_merge($items, listMediaFiles($type, $trash));
+        $folders = array_merge($folders, listMediaFolders($type, $trash));
+    }
+    // Keep the tree order (parents before children) and only drop duplicates across types
+    $folders = array_values(array_unique($folders));
+    usort($items, function($a, $b) {
+        return ($b['modified'] ?? 0) <=> ($a['modified'] ?? 0);
+    });
+
+    // Remember the folder times; a folder changed during the scan (same second) is not trusted
+    $dirs = [];
+    $settled = true;
+    clearstatcache();
+    foreach (nibblyMediaListingWatchDirs($types, $trash, $folders) as $dir) {
+        $mtime = @filemtime($dir);
+        if ($mtime === false || $mtime >= $started - 1) { $settled = false; break; }
+        $dirs[$dir] = $mtime;
+    }
+    if ($settled) {
+        $store = array_filter($store, fn($entry) => is_array($entry) && time() - (int)($entry['built'] ?? 0) < NIBBLY_MEDIA_LISTING_TTL);
+        $store[$key] = ['v' => 1, 'built' => $started, 'dirs' => $dirs, 'items' => $items, 'folders' => $folders];
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, json_encode($store, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) !== false) {
+            @rename($tmp, $file) || @unlink($tmp);
+        }
+    }
+    return ['items' => $items, 'folders' => $folders];
+}
+
 function listMediaFiles(string $type, bool $trash = false): array {
     $config = getMediaConfig($type);
     if (!$config) {
@@ -1535,6 +1663,14 @@ function listMediaFiles(string $type, bool $trash = false): array {
     $directory = $trash ? $config['trashPath'] : $config['path'];
     if (!is_dir($directory)) {
         return [];
+    }
+
+    // Originals and responsive sizes: one directory listing each instead of several file
+    // lookups per image, which made big libraries slow on hosts with slow file access
+    $originalsIndex = $sizesIndex = ['files' => [], 'dirs' => []];
+    if ($type === 'image' && !$trash) {
+        $originalsIndex = nibblyMediaTreeIndex(nibblyMediaOriginalsPath(), ['jpg', 'jpeg', 'png', 'webp']);
+        $sizesIndex = nibblyMediaTreeIndex(nibblyMediaSizesPath(), ['webp']);
     }
 
     $media = [];
@@ -1577,13 +1713,26 @@ function listMediaFiles(string $type, bool $trash = false): array {
             $entry = &$media[count($media) - 1];
             // The uploaded original, when a web version replaced it; and a flag for
             // files that are large for a page (the library shows both)
-            $original = $trash ? null : nibblyMediaOriginalFor($relativePath, false);
+            // Only images whose original shows up in the folder index are looked at file by file
+            $original = null;
+            if (!$trash) {
+                $stem = ($folder !== '' ? $folder . '/' : '') . pathinfo($relativePath, PATHINFO_FILENAME);
+                foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
+                    if (isset($originalsIndex['files'][$stem . '.' . $ext])) { $original = nibblyMediaOriginalFor($relativePath, false); break; }
+                }
+            }
             if ($original !== null) $entry['original'] = $original;
             $entry['large'] = $sizeBytes > NIBBLY_MEDIA_LARGE_BYTES && in_array($entry['extension'], ['jpg', 'jpeg', 'png', 'webp'], true);
             // Widths of the responsive sizes that exist (includes/media-sizes.php)
             // Only whether the files exist: reading their pixel sizes for every image made big
             // libraries slow to open. The smallest one is the thumbnail of the library grid.
-            $entry['sizes'] = $trash ? [] : nibblyMediaSizeWidthsOnDisk($relativePath);
+            $entry['sizes'] = [];
+            if (!$trash && nibblyMediaSizesEligible($relativePath)) {
+                foreach (nibblyMediaSizeWidths() as $width) {
+                    if (isset($sizesIndex['files'][nibblyMediaSizeName($relativePath, $width)])) $entry['sizes'][] = $width;
+                }
+                sort($entry['sizes']);
+            }
             if ($entry['sizes']) $entry['thumb'] = '../assets/images-sizes/' . nibblyMediaSizeName($relativePath, min($entry['sizes']));
             // Pixel size for the listing (cached, includes/media-sizes.php); SVG has none
             $dimensions = $entry['extension'] === 'svg' ? null : nibblyMediaDimensions($path);
