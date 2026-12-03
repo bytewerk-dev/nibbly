@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
  let reviews=0,generations=0,failNextSeo=false,selectedReviewNotes=[];
  await page.route('**/admin/api.php*',async route=>{
   const req=route.request(),u=new URL(req.url()),body=new URLSearchParams(req.postData()||''),action=u.searchParams.get('action')||body.get('action');
-  if(action==='load-page-tools'){
+  if(action==='load-page-tools'||action==='page-tools-save'){
    const response=await route.fetch();const json=await response.json();if(json.success){json.data.ai=true;json.data.canGenerateImage=true;}
    return route.fulfill({response,json});
   }
@@ -26,7 +26,7 @@ const assert=require('node:assert/strict');
   const base=process.env.REVIEW_URL;await page.goto(base+'/admin/index.php');await page.locator('#username').fill('admin');await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
   await Promise.all([page.waitForURL('**/admin/dashboard.php'),page.locator('button[type=submit]').click()]);
   await page.goto(base+'/admin/dashboard.php#pages');await page.waitForFunction(()=>pageListCache?.pages?.length>0);await page.evaluate(()=>openPageFromList('en','home'));await page.locator('#editorContainer [data-page-tools]').waitFor({state:'visible'});
-  assert.match(await page.locator('#editorContainer [data-page-tools]').textContent(),/tools…/);
+  assert.equal(await page.locator('#editorContainer [data-page-tools]').textContent(),'SEO'); // No configured key; mocked capability is returned on opening.
   await page.locator('#editorSeoHealth button').focus();await page.keyboard.press('Enter');
   await page.locator('[data-tab=seo][aria-selected=true]').waitFor();
   assert.match(await page.locator('#nb-pt-canonical-help').textContent(),/Normally leave this empty/);

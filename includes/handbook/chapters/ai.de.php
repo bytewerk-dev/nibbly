@@ -9,7 +9,7 @@
 </div>
 <h3>Seitenwerkzeuge: Korrekturlesen, SEO und Beitragsbild</h3>
 <div class="hb-prose">
-  <p>Öffne eine Seite oder einen Newsbeitrag und wähle <b>Seitenwerkzeuge</b>: im Inhaltseditor bei den Speicheraktionen, auf der Website in der Leiste neben dem Visuellen Editor. Dort erreichst du dieselben Funktionen. Auch ein Klick auf den SEO-Status in der Website-Leiste öffnet die SEO-Einstellungen.</p>
+  <p>Öffne eine Seite oder einen Newsbeitrag und wähle <b>Seitenwerkzeuge</b>: im Seiten-Inhaltseditor oberhalb der Speicherbox, bei Newsbeiträgen neben den Speicheraktionen, auf der Website in der Leiste neben dem Visuellen Editor. Dort erreichst du dieselben Funktionen. Auch ein Klick auf den SEO-Status in der Website-Leiste öffnet die SEO-Einstellungen.</p>
   <p>Speichere vorher offene Änderungen im Editor. Die Werkzeuge arbeiten mit der gespeicherten Fassung. Ändert jemand diese inzwischen, wird das Übernehmen abgebrochen, damit nichts überschrieben wird. Erfolgreiche Änderungen werden gesichert; beim Schließen lädt der Editor den aktuellen Stand.</p>
 </div>
 <dl class="hb-fields">
@@ -43,3 +43,5 @@
 </dl>
 <?php echo $hb->note('Datenschutz', 'Texte und Bilder, die du an die KI schickst, gehen an den gewählten Anbieter. Schick keine vertraulichen oder personenbezogenen Daten mit, die dort nicht hingehören.'); ?>
 <?php endif; ?>
+
+<div class="hb-prose"><p>Ist das KI-Modul deaktiviert, fehlt ein API-Key oder sind die KI-Textfunktionen ausgeschaltet, heißt der Button <b>SEO</b>. Dann stehen ausschließlich die manuellen SEO-Einstellungen und die Vorschau beim Teilen zur Verfügung. Diese lassen sich ohne KI bearbeiten und speichern.</p></div>

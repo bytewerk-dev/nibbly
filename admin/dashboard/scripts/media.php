@@ -113,63 +113,116 @@
         window.browseSectionMedia(btn, 'image');
     };
 
-    // Track unsaved changes
+    // One chronological history for fields, rich text and structural edits.
     let isDirty = false;
+    const MAX_UNDO = 50;
+    let undoStack = [], redoStack = [], historyPresent = null;
+    let historyQueued = false, historyRestoring = false, historyGroup = null, historyTime = 0;
+    const historyFields = () => [...document.querySelectorAll('#editorContainer input, #editorContainer textarea, #editorContainer select, #editorContainer [contenteditable="true"]')];
+    function historyFocus() {
+        const el = document.activeElement, index = historyFields().indexOf(el);
+        if (index < 0) return null;
+        if (el.isContentEditable) {
+            const selection = getSelection();
+            if (!selection.rangeCount || !el.contains(selection.anchorNode)) return {index};
+            const range = selection.getRangeAt(0), prefix = range.cloneRange();
+            prefix.selectNodeContents(el); prefix.setEnd(range.startContainer, range.startOffset);
+            return {index, start:prefix.toString().length, end:prefix.toString().length + range.toString().length, rich:true};
+        }
+        return {index, start:el.selectionStart, end:el.selectionEnd};
+    }
+    function restoreHistoryFocus(focus) {
+        const el = focus && historyFields()[focus.index];
+        if (!el) return;
+        el.focus({preventScroll:true});
+        if (focus.start == null) return;
+        if (!focus.rich) { try { el.setSelectionRange(focus.start, focus.end); } catch (_) {} return; }
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+        const point = offset => { for (const node of nodes) { if (offset <= node.length) return [node,offset]; offset -= node.length; } return [el,el.childNodes.length]; };
+        const range = document.createRange(); range.setStart(...point(focus.start)); range.setEnd(...point(focus.end));
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+    }
+    function historyState() {
+        collectAllContent();
+        const data = {...currentContent}; delete data.lastModified;
+        return {data:JSON.stringify(data), focus:historyFocus(),
+            modes:[...document.querySelectorAll('#editorContainer .nb-page-modes input:checked')].map(el=>el.value),
+            sections:[...document.querySelectorAll('#editorContainer .section-item')].map(el=>el.classList.contains('is-open'))};
+    }
+    function recordEditorHistory() {
+        if (historyRestoring || !historyPresent || !currentContent) return;
+        const next = historyState();
+        if (next.data === historyPresent.data) return;
+        const el = document.activeElement;
+        const group = el?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]') ? el : null;
+        const now = Date.now();
+        if (!group || group !== historyGroup || now - historyTime > 750) {
+            undoStack.push(historyPresent);
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+        }
+        historyPresent = next; historyGroup = group; historyTime = now;
+        redoStack = []; updateUndoRedoButtons();
+    }
     function markDirty() {
         isDirty = true;
+        if (historyRestoring || historyQueued) return;
+        historyQueued = true;
+        queueMicrotask(() => { historyQueued = false; recordEditorHistory(); });
     }
-
-    // Undo/Redo system — snapshot-based
-    const MAX_UNDO = 50;
-    let undoStack = [];
-    let redoStack = [];
-
+    // Called before moving/adding/removing objects; also harmless on field focus.
     function pushUndoSnapshot() {
-        collectAllContent();
-        undoStack.push(JSON.stringify(currentContent));
-        if (undoStack.length > MAX_UNDO) undoStack.shift();
-        redoStack = [];
+        recordEditorHistory(); historyGroup = null;
+        if (historyPresent) { const {focus,modes,sections} = historyState(); Object.assign(historyPresent,{focus,modes,sections}); }
+    }
+    function applyEditorHistory(redo = false) {
+        recordEditorHistory();
+        const from = redo ? redoStack : undoStack, to = redo ? undoStack : redoStack;
+        if (!from.length) return;
+        to.push(historyPresent);
+        const snapshot = from.pop(), openPaths = getOpenGroupPaths(), scroll = window.scrollY;
+        const modified = currentContent.lastModified;
+        historyRestoring = true;
+        try {
+            currentContent = JSON.parse(snapshot.data);
+            if (modified !== undefined) currentContent.lastModified = modified;
+            renderEditor(); restoreOpenGroupPaths(openPaths);
+            document.querySelectorAll('#editorContainer .section-item').forEach((el,i) => { if (snapshot.sections?.[i]) el.classList.add('is-open'); });
+            document.querySelectorAll('#editorContainer .nb-page-modes').forEach((el,i) => {
+                const mode = [...el.querySelectorAll('input')].find(input=>input.value===snapshot.modes?.[i]);
+                if (mode && !mode.checked) { mode.checked = true; mode.dispatchEvent(new Event('change',{bubbles:true})); }
+            });
+            restoreHistoryFocus(snapshot.focus);
+            window.scrollTo({top:scroll,behavior:'instant'});
+            historyPresent = historyState(); isDirty = true; historyGroup = null;
+        } finally { historyRestoring = false; }
         updateUndoRedoButtons();
     }
-
-    function editorUndo() {
-        if (undoStack.length === 0) return;
-        collectAllContent();
-        redoStack.push(JSON.stringify(currentContent));
-        const snapshot = undoStack.pop();
-        currentContent = JSON.parse(snapshot);
-        const openPaths = getOpenGroupPaths();
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
-        updateUndoRedoButtons();
-    }
-
-    function editorRedo() {
-        if (redoStack.length === 0) return;
-        collectAllContent();
-        undoStack.push(JSON.stringify(currentContent));
-        const snapshot = redoStack.pop();
-        currentContent = JSON.parse(snapshot);
-        const openPaths = getOpenGroupPaths();
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
-        updateUndoRedoButtons();
-    }
-
+    function editorUndo() { applyEditorHistory(); }
+    function editorRedo() { applyEditorHistory(true); }
     function updateUndoRedoButtons() {
-        const undoBtn = document.getElementById('undoBtn');
-        const redoBtn = document.getElementById('redoBtn');
-        if (undoBtn) undoBtn.disabled = undoStack.length === 0;
-        if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+        const undo = document.getElementById('undoBtn'), redo = document.getElementById('redoBtn');
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+        if (undo) { undo.disabled = !undoStack.length; undo.title = t('editor.undo') + (mac ? ' (⌘Z)' : ' (Ctrl+Z)'); }
+        if (redo) { redo.disabled = !redoStack.length; redo.title = t('editor.redo') + (mac ? ' (⇧⌘Z)' : ' (Ctrl+Shift+Z / Ctrl+Y)'); }
     }
-
     function clearUndoHistory() {
-        undoStack = [];
-        redoStack = [];
+        undoStack = []; redoStack = []; historyPresent = null; historyGroup = null;
         updateUndoRedoButtons();
     }
+    document.addEventListener('beforeinput', event => {
+        if (!event.target.closest('#editorContainer') || event.target.closest('.nb-page-link-panel') || historyRestoring) return;
+        if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            event.preventDefault(); event.inputType === 'historyUndo' ? editorUndo() : editorRedo(); return;
+        }
+        recordEditorHistory();
+        if (!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType)) historyGroup = null;
+        if (historyPresent) { const {focus,modes,sections} = historyState(); Object.assign(historyPresent,{focus,modes,sections}); }
+    }, true);
+    // Keep the text selection when using a toolbar button with the mouse.
+    document.addEventListener('mousedown', event => {
+        if (event.target.closest('#undoBtn,#redoBtn')) event.preventDefault();
+    });
 
     function isDashboardElementVisible(el) {
         if (!el || el.hidden) return false;
@@ -240,16 +293,12 @@
             triggerDashboardSaveShortcut();
             return;
         }
-        if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
-            if (!currentContent) return;
-            // Ignore when typing in input/textarea
-            if (isTyping) return;
+        if ((e.metaKey || e.ctrlKey) && ['z','y'].includes(e.key.toLowerCase())) {
+            const root = document.getElementById('editorContainer');
+            if (!currentContent || !isDashboardElementVisible(root) || root.inert || document.querySelector('.nb-page-tools')) return;
+            if (isTyping && (!root.contains(document.activeElement) || document.activeElement.closest('.nb-page-link-panel'))) return;
             e.preventDefault();
-            if (e.shiftKey) {
-                editorRedo();
-            } else {
-                editorUndo();
-            }
+            if (e.shiftKey || e.key.toLowerCase() === 'y') editorRedo(); else editorUndo();
             return;
         }
         if (!currentContent || isTyping) return;

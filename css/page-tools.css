@@ -101,3 +101,5 @@ button.seo-health-badge--editor:hover{border-color:var(--nb-primary);background:
 button.seo-health-badge--editor:focus-visible{outline:2px solid var(--nb-primary);outline-offset:3px}
 
 .nb-page-tools #nb-pt-canonical-help{margin-top:-9px}
+
+.nb-pt-dialog>nav[hidden],.nb-pt-body [hidden]{display:none!important}

@@ -13740,3 +13740,10 @@ details[open] > summary::before { transform: rotate(90deg); }
  .section-item[data-type="image"].is-open .section-fields{display:block}
  .nb-image-fields-media{margin-bottom:var(--nb-space-3,12px)}
 }
+
+/* Editing tools sit outside the save panel. */
+.nb-page-tools-row{display:flex;align-items:center;gap:var(--nb-space-2);min-width:0}
+.nb-page-tools-row>[data-page-tools]{flex:1;min-width:0;white-space:normal}
+.nb-page-tools-row .editor-undo-redo{align-self:center;flex:none}
+.nb-page-tools-row .btn{height:var(--nb-control-h-sm,32px);min-height:var(--nb-control-h-sm,32px);box-sizing:border-box}
+.nb-page-tools-row .editor-undo-redo .btn{width:var(--nb-control-h-sm,32px);min-width:var(--nb-control-h-sm,32px);padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--editor-btn-radius,var(--nb-radius-md))}

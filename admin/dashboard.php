@@ -3561,6 +3561,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php endif; ?>
     <link rel="stylesheet" href="../css/page-tools.css?v=<?php echo filemtime(__DIR__ . '/../css/page-tools.css'); ?>">
     <script>
+    window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($aiFeaturesEnabled && !empty($_aiDashboardPublicSettings['enabled']) && !empty($_aiDashboardPublicSettings['hasApiKey']) && !empty($_aiDashboardPublicSettings['features']['seoTextGeneration'])); ?>;
     window.NB_PAGE_TOOLS_HOST = {
         csrf: CSRF_TOKEN, api: 'api.php',
         target(kind) {

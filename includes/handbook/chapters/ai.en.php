@@ -9,7 +9,7 @@
 </div>
 <h3>Page tools: proofreading, SEO and featured image</h3>
 <div class="hb-prose">
-  <p>Open a page or news post and choose <b>Page tools</b>: beside the save actions in the content editor, or beside Visual Editor in the website toolbar. Both open the same tools. Clicking the website toolbar's SEO status opens the SEO settings directly.</p>
+  <p>Open a page or news post and choose <b>Page tools</b>: above the save box in the page content editor, beside the save actions for news posts, or beside Visual Editor in the website toolbar. Both open the same tools. Clicking the website toolbar's SEO status opens the SEO settings directly.</p>
   <p>Save pending editor changes first. Tools work on the saved version. If someone changes it meanwhile, applying changes is blocked to prevent overwrites. Successful writes create a backup; closing the tools refreshes the editor.</p>
 </div>
 <dl class="hb-fields">
@@ -43,3 +43,5 @@
 </dl>
 <?php echo $hb->note('Privacy', 'Texts and images you send to the AI go to the chosen provider. Don’t include confidential or personal data that doesn’t belong there.'); ?>
 <?php endif; ?>
+
+<div class="hb-prose"><p>If the AI module is disabled, no API key is configured or AI text features are switched off, the button reads <b>SEO</b>. It opens only the manual SEO settings and social sharing preview, which can be edited and saved without AI.</p></div>

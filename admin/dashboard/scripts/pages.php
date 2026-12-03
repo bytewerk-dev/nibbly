@@ -2261,6 +2261,7 @@
         window.NbPageEditor?.enhance(currentContent, { markDirty, pushUndoSnapshot });
         PageDirectory.settings(currentContent);
         mountPageLanguageSwitch();
+        if (!historyPresent) historyPresent = historyState();
     }
 
     // Language choice top right in the header. Each language is its own page version: the choice opens it,

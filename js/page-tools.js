@@ -4,6 +4,7 @@
     const t = key => (window.NB_LANG || {})['page_tools.' + key] || key;
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     let active = null;
+    const toolsLabel = () => window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? t('seo') : t('open_tools');
     const token = () => window.NB_PAGE_TOOLS_HOST?.csrf || document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiUrl = () => window.NB_ADMIN_API_URL || window.NB_PAGE_TOOLS_HOST?.api || 'api.php';
     async function request(action, params = {}, read = false) {
@@ -76,6 +77,7 @@
         else state.opener?.focus();
     }
     function choosePanel(state, name) {
+        if (state.data?.ai === false) name = 'seo';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
@@ -289,7 +291,7 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? t('seo') : t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}" ${window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? 'hidden' : ''}>${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
@@ -338,6 +340,10 @@
             state.data = await request('load-page-tools',{contentPage:dest.key,rendered:state.rendered||''});
             if (!root.isConnected) return;
             const d=state.data,m=d.metadata,s=m.seo;
+            window.NB_PAGE_TOOLS_AI_AVAILABLE = !!d.ai;
+            document.querySelectorAll('[data-page-tools]').forEach(button => { button.textContent = toolsLabel(); });
+            root.querySelector('#nb-pt-title').textContent = d.ai ? t('title') : t('seo');
+            root.querySelector('[role=tablist]').hidden = !d.ai;
             root.querySelector('.nb-pt-page').textContent=d.title;
             root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p><div class="nb-pt-box nb-pt-proofread-notes"></div>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
                 <section data-panel="seo" hidden>
@@ -352,6 +358,9 @@
             root.querySelectorAll('[data-meta]').forEach(input=>{input.value=metadataValue(state,input.dataset.meta);});
             root.querySelector('[data-meta="seo.canonical"]').setAttribute('aria-describedby','nb-pt-canonical-help');
             health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
+            if (!d.ai) {
+                root.querySelectorAll('.nb-pt-seo-overview,.nb-pt-seo-proposal,.nb-pt-seo-notes').forEach(el => { el.hidden = true; });
+            }
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;
             message(state,error.message,true);
@@ -360,13 +369,13 @@
     function install() {
         const bar=document.querySelector('#admin-bar .admin-bar-center');
         if(bar&&!bar.querySelector('[data-page-tools]')) {
-            const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open('visual');bar.append(b);
+            const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=toolsLabel();b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open('visual');bar.append(b);
             const seo=document.querySelector('#admin-bar .admin-bar-seo');if(seo)seo.addEventListener('click',e=>{e.preventDefault();open('visual','seo');});
         }
         for(const [id,kind] of [['editorContainer','page'],['newsEditorContainer','news']]) {
-            const holder=document.querySelector(`#${id} .editor-header-right`);
+            const holder=document.querySelector(`#${id} .nb-page-tools-row`) || document.querySelector(`#${id} .editor-header-right`);
             if(holder&&!document.querySelector(`#${id} [data-page-tools]`)) {
-                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.dataset.pageTools=kind;b.textContent=t('open_tools');b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open(kind);holder.prepend(b);
+                const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.dataset.pageTools=kind;b.textContent=toolsLabel();b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open(kind);holder.prepend(b);
             }
         }
     }
