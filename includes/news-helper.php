@@ -461,14 +461,14 @@ function nibblyNewsTagName(string $slug): string {
 }
 
 /**
- * Remember display names for tags typed in the editor ("HOSI Wien" → hosi-wien = "HOSI Wien").
+ * Remember display names for tags typed in the editor ("Example Topic" → example-topic = "Example Topic").
  * The typed spelling wins over a stored one; a label that only repeats the slug or the automatic
  * "Word Word" form is not stored. Returns the slugs.
  */
 function nibblyNewsRememberTagNames($typed): array {
     if (is_string($typed)) $typed = [$typed];
     if (!is_array($typed)) return [];
-    // Items may carry several names ("Jörg Haider, ÖVP"): one tag per comma, semicolon or line
+    // Items may carry several names ("Travel, Family"): one tag per comma, semicolon or line
     $labels = [];
     foreach ($typed as $item) {
         if (is_scalar($item)) $labels = array_merge($labels, preg_split('/[,\n;]+/', (string)$item) ?: []);
@@ -629,7 +629,7 @@ function nibblyNewsPaginationHeadLinks(int $total, int $page, int $perPage, stri
     return $html;
 }
 
-/** Heading of an archive page in the page language ("Rubrik: Artikel", "Thema: HOSI Wien", "Jahr 1998"). */
+/** Heading of an archive page in the page language ("Rubrik: Artikel", "Thema: Reisen", "Jahr 1998"). */
 function nibblyNewsArchiveTitle(string $type, string $value, ?string $lang = null): string {
     require_once __DIR__ . '/public-strings.php';
     switch ($type) {

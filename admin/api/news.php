@@ -238,7 +238,7 @@ switch ($action) {
             'imageLayout' => in_array($post['imageLayout'] ?? '', ['full', 'hidden'], true) ? $post['imageLayout'] : 'column',
             'content' => sanitizeHtml((string)($post['content'] ?? '')),
             // Categories are slugs of content/news-categories.json; tags are free (typed names become
-            // slugs, their spelling is kept in content/news-tags.json); flags mark sub-lists (e.g. "column")
+            // slugs, their spelling is kept in content/news-tags.json); flags filter specially configured post lists
             'categories' => nibblyNewsSlugList($post['categories'] ?? []),
             'tags' => nibblyNewsRememberTagNames($post['tags'] ?? []),
             'flags' => nibblyNewsSlugList($post['flags'] ?? [], 20),
