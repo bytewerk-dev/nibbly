@@ -23,4 +23,4 @@
 </div>
 
 <h3>View the content you are editing</h3>
-<div class="hb-prose"><p>The dashboard top bar shows <b>View page</b>, <b>View post</b> or <b>View event</b> beside <b>View website</b>, depending on the open editor. This link and <b>View</b> in the save area open that content in a new tab. If you have unsaved changes, you can save first, view the last saved version, or cancel. <b>View website</b> opens the homepage instead; leaving the editor warns before discarding unsaved changes. New content needs to be saved before its View link appears.</p></div>
+<div class="hb-prose"><p>The dashboard top bar shows one frontend link. In an editor it reads <b>View page</b>, <b>View post</b> or <b>View event</b> and opens the current content in a new tab. In lists and settings it reads <b>Go to website</b> and opens the homepage. New unsaved content and global elements without their own public address also use the website link.</p><p><b>View</b> remains available in the save area. With unsaved changes, you can save first, view the last saved version, or cancel. Leaving the editor via <b>Go to website</b> warns before discarding unsaved changes.</p></div>

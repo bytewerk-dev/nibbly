@@ -402,6 +402,8 @@
         if (!link) return;
         const context = dashboardViewContext();
         link.hidden = !context?.link;
+        const websiteLink = document.getElementById('topbarWebsiteView');
+        if (websiteLink) websiteLink.hidden = !!context?.link;
         if (context?.link) {
             link.href = context.link.href;
             link.querySelector('span').textContent = t(context.label);

@@ -489,8 +489,8 @@
         if (!eventsData) eventsData = { events: [], lastModified: null };
         eventsData.events.push(newEvent);
         renderEventsList();
-        // Open the new event in the editor view immediately
-        openEventEditor(eventsData.events.length - 1);
+        // Rendering sorts the shared array; keep the newly created record selected.
+        openEventEditor(eventsData.events.indexOf(newEvent));
     }
 
     // Move event to trash (no confirm — symmetrical to Pages "move to trash")

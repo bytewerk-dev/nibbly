@@ -1200,11 +1200,11 @@ svg.topbar-logo {
     flex-shrink: 0;
 }
 
-.topbar-viewcontent[hidden] { display: none; }
-#topbarWebsiteView {
-    padding-left: var(--nb-space-4);
+/* Only one destination is visible: current content, otherwise the website. */
+.topbar-actions {
     border-left: 1px solid var(--nb-topbar-divider, var(--nb-border));
 }
+.topbar-actions .topbar-viewsite[hidden] { display: none; }
 
 .topbar-viewsite {
     display: flex;
