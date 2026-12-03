@@ -262,28 +262,81 @@ switch ($action) {
         }
 
         require_once NIBBLY_ADMIN_DIR . '/../includes/json-store.php';
+        // Lock every involved source and target page in deterministic order before snapshotting/renaming.
+        $moveLockPaths = [];
+        foreach ($moves as $fromKey => $toKey) {
+            $moveLockPaths[] = CONTENT_PATH . $fromKey . '.json';
+            $moveLockPaths[] = CONTENT_PATH . $toKey . '.json';
+        }
+        $moveLockPaths = array_values(array_unique($moveLockPaths));
+        sort($moveLockPaths);
+        $moveLocks = [];
+        $unlockMove = static function () use (&$moveLocks): void {
+            while ($moveLocks) {
+                $handle = array_pop($moveLocks);
+                if (is_resource($handle)) {
+                    flock($handle, LOCK_UN);
+                    fclose($handle);
+                }
+            }
+        };
+        register_shutdown_function($unlockMove);
+        foreach ($moveLockPaths as $lockPath) {
+            $handle = nibblyJsonLock($lockPath);
+            if ($handle === false) {
+                $unlockMove();
+                http_response_code(503);
+                jsonResponse(false, null, 'Storage unavailable');
+            }
+            $moveLocks[] = $handle;
+        }
+        foreach ($moves as $fromKey => $toKey) {
+            if (!file_exists(CONTENT_PATH . $fromKey . '.json') || file_exists(CONTENT_PATH . $toKey . '.json')) {
+                $unlockMove();
+                jsonResponse(false, null, 'A page with this address already exists: ' . str_replace('__', '/', substr($toKey, 3)));
+            }
+        }
         // Backups of every file that moves, then rename and update page/path inside
         foreach (array_keys($moves) as $fromKey) {
             dashboardPageHistory()->snapshot(CONTENT_PATH . $fromKey . '.json');
         }
         $renamed = [];
+        $originalBytes = [];
         foreach ($moves as $fromKey => $toKey) {
-            if (!rename(CONTENT_PATH . $fromKey . '.json', CONTENT_PATH . $toKey . '.json')) {
-                foreach ($renamed as $doneTo => $doneFrom) @rename(CONTENT_PATH . $doneTo . '.json', CONTENT_PATH . $doneFrom . '.json');
+            $fromPath = CONTENT_PATH . $fromKey . '.json';
+            $toPath = CONTENT_PATH . $toKey . '.json';
+            $originalBytes[$toKey] = file_get_contents($fromPath);
+            if (!rename($fromPath, $toPath)) {
+                foreach ($renamed as $doneTo => $doneFrom) {
+                    @rename(CONTENT_PATH . $doneTo . '.json', CONTENT_PATH . $doneFrom . '.json');
+                    if (is_string($originalBytes[$doneTo] ?? null)) {
+                        @file_put_contents(CONTENT_PATH . $doneFrom . '.json', $originalBytes[$doneTo]);
+                    }
+                }
+                $unlockMove();
                 jsonResponse(false, null, 'Error moving page files');
             }
             $renamed[$toKey] = $fromKey;
-            @unlink(CONTENT_PATH . $fromKey . '.json.lock');
-            $data = json_decode((string)file_get_contents(CONTENT_PATH . $toKey . '.json'), true);
+            $data = json_decode((string)file_get_contents($toPath), true);
             if (is_array($data)) {
-                if($fromKey===$page)$data['structure']['parent']=$newParent?:null;
-                $data['siteId']=$data['siteId']??$fromKey;
+                if ($fromKey === $page) $data['structure']['parent'] = $newParent ?: null;
+                $data['siteId'] = $data['siteId'] ?? $fromKey;
                 $data['page'] = $toKey;
                 $data['path'] = str_replace('__', '/', substr($toKey, 3));
                 $data['lastModified'] = date('c');
-                nibblyJsonAtomicWrite(CONTENT_PATH . $toKey . '.json', $data);
+                if (!nibblyJsonAtomicWrite($toPath, $data)) {
+                    foreach ($renamed as $doneTo => $doneFrom) {
+                        @rename(CONTENT_PATH . $doneTo . '.json', CONTENT_PATH . $doneFrom . '.json');
+                        if (is_string($originalBytes[$doneTo] ?? null)) {
+                            @file_put_contents(CONTENT_PATH . $doneFrom . '.json', $originalBytes[$doneTo]);
+                        }
+                    }
+                    $unlockMove();
+                    jsonResponse(false, null, 'Error moving page files');
+                }
             }
         }
+        $unlockMove();
 
         // Internal links: "/old", "/old/sub", "/xx/old" (language prefix) inside any string of the
         // content files become the new address. Strings are matched at their start or after a quote,
@@ -311,13 +364,33 @@ switch ($action) {
             array_filter([$contentRoot . '/footer.json', $contentRoot . '/sidebar.json'], 'is_file')
         );
         foreach ($files as $file) {
-            $raw = (string)file_get_contents($file);
-            if (!str_contains($raw, '/' . $oldPath)) continue;
-            $data = json_decode($raw, true);
-            if (!is_array($data)) continue;
-            $changed = false;
-            $data = $rewriteStrings($data);
-            if ($changed && nibblyJsonAtomicWrite($file, $data)) $rewritten++;
+            $lock = nibblyJsonLock($file);
+            if ($lock === false) continue;
+            try {
+                $raw = (string)file_get_contents($file);
+                if (!str_contains($raw, '/' . $oldPath)) continue;
+                $data = json_decode($raw, true);
+                if (!is_array($data)) continue;
+                $changed = false;
+                $data = $rewriteStrings($data);
+                if ($changed) {
+                    $base = basename($file, '.json');
+                    $backupOk = true;
+                    if (NibblyPageHistory::validPage($base)) {
+                        dashboardPageHistory()->snapshot($file);
+                    } else {
+                        if (!is_dir(BACKUP_PATH)) @mkdir(BACKUP_PATH, 0755, true);
+                        $prefix = str_starts_with($file, $contentRoot . '/news/')
+                            ? 'news__' . preg_replace('/[^a-z0-9-]+/', '-', (string)($data['id'] ?? $base))
+                            : $base;
+                        $backupOk = @copy($file, BACKUP_PATH . $prefix . '_' . date('Y-m-d_His') . '_' . bin2hex(random_bytes(3)) . '.json');
+                    }
+                    if ($backupOk && nibblyJsonAtomicWrite($file, $data)) $rewritten++;
+                }
+            } finally {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
         }
 
         // Managed menus (content/menus.json): page items of this language follow the page and its subpages

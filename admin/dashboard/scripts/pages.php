@@ -795,6 +795,7 @@
             { items: [
                 status('all', t('filter.all'), versions.length),
                 status('public', t('filter.published'), count('public')),
+                status('draft', t('filter.draft'), count('draft')),
                 status('private', t('filter.private'), count('private')),
                 { value: 'trash', label: t('pages.trash'), count: pageTrashCount, active: inTrash, onSelect: showTrash }
             ] },
@@ -812,6 +813,7 @@
         document.getElementById('backupContainer').hidden = true;
         currentPage = null;
         currentContent = null;
+        if (typeof isDirty !== 'undefined') isDirty = false;
         // Update topbar
         const topbarTitle = document.getElementById('topbarTitle');
         if (topbarTitle) topbarTitle.textContent = t('pages.title');
@@ -1220,7 +1222,7 @@
     // Keys that get their own special renderer
     const SPECIAL_KEYS = new Set(['sections']);
     // Keys rendered in the dedicated "Page Settings" panel
-    const PAGE_SETTINGS_KEYS = new Set(['title', 'description', 'image', 'imageAlt', 'nav', 'breadcrumb', 'visibility', 'seo']);
+    const PAGE_SETTINGS_KEYS = new Set(['title', 'description', 'image', 'imageAlt', 'nav', 'breadcrumb', 'visibility', 'published', 'seo']);
 
     function isEditableTopLevelContentKey(key) {
         return !META_KEYS.has(key) && !PAGE_SETTINGS_KEYS.has(key) && !SPECIAL_KEYS.has(key);
@@ -1504,7 +1506,7 @@
         const visWrap = document.createElement('div');
         visWrap.className = 'ce-visibility-grid';
         visWrap.innerHTML = `
-            <label class="ce-form-tile"><span>${t('editor.visibility')}</span><select class="ce-input" id="pageVisibilityStatus">
+            <label class="ce-form-tile"><span>${t('editor.visibility')}</span><select class="ce-input" id="pageVisibilityStatus" data-native-select>
                     <option value="public">${t('editor.visibility_public')}</option>
                     <option value="private">${t('editor.visibility_private')}</option>
                 </select></label>
@@ -1651,6 +1653,8 @@
 
     // Collect nav locations and breadcrumb from the page settings panel
     function collectPageSettings() {
+        const draft = document.getElementById('pageDraft');
+        if (draft) currentContent.published = !draft.checked;
         // Nav locations
         const registeredIds = Object.keys(window.NB_MENUS || {});
         const navLocs = [];
@@ -2261,7 +2265,7 @@
         window.NbPageEditor?.enhance(currentContent, { markDirty, pushUndoSnapshot });
         PageDirectory.settings(currentContent);
         mountPageLanguageSwitch();
-        if (!historyPresent) historyPresent = historyState();
+        if (typeof historyEnsurePresent === 'function') historyEnsurePresent(); else if (typeof historyPresent !== 'undefined' && !historyPresent && typeof historyState === 'function') historyPresent = historyState();
     }
 
     // Language choice top right in the header. Each language is its own page version: the choice opens it,

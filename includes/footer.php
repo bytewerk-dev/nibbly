@@ -67,7 +67,7 @@ if (!function_exists('parseFooterShortcodes')) {
 
 $copyrightHtml = parseFooterShortcodes($copyrightRaw);
 $_adminAccessBase = ($basePath === '' ? '/admin/' : rtrim($basePath, '/') . '/admin/');
-$_adminAccessBaseJson = json_encode($_adminAccessBase, JSON_UNESCAPED_SLASHES);
+$_adminAccessBaseJson = json_encode($_adminAccessBase, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 $_footerLabels = [
     'language' => ['en' => 'Language selection', 'de' => 'Sprachauswahl', 'es' => 'Selección de idioma'],
 ];
@@ -161,12 +161,14 @@ if (trim($_footerSummaryHtml) === '') {
             ticking = false;
         }
 
-        window.addEventListener('scroll', function() {
-            if (!ticking) {
-                window.requestAnimationFrame(updateHeader);
-                ticking = true;
-            }
-        }, { passive: true });
+        if (header) {
+            window.addEventListener('scroll', function() {
+                if (!ticking) {
+                    window.requestAnimationFrame(updateHeader);
+                    ticking = true;
+                }
+            }, { passive: true });
+        }
 
         // ============================================================
         // MOBILE NAVIGATION
@@ -389,7 +391,7 @@ if (trim($_footerSummaryHtml) === '') {
                 if (!in_array($_footerPublicThemeDefault, ['light', 'dark', 'system'], true)) {
                     $_footerPublicThemeDefault = 'system';
                 }
-                echo json_encode($_footerPublicThemeDefault);
+                echo json_encode($_footerPublicThemeDefault, JSON_HEX_TAG);
             ?>;
             var STORAGE_KEY = 'site-theme';
             var CYCLE = ['dark', 'light'];
@@ -797,27 +799,27 @@ if (trim($_footerSummaryHtml) === '') {
     <?php endif; ?>
     <style id="nb-admin-bar-theme"><?php echo $_abCss; ?></style>
     <script>
-    window.BlockTypeRegistry = <?php echo json_encode(getBlockTypes(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); ?>;
+    window.BlockTypeRegistry = <?php echo json_encode(getBlockTypes(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_HEX_TAG); ?>;
     <?php
     // Inject editor translations for inline-editor.js
     require_once __DIR__ . '/../admin/lang/i18n.php';
     ?>
-    window.NB_LANG = <?php echo json_encode(array_merge(tAll(), tEditorAll()), JSON_UNESCAPED_UNICODE); ?>;
-    window.NB_MENUS = <?php echo json_encode(getMenuRegistry()['menus'] ?? [], JSON_UNESCAPED_UNICODE); ?>;
-    window.NB_AVAILABLE_ICONS = <?php echo json_encode(function_exists('getAvailableIconsRendered') ? getAvailableIconsRendered() : [], JSON_UNESCAPED_UNICODE); ?>;
-    window.NB_ICON_PLAYBACK_MODES = <?php echo json_encode(function_exists('nibblyIconPlaybackModes') ? nibblyIconPlaybackModes() : []); ?>;
-    window.NB_ICON_EVENT_ACTIONS = <?php echo json_encode(function_exists('nibblyIconEventActions') ? nibblyIconEventActions() : []); ?>;
-    window.NB_ADMIN_BAR_THEME = <?php echo json_encode($_abConfig); ?>;
-    window.NB_SEO_HEALTH = <?php echo json_encode($_seoHealth ?? ['status' => 'yellow', 'score' => 0, 'label' => 'SEO prüfen', 'issues' => ['SEO-Daten konnten nicht berechnet werden.']], JSON_UNESCAPED_UNICODE); ?>;
-    window.NB_AI_FEATURES_ENABLED = <?php echo json_encode($_aiModuleEnabled); ?>;
-    window.NB_AI_COPILOT_AVAILABLE = <?php echo json_encode($_aiCopilotAvailable); ?>;
+    window.NB_LANG = <?php echo json_encode(array_merge(tAll(), tEditorAll()), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    window.NB_MENUS = <?php echo json_encode(getMenuRegistry()['menus'] ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    window.NB_AVAILABLE_ICONS = <?php echo json_encode(function_exists('getAvailableIconsRendered') ? getAvailableIconsRendered() : [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    window.NB_ICON_PLAYBACK_MODES = <?php echo json_encode(function_exists('nibblyIconPlaybackModes') ? nibblyIconPlaybackModes() : [], JSON_HEX_TAG); ?>;
+    window.NB_ICON_EVENT_ACTIONS = <?php echo json_encode(function_exists('nibblyIconEventActions') ? nibblyIconEventActions() : [], JSON_HEX_TAG); ?>;
+    window.NB_ADMIN_BAR_THEME = <?php echo json_encode($_abConfig, JSON_HEX_TAG); ?>;
+    window.NB_SEO_HEALTH = <?php echo json_encode($_seoHealth ?? ['status' => 'yellow', 'score' => 0, 'label' => 'SEO prüfen', 'issues' => ['SEO-Daten konnten nicht berechnet werden.']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    window.NB_AI_FEATURES_ENABLED = <?php echo json_encode($_aiModuleEnabled, JSON_HEX_TAG); ?>;
+    window.NB_AI_COPILOT_AVAILABLE = <?php echo json_encode($_aiCopilotAvailable, JSON_HEX_TAG); ?>;
     <?php if ($_aiAgentConfig !== null): ?>
     window.NB_AI_AGENT = <?php echo json_encode($_aiAgentConfig, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     <?php endif; ?>
-    window.NB_AI_ASSISTANT_LANGUAGE = <?php echo json_encode(function_exists('_nbAdminLang') ? _nbAdminLang() : ($currentLang ?? (defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en'))); ?>;
-    window.NB_ADMIN_API_URL = <?php echo json_encode($basePath . 'admin/api.php', JSON_UNESCAPED_SLASHES); ?>;
+    window.NB_AI_ASSISTANT_LANGUAGE = <?php echo json_encode(function_exists('_nbAdminLang') ? _nbAdminLang() : ($currentLang ?? (defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en')), JSON_HEX_TAG); ?>;
+    window.NB_ADMIN_API_URL = <?php echo json_encode($basePath . 'admin/api.php', JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
     window.NB_ADMIN_BASE_URL = <?php echo $_adminAccessBaseJson; ?>;
-    window.NB_HANDBOOK_ENABLED = <?php echo json_encode(($_footerModules['handbook'] ?? true) !== false); ?>;
+    window.NB_HANDBOOK_ENABLED = <?php echo json_encode(($_footerModules['handbook'] ?? true) !== false, JSON_HEX_TAG); ?>;
     window.NB_AI_LABELS = <?php echo json_encode(nibblyAiLabelEditorConfig($currentLang ?? null), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     <?php
     // Build lightweight page list for link picker (slug → title for current language)
@@ -835,13 +837,13 @@ if (trim($_footerSummaryHtml) === '') {
     }
     usort($_linkPages, function($a, $b) { return strcasecmp($a['title'], $b['title']); });
     ?>
-    window.NB_PAGES = <?php echo json_encode($_linkPages, JSON_UNESCAPED_UNICODE); ?>;
+    window.NB_PAGES = <?php echo json_encode($_linkPages, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     <?php
     // Surface auto-generated fields so the editor can show a toast
     $autoGenFields = function_exists('autoGeneratedFields') ? autoGeneratedFields() : [];
     if ($autoGenFields):
     ?>
-    window.NB_AUTO_GENERATED = <?php echo json_encode($autoGenFields, JSON_UNESCAPED_UNICODE); ?>;
+    window.NB_AUTO_GENERATED = <?php echo json_encode($autoGenFields, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     <?php endif; ?>
     function t(key, params) {
         let s = (window.NB_LANG && window.NB_LANG[key]) || key;
@@ -861,7 +863,7 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/session-activity.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-lifetime="<?php echo defined('SESSION_LIFETIME') ? (int)SESSION_LIFETIME : 3600; ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/page-tools.css'); ?>">
-    <script>window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($_aiModuleEnabled && !empty($_aiPublicSettings['enabled']) && !empty($_aiPublicSettings['hasApiKey']) && !empty($_aiPublicSettings['features']['seoTextGeneration'])); ?>;</script>
+    <script>window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($_aiModuleEnabled && !empty($_aiPublicSettings['enabled']) && !empty($_aiPublicSettings['hasApiKey']) && !empty($_aiPublicSettings['features']['seoTextGeneration']), JSON_HEX_TAG); ?>;</script>
     <script src="<?php echo $_v('js/page-tools.js'); ?>"></script>
     <?php if ($_aiCopilotAvailable && file_exists(__DIR__ . '/../js/ai-copilot.js')): ?>
     <script src="<?php echo $_v('js/ai-copilot.js'); ?>"></script>

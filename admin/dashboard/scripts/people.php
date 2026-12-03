@@ -31,16 +31,17 @@ window.NbPeople = (() => {
         if (!window.BlockTypeRegistry?.person) return;
         window.BlockTypeRegistry.person.fields[0].options = [{value:'',label:tr('choose')},...people.filter(p=>p.status!=='trash').map(p=>({value:p.id,label:p.name+(p.status==='draft'?' ('+tr('draft')+')':'')}))];
     }
-    async function open() {
+    async function open(id) {
         if (!leave()) return;
         current=null;dirty=false;
         mount().innerHTML='<p role="status" id="peopleMessage">'+esc(tr('loading'))+'</p>';
-        try { const data=await request('load-people'); people=data.people;languages=data.languages;language=language||(languages.includes(DEFAULT_LANG)?DEFAULT_LANG:languages[0]); updateOptions(); list(); }
+        try { const data=await request('load-people'); people=data.people;languages=data.languages;language=language||(languages.includes(DEFAULT_LANG)?DEFAULT_LANG:languages[0]); updateOptions(); list(); if(id) { if(id!=='new'&&!people.some(p=>p.id===id&&p.status!=='trash'))return false; edit(id==='new'?undefined:id); } return true; }
         catch(error) {message(error.message);}
     }
     // Language names for the content-language select (falls back to the code)
     const langName = code => (typeof SITE_LANGUAGES !== 'undefined' && SITE_LANGUAGES[code]) || code;
     function list() {
+        updateDashboardHash('people', '');
         current=null;dirty=false;
         // Filters as WordPress does it: text links with counts above the table, shown only when they have entries
         const live=people.filter(p=>p.status!=='trash');
@@ -97,9 +98,11 @@ window.NbPeople = (() => {
     function edit(id) {
         if(!leave())return;
         current=structuredClone(people.find(p=>p.id===id)||{id:'',name:'',status:'draft',order:0,groups:[],translations:{}});dirty=false;
+        updateDashboardHash('people', current.id ? encodeURIComponent(current.id) : 'new');
         form();
     }
     function form() {
+        updateDashboardHash('people', current.id ? encodeURIComponent(current.id) : 'new', !dirty);
         // Writing view like pages, news and events: back link, title-sized name, main column
         // without boxes (sections divided by lines), save and photo in the sidebar
         mount().innerHTML=`<div class="nb-writing-view nb-people-writing">

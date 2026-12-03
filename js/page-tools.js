@@ -25,6 +25,50 @@
         return {key:news ? 'news:' + news : document.querySelector('meta[name="content-page"]')?.content,
             url:location.href, dirty:window.InlineEditor?.hasUnsavedChanges?.() || false, reload:() => location.reload()};
     }
+    // One rendered-heading observation for both the toolbar and the tools dialog.
+    async function renderedFacts(dest) {
+        if (!dest.url) return '';
+        try {
+            const url = new URL(dest.url, location.href);
+            if (url.origin !== location.origin) return '';
+            let doc = document;
+            if (window.NB_PAGE_TOOLS_HOST) {
+                const response = await fetch(url.href, {cache:'no-store'});
+                if (!response.ok || new URL(response.url).pathname.includes('/admin/')) return '';
+                doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            }
+            const main = doc.querySelector('main');
+            return main ? JSON.stringify({h1Count:main.querySelectorAll('h1').length,
+                headings:[...main.querySelectorAll('h1,h2,h3')].slice(0,40).map(el=>el.tagName+': '+el.textContent.trim().slice(0,160))}) : '';
+        } catch (_) { return ''; }
+    }
+    function syncVisualHealth(h) {
+        if (window.NB_PAGE_TOOLS_HOST) return;
+        window.NB_SEO_HEALTH = h;
+        const badge = document.querySelector('#admin-bar .admin-bar-seo');
+        if (!badge) return;
+        const status = ['green','yellow','red'].includes(h.status) ? h.status : 'yellow';
+        for (const value of ['green','yellow','red']) badge.classList.toggle('admin-bar-seo--'+value, value===status);
+        badge.removeAttribute('aria-busy');
+        badge.setAttribute('aria-label', [h.label, `${Number(h.score)}/100`, ...(h.issues || [])].join('. '));
+        badge.querySelector('.admin-bar-seo-label').textContent = h.label;
+        badge.querySelector('.admin-bar-seo-score').textContent = `${Number(h.score)}/100`;
+        badge.querySelector('.admin-bar-seo-popover').innerHTML = `<strong>${esc(h.label)}</strong><ul>${(h.issues || []).map(issue=>`<li>${esc(issue)}</li>`).join('')}</ul>`;
+    }
+    async function refreshVisualHealth(badge) {
+        const dest = target('visual');
+        if (!dest?.key) return;
+        badge.setAttribute('aria-busy', 'true');
+        badge.querySelector('.admin-bar-seo-score').textContent = '…';
+        try {
+            const rendered = await renderedFacts(dest);
+            const data = await request('load-page-tools', {contentPage:dest.key, rendered});
+            // An open dialog will publish its own, possibly newer result.
+            if (!active) syncVisualHealth(data.health);
+        } catch (_) {
+            if (!active && window.NB_SEO_HEALTH) syncVisualHealth(window.NB_SEO_HEALTH);
+        }
+    }
     function message(state, text, error = false) {
         if (!state.root.isConnected) return;
         const el = state.root.querySelector('.nb-pt-status');
@@ -77,7 +121,8 @@
         else state.opener?.focus();
     }
     function choosePanel(state, name) {
-        if (state.data?.ai === false) name = 'seo';
+        if (state.data?.ai === false && name === 'proofread') name = 'seo';
+        if (!['proofread', 'seo', 'image'].includes(name)) name = state.data?.ai === false ? 'seo' : 'proofread';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
@@ -88,6 +133,7 @@
     }
     function health(state) {
         const h = state.data.health;
+        syncVisualHealth(h);
         const status = ['green','yellow','red'].includes(h.status) ? h.status : 'yellow';
         state.root.querySelector('.nb-pt-health').innerHTML = `<h3>${esc(t('health_title'))}</h3><span class="nb-pt-score nb-pt-score--${status}"><span class="nb-pt-score-dot" aria-hidden="true"></span><strong>${esc(h.label)}</strong><span>${Number(h.score)}/100</span></span><h4>${esc(t('health_checks'))}</h4><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     }
@@ -291,13 +337,13 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? t('seo') : t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}" ${window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? 'hidden' : ''}>${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1">${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
         root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
         root.querySelector('[role=tablist]').addEventListener('keydown',event=>{
-            const tabs=[...root.querySelectorAll('[data-tab]')];
+            const tabs=[...root.querySelectorAll('[data-tab]')].filter(el=>!el.hidden);
             const current=tabs.indexOf(document.activeElement);
             if(current < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
             event.preventDefault();
@@ -320,30 +366,15 @@
         };
         document.addEventListener('keydown',state.keydown,true); root.querySelector('.nb-pt-close').focus();
         try {
-            // Parse the page without running its scripts. The main heading can live in PHP templates,
-            // so checking JSON alone would incorrectly flag perfectly valid article pages.
-            if (dest.url) {
-                try {
-                    const url = new URL(dest.url,location.href);
-                    if (url.origin === location.origin) {
-                        let doc=document;
-                        if (window.NB_PAGE_TOOLS_HOST) {
-                            const response=await fetch(url.href,{cache:'no-store'});
-                            if (!response.ok || new URL(response.url).pathname.includes('/admin/')) throw new Error('No page preview');
-                            doc=new DOMParser().parseFromString(await response.text(),'text/html');
-                        }
-                        const main=doc.querySelector('main');
-                        if (main) state.rendered=JSON.stringify({h1Count:main.querySelectorAll('h1').length,headings:[...main.querySelectorAll('h1,h2,h3')].slice(0,40).map(el=>el.tagName+': '+el.textContent.trim().slice(0,160))});
-                    }
-                } catch (_) { /* Saved-data checks remain available when the preview cannot be loaded. */ }
-            }
+            state.rendered = await renderedFacts(dest);
             state.data = await request('load-page-tools',{contentPage:dest.key,rendered:state.rendered||''});
             if (!root.isConnected) return;
             const d=state.data,m=d.metadata,s=m.seo;
             window.NB_PAGE_TOOLS_AI_AVAILABLE = !!d.ai;
             document.querySelectorAll('[data-page-tools]').forEach(button => { button.textContent = toolsLabel(); });
-            root.querySelector('#nb-pt-title').textContent = d.ai ? t('title') : t('seo');
-            root.querySelector('[role=tablist]').hidden = !d.ai;
+            root.querySelector('#nb-pt-title').textContent = t('title');
+            root.querySelector('[role=tablist]').hidden = false;
+            root.querySelector('[data-tab="proofread"]').hidden = !d.ai;
             root.querySelector('.nb-pt-page').textContent=d.title;
             root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p><div class="nb-pt-box nb-pt-proofread-notes"></div>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
                 <section data-panel="seo" hidden>
@@ -359,7 +390,7 @@
             root.querySelector('[data-meta="seo.canonical"]').setAttribute('aria-describedby','nb-pt-canonical-help');
             health(state); seoNotes(state,d.seoNotes); imagePreview(state); choosePanel(state,panel); syncSaveButtons(state);
             if (!d.ai) {
-                root.querySelectorAll('.nb-pt-seo-overview,.nb-pt-seo-proposal,.nb-pt-seo-notes').forEach(el => { el.hidden = true; });
+                root.querySelectorAll('.nb-pt-seo-start,.nb-pt-seo-proposal,.nb-pt-seo-notes,.nb-pt-image-ai,[data-panel="proofread"]').forEach(el => { el.hidden = true; });
             }
         } catch(error) {
             state.data={metadata:{}}; root.querySelector('[data-action="save"]').disabled=true;
@@ -370,7 +401,7 @@
         const bar=document.querySelector('#admin-bar .admin-bar-center');
         if(bar&&!bar.querySelector('[data-page-tools]')) {
             const b=document.createElement('button');b.type='button';b.dataset.pageTools='visual';b.className='admin-bar-btn';b.textContent=toolsLabel();b.setAttribute('aria-haspopup','dialog');b.onclick=()=>open('visual');bar.append(b);
-            const seo=document.querySelector('#admin-bar .admin-bar-seo');if(seo)seo.addEventListener('click',e=>{e.preventDefault();open('visual','seo');});
+            const seo=document.querySelector('#admin-bar .admin-bar-seo');if(seo){seo.addEventListener('click',e=>{e.preventDefault();open('visual','seo');});void refreshVisualHealth(seo);}
         }
         for(const [id,kind] of [['editorContainer','page'],['newsEditorContainer','news']]) {
             const holder=document.querySelector(`#${id} .nb-page-tools-row`) || document.querySelector(`#${id} .editor-header-right`);

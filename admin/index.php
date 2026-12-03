@@ -66,8 +66,19 @@ function validateRedirectUrl($url) {
 // ============================================================
 
 if (isset($_GET['logout'])) {
+    if (nibblySessionValidate()) {
+        $logoutToken = $_GET['csrf_token'] ?? $_POST['csrf_token'] ?? '';
+        $sessionToken = $_SESSION['csrf_token'] ?? '';
+        if (!is_string($logoutToken) || !is_string($sessionToken) || $sessionToken === '' || !hash_equals($sessionToken, $logoutToken)) {
+            header('Location: dashboard.php');
+            exit;
+        }
+        $redirect = validateRedirectUrl($_GET['redirect'] ?? ($_SERVER['HTTP_REFERER'] ?? '/'));
+        session_destroy();
+        header('Location: ' . $redirect);
+        exit;
+    }
     $redirect = validateRedirectUrl($_GET['redirect'] ?? ($_SERVER['HTTP_REFERER'] ?? '/'));
-    session_destroy();
     header('Location: ' . $redirect);
     exit;
 }

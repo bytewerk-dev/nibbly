@@ -1404,6 +1404,10 @@ function sanitizeDashboardSettings(array $settings): array {
 }
 
 function normalizePageVisibility(array $contentData, ?array $existingData = null): array {
+    if (array_key_exists('published', $contentData)) {
+        $published = is_string($contentData['published']) ? strtolower(trim($contentData['published'])) : $contentData['published'];
+        $contentData['published'] = !in_array($published, [false, 'false', 0, '0', ''], true);
+    }
     $visibility = $contentData['visibility'] ?? null;
     if (!is_array($visibility)) {
         unset($contentData['visibility']);
@@ -1453,8 +1457,13 @@ function normalizePageSeo(array $contentData): array {
     }
 
     $canonical = trim((string)($seo['canonical'] ?? ''));
-    if ($canonical !== '' && !filter_var($canonical, FILTER_VALIDATE_URL)) {
-        jsonResponse(false, null, 'Invalid canonical URL');
+    if ($canonical !== '') {
+        $scheme = strtolower((string)parse_url($canonical, PHP_URL_SCHEME));
+        if (preg_match('/[\x00-\x20\x7f]/', $canonical)
+            || !filter_var($canonical, FILTER_VALIDATE_URL)
+            || !in_array($scheme, ['http', 'https'], true)) {
+            jsonResponse(false, null, 'Invalid canonical URL');
+        }
     }
 
     $ogImage = normalizeOgImagePath((string)($seo['ogImage'] ?? ''));
@@ -2326,7 +2335,7 @@ function buildPageList() {
             'title' => $title,
             'image' => $data['image'] ?? '',
             'lastModified' => $lastModified,
-            'visibility' => ($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public',
+            'visibility' => ($data['published'] ?? true) === false ? 'draft' : (($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public'),
             'seoHealth' => buildPageSeoHealth($lang, $slug, is_array($data) ? $data : []),
             'directory' => $directoryByPage[$basename] ?? null,
         ];

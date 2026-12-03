@@ -4,6 +4,9 @@
     const t = key => (window.NB_LANG || {})['seo_bulk.' + key] || key;
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fields = ['title','description','ogTitle','ogDescription','answerSummary'];
+    const isAdmin = (typeof USER_ROLE === 'undefined' || USER_ROLE === 'admin')
+        && window.NB_IS_ADMIN !== false
+        && (typeof IS_ADMIN === 'undefined' || !!IS_ADMIN);
     let state;
     async function api(action, params = {}) {
         const body = new URLSearchParams({action, csrf_token:window.NB_PAGE_TOOLS_HOST.csrf, ...params});
@@ -117,10 +120,27 @@
                 } else {current.job=await api('seo-bulk-apply',{id:current.job.id,index:i});processed++;}
                 if(current.dialog.open) renderJob();
             }
-            message(t(current.stop||current.job.rows.some(r=>kind==='generate'?r.status==='pending':r.selected&&r.status==='ready')?'paused':'finished')+(kind==='generate'?' · '+t('parallelism')+' '+(current.job.parallelism||1):''));
+            const rows = current.job.rows || [];
+            const paused = current.stop || rows.some(r => kind === 'generate' ? r.status === 'pending' : r.selected && ['ready', 'applying'].includes(r.status));
+            const issueCount = rows.filter(r => ['conflict', 'error', 'save-error'].includes(r.status)).length;
+            const savedCount = rows.filter(r => r.status === 'applied').length;
+            let statusText;
+            if (paused) {
+                statusText = t('paused');
+            } else if (issueCount > 0) {
+                const raw = t('finished_with_issues');
+                const template = raw !== 'finished_with_issues'
+                    ? raw
+                    : 'Run completed with issues ({saved} saved, {issues} failed or changed). Please review the entries.';
+                statusText = template.replace('{saved}', String(savedCount)).replace('{issues}', String(issueCount));
+            } else {
+                statusText = t('finished');
+            }
+            message(statusText + (kind === 'generate' ? ' · ' + t('parallelism') + ' ' + (current.job.parallelism || 1) : ''));
         } finally {current.busy=false;if(current.dialog.open)renderJob();if(kind==='apply') {if(typeof loadPageList==='function')loadPageList();if(typeof loadNews==='function')loadNews();}}
     }
     async function open(kind='pages',preset=null) {
+        if(!isAdmin) return;
         if(state?.busy) {state.dialog.showModal();return;}
         if(state?.dialog.open) return;
         state?.dialog.remove();
@@ -182,14 +202,16 @@
         } catch(error){message(error.message);}
     }
     window.NB_SEO_BULK={open};
-    for(const [kind,id] of [['pages','pageListContainer'],['news','newsListContainer']]){
-        const actions=document.querySelector(`#${id} .page-list-header-actions`);if(!actions)continue;
-        const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.textContent=t('title_label');b.dataset.seoBulk=kind;
-        b.onclick=()=>{if(!Array.isArray(window.NB_SEO_LISTS?.[kind])){alert(t('search_pending'));return;}open(kind);};actions.append(b);
-    }
-    const query=new URLSearchParams(window.NB_SEO_BULK_QUERY || location.search);
-    if(query.get('seoBulk')==='1'){
-        const preset={scope:query.get('seoKind')||'pages',mode:query.get('seoMode')||'missing',type:query.get('seoType')||'',lang:query.get('seoLang')||'',status:query.get('seoStatus')||''};
-        open(preset.scope,preset); // opens selection only; no provider call or content mutation
+    if(isAdmin){
+        for(const [kind,id] of [['pages','pageListContainer'],['news','newsListContainer']]){
+            const actions=document.querySelector(`#${id} .page-list-header-actions`);if(!actions)continue;
+            const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.textContent=t('title_label');b.dataset.seoBulk=kind;
+            b.onclick=()=>{if(!Array.isArray(window.NB_SEO_LISTS?.[kind])){alert(t('search_pending'));return;}open(kind);};actions.append(b);
+        }
+        const query=new URLSearchParams(window.NB_SEO_BULK_QUERY || location.search);
+        if(query.get('seoBulk')==='1'){
+            const preset={scope:query.get('seoKind')||'pages',mode:query.get('seoMode')||'missing',type:query.get('seoType')||'',lang:query.get('seoLang')||'',status:query.get('seoStatus')||''};
+            open(preset.scope,preset); // opens selection only; no provider call or content mutation
+        }
     }
 })();

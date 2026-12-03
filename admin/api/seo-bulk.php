@@ -2,6 +2,9 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 require_once dirname(__DIR__,2) . '/includes/ai/seo-bulk.php';
 if (!dashboardAiModuleEnabled() || !nibblyCopilotCan('suggestField') || !nibblySeoBulkOwner()) { http_response_code(403); jsonResponse(false,null,'Forbidden'); }
+$readOnlyActions = ['load-seo-bulk-catalog', 'list-seo-bulk-jobs', 'load-seo-bulk-job'];
+if (!in_array($action, $readOnlyActions, true) && !isAdmin()) { http_response_code(403); jsonResponse(false,null,'Forbidden'); }
+$adminUser = (string)($_SESSION['admin_username'] ?? '');
 try {
     if ($action==='load-seo-bulk-catalog') jsonResponse(true,nibblySeoBulkCatalog());
     if ($action==='list-seo-bulk-jobs') {
@@ -18,11 +21,14 @@ try {
     if (!$lock) throw new RuntimeException('Could not lock job');
     try {
         $job=nibblySeoBulkLoad($id);
+        if (in_array($action, ['seo-bulk-batch', 'seo-bulk-step'], true) && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         if ($action==='seo-bulk-content') {
             $next=nibblySeoBulkCreateContent($job,json_decode($_POST['indexes'] ?? '[]',true,512,JSON_THROW_ON_ERROR));
             foreach ($job['rows'] as &$row) if (in_array($row['key'],array_column($next['rows'],'key'),true)) $row['contentJob']=$next['id'];
             unset($row); nibblySeoBulkStore($job); $job=$next;
-        } elseif ($action==='seo-bulk-batch') nibblySeoBulkBatch($job,json_decode($_POST['indexes'] ?? '[]',true,512,JSON_THROW_ON_ERROR));
+        } elseif ($action==='seo-bulk-batch') nibblySeoBulkBatch($job,json_decode($_POST['indexes'] ?? '[]',true,512,JSON_THROW_ON_ERROR), $adminUser);
         elseif ($action==='seo-bulk-step') nibblySeoBulkStep($job,(int)($_POST['index'] ?? -1));
         elseif ($action==='seo-bulk-apply' || $action==='seo-bulk-select') {
             if (!nibblyCopilotCan('applyField')) throw new RuntimeException('Forbidden');

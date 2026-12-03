@@ -27,18 +27,21 @@ function nibblyNewsBackupPattern(): string {
     return '/^news__([a-z0-9]+(?:-[a-z0-9]+)*)_(\d{4}-\d{2}-\d{2})_(\d{6})_[a-f0-9]{6}\.json$/D';
 }
 
-function nibblyNewsBackupCreate(string $filepath, string $postId): void {
-    if (!is_file($filepath)) return;
-    if (!is_dir(BACKUP_PATH)) @mkdir(BACKUP_PATH, 0755, true);
+function nibblyNewsBackupCreate(string $filepath, string $postId): bool {
+    if (!is_file($filepath)) return true;
+    if (!is_dir(BACKUP_PATH) && !@mkdir(BACKUP_PATH, 0755, true) && !is_dir(BACKUP_PATH)) {
+        return false;
+    }
     $backupPath = BACKUP_PATH . 'news__' . $postId . '_' . date('Y-m-d_His') . '_' . bin2hex(random_bytes(3)) . '.json';
-    if (!copy($filepath, $backupPath)) {
-        jsonResponse(false, null, 'Could not create a backup before saving');
+    if (!@copy($filepath, $backupPath)) {
+        return false;
     }
     $backups = glob(BACKUP_PATH . 'news__' . $postId . '_*.json') ?: [];
-    usort($backups, static fn($a, $b) => filemtime($b) - filemtime($a));
+    usort($backups, static fn($a, $b) => filemtime($b) <=> filemtime($a));
     while (count($backups) > MAX_BACKUPS) {
         @unlink(array_pop($backups));
     }
+    return true;
 }
 
 // List row for the dashboard: what the table, filters and language columns need, excerpt shortened
@@ -94,7 +97,7 @@ switch ($action) {
 
         // The post index carries every field of a list item (includes/news-helper.php)
         $posts = [];
-        foreach (nibblyNewsPostMetaIndex(true) as $post) {
+        foreach (nibblyNewsPostMetaIndex() as $post) {
             $postFile = $post['_file'];
             unset($post['_file']);
             $post = nibblyNewsApiNormalize($post);
@@ -147,7 +150,10 @@ switch ($action) {
             http_response_code(404);
             jsonResponse(false, null, 'Post not found');
         }
-        jsonResponse(true, nibblyNewsApiNormalize($post));
+        $GLOBALS['nibblyRevisionPath'] = $filepath;
+        $out = nibblyNewsApiNormalize($post);
+        $out['revision'] = nibblyJsonRevision($filepath);
+        jsonResponse(true, $out);
         break;
 
     case 'save-news':
@@ -161,63 +167,112 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid JSON format');
         }
 
-        // Only an existing undated post may retain an explicitly empty date.
-        // Imported posts can lack a publication date; editing their text must not
-        // require inventing one. Check the stored record, not client metadata.
         $oldId = $post['id'] ?? '';
         if (!is_string($oldId) || ($oldId !== '' && !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $oldId))) {
             jsonResponse(false, null, 'Invalid news ID');
         }
-        $newsDir = dirname(CONTENT_PATH) . '/news/';
-        $existingPath = $newsDir . $oldId . '.json';
-        $existingPost = $oldId !== '' && is_file($existingPath)
-            ? json_decode((string)file_get_contents($existingPath), true) : null;
-        $keepUndated = array_key_exists('date', $post) && $post['date'] === ''
-            && is_array($existingPost) && trim((string)($existingPost['date'] ?? '')) === '';
 
-        // Validate required fields
-        $title = trim($post['title'] ?? '');
-        $date = trim($post['date'] ?? '');
-        if (empty($title) || (empty($date) && !$keepUndated)) {
+        $title = trim((string)($post['title'] ?? ''));
+        $date = trim((string)($post['date'] ?? ''));
+        if ($title === '' || ($date === '' && $oldId === '')) {
             jsonResponse(false, null, 'Date and title are required');
         }
 
         // Generate slug from title if not provided
-        $slug = trim($post['slug'] ?? '');
-        if (empty($slug)) {
-            $slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', $title), '-'));
+        $slug = trim((string)($post['slug'] ?? ''));
+        if ($slug === '') {
+            $slug = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/', '-', $title), '-'));
         }
         // Validate slug
         if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)) {
             jsonResponse(false, null, 'Invalid slug format');
         }
 
-        // Validate date format
-        if (!$keepUndated && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        // Validate date format when non-empty
+        if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             jsonResponse(false, null, 'Invalid date format');
         }
 
         // Validate language
-        $lang = trim($post['lang'] ?? '');
-        if (empty($lang) || !preg_match('/^[a-z]{2}$/', $lang)) {
+        $lang = trim((string)($post['lang'] ?? ''));
+        if ($lang === '' || !preg_match('/^[a-z]{2}$/', $lang)) {
             $lang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
         }
 
-        // Build post ID from date + slug (+ lang suffix for non-default)
         $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
-        $postId = $date . '-' . $slug;
-        if ($lang !== $defaultLang) {
-            $postId .= '-' . $lang;
+        if ($date === '') {
+            $postId = $oldId;
+        } else {
+            $postId = $date . '-' . $slug;
+            if ($lang !== $defaultLang) {
+                $postId .= '-' . $lang;
+            }
         }
 
-        // Undated imports retain their existing ID across repeated editor saves.
-        if ($keepUndated) $postId = $oldId;
+        $newsDir = dirname(CONTENT_PATH) . '/news/';
         if (!is_dir($newsDir)) {
             mkdir($newsDir, 0755, true);
         }
-
+        $existingPath = $oldId !== '' ? ($newsDir . $oldId . '.json') : '';
         $filepath = $newsDir . $postId . '.json';
+
+        $lockPaths = array_values(array_unique(array_filter([$existingPath, $filepath])));
+        sort($lockPaths);
+        $locks = [];
+        $unlock = static function () use (&$locks): void {
+            while ($locks) {
+                $handle = array_pop($locks);
+                if (is_resource($handle)) {
+                    flock($handle, LOCK_UN);
+                    fclose($handle);
+                }
+            }
+        };
+        register_shutdown_function($unlock);
+        foreach ($lockPaths as $lockPath) {
+            $handle = nibblyJsonLock($lockPath);
+            if ($handle === false) {
+                $unlock();
+                http_response_code(503);
+                jsonResponse(false, null, 'Storage unavailable');
+            }
+            $locks[] = $handle;
+        }
+
+        // Only an existing undated post may retain an explicitly empty date.
+        $existingPost = null;
+        if ($existingPath !== '' && is_file($existingPath)) {
+            $existingPost = json_decode((string)file_get_contents($existingPath), true);
+            if (!is_array($existingPost)) {
+                $unlock();
+                http_response_code(503);
+                jsonResponse(false, null, 'Storage is damaged; existing data was preserved');
+            }
+        }
+        $keepUndated = array_key_exists('date', $post) && $post['date'] === ''
+            && is_array($existingPost) && trim((string)($existingPost['date'] ?? '')) === '';
+        if ($date === '' && !$keepUndated) {
+            $unlock();
+            jsonResponse(false, null, 'Date and title are required');
+        }
+
+        if (array_key_exists('revision', $_POST)) {
+            $revision = $_POST['revision'];
+            if (!is_string($revision) || $revision === '') {
+                $unlock();
+                http_response_code(428);
+                jsonResponse(false, null, t('conflict.reload_required'));
+            }
+            $revPath = $existingPath !== '' ? $existingPath : $filepath;
+            if (!hash_equals(nibblyJsonRevision($revPath), $revision)) {
+                $unlock();
+                http_response_code(409);
+                jsonResponse(false, ['conflict' => true], t('conflict.changed'));
+            }
+        }
+
         if ($oldId !== $postId && is_file($filepath)) {
+            $unlock();
             jsonResponse(false, null, 'A news post with this date and slug already exists.');
         }
 
@@ -229,9 +284,9 @@ switch ($action) {
             'subtitle' => trim(strip_tags((string)($post['subtitle'] ?? ''))),
             'slug' => $slug,
             'date' => $date,
-            'author' => trim($post['author'] ?? ''),
-            'excerpt' => trim($post['excerpt'] ?? ''),
-            'image' => trim($post['image'] ?? ''),
+            'author' => trim((string)($post['author'] ?? '')),
+            'excerpt' => trim((string)($post['excerpt'] ?? '')),
+            'image' => trim((string)($post['image'] ?? '')),
             // Photo credit for every image of the post without a credit of its own (plain text)
             'photoCredit' => trim(strip_tags((string)($post['photoCredit'] ?? ''))),
             // Title image inside the post: column (image column), full (full width), hidden (previews only)
@@ -276,27 +331,43 @@ switch ($action) {
         if ($aside) {
             $sanitized['aside'] = $aside;
         }
-        // Fields this editor does not know (e.g. "seo" from an import) survive a save
-        foreach ($post as $key => $value) {
-            if (!array_key_exists($key, $sanitized) && !in_array($key, ['url', '_file', 'cover', 'sidebar', 'comments', 'sections', 'aside', 'content'], true) && preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,40}$/', (string)$key)) {
-                $sanitized[$key] = $value;
+        // Preserve existing SEO overrides on disk; only accept explicitly allowlisted metadata keys.
+        if (is_array($existingPost) && array_key_exists('seo', $existingPost) && is_array($existingPost['seo'])) {
+            $sanitized['seo'] = $existingPost['seo'];
+        } elseif (array_key_exists('seo', $post) && is_array($post['seo'])) {
+            $sanitized['seo'] = $post['seo'];
+        }
+        foreach (['imageAlt', 'imageCaption', 'gallery', 'wpId', 'migration', 'published', 'status', 'source'] as $metaKey) {
+            if (array_key_exists($metaKey, $post)) {
+                $sanitized[$metaKey] = $post[$metaKey];
+            } elseif (is_array($existingPost) && array_key_exists($metaKey, $existingPost)) {
+                $sanitized[$metaKey] = $existingPost[$metaKey];
             }
         }
 
-        $filepath = $newsDir . $postId . '.json';
-        // previous state of the post (under its old id when the id changes) → backups/
-        nibblyNewsBackupCreate($newsDir . ($oldId !== '' ? $oldId : $postId) . '.json', $postId);
+        // Previous state of the post (under its old id when the id changes) → backups/
+        $backupSource = $existingPath !== '' ? $existingPath : $filepath;
+        if (is_file($backupSource) && !nibblyNewsBackupCreate($backupSource, $postId)) {
+            $unlock();
+            jsonResponse(false, null, 'Could not create a backup before saving');
+        }
         $result = nibblyJsonAtomicWrite($filepath, $sanitized);
 
         if ($result === false) {
+            $unlock();
             jsonResponse(false, null, 'Error saving post');
         }
 
         if ($oldId !== '' && $oldId !== $postId) {
-            @unlink($newsDir . $oldId . '.json');
+            @unlink($existingPath);
         }
 
+        $savedRevision = nibblyJsonRevision($filepath);
+        $GLOBALS['nibblyRevisionPath'] = $filepath;
+        $unlock();
+
         $sanitized['url'] = nibblyNewsUrl($sanitized);
+        $sanitized['revision'] = $savedRevision;
         jsonResponse(true, $sanitized, 'Post saved');
         break;
 
@@ -348,15 +419,36 @@ switch ($action) {
         }
         $newsDir = dirname(CONTENT_PATH) . '/news/';
         $filepath = $newsDir . $postId . '.json';
+        $lock = nibblyJsonLock($filepath);
+        if ($lock === false) {
+            http_response_code(503);
+            jsonResponse(false, null, 'Storage unavailable');
+        }
+        $unlockRestore = static function () use ($lock): void {
+            if (is_resource($lock)) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        };
+        register_shutdown_function($unlockRestore);
         // the current state is saved first, so the restore itself can be undone
-        nibblyNewsBackupCreate($filepath, $postId);
+        if (!nibblyNewsBackupCreate($filepath, $postId)) {
+            $unlockRestore();
+            jsonResponse(false, null, 'Could not create a backup before saving');
+        }
         $restored['id'] = $postId;
         $restored['lastModified'] = date('c');
         if (!nibblyJsonAtomicWrite($filepath, $restored)) {
+            $unlockRestore();
             jsonResponse(false, null, 'Error restoring');
         }
+        $savedRevision = nibblyJsonRevision($filepath);
+        $GLOBALS['nibblyRevisionPath'] = $filepath;
+        $unlockRestore();
         register_shutdown_function(static function (): void { nibblySearchIndexRebuild(); });
-        jsonResponse(true, nibblyNewsApiNormalize($restored), 'Backup restored successfully');
+        $out = nibblyNewsApiNormalize($restored);
+        $out['revision'] = $savedRevision;
+        jsonResponse(true, $out, 'Backup restored successfully');
         break;
 
     case 'delete-news-backup':
@@ -383,29 +475,62 @@ switch ($action) {
         $newsDir = dirname(CONTENT_PATH) . '/news/';
         $filepath = $newsDir . $postId . '.json';
 
+        $lock = nibblyJsonLock($filepath);
+        if ($lock === false) {
+            http_response_code(503);
+            jsonResponse(false, null, 'Storage unavailable');
+        }
+        $unlockToggle = static function () use ($lock): void {
+            if (is_resource($lock)) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        };
+        register_shutdown_function($unlockToggle);
+
         if (!is_file($filepath)) {
+            $unlockToggle();
             jsonResponse(false, null, 'Post not found');
         }
 
-        $post = json_decode(file_get_contents($filepath), true);
+        if (array_key_exists('revision', $_POST)) {
+            $revision = $_POST['revision'];
+            if (!is_string($revision) || $revision === '') {
+                $unlockToggle();
+                http_response_code(428);
+                jsonResponse(false, null, t('conflict.reload_required'));
+            }
+            if (!hash_equals(nibblyJsonRevision($filepath), $revision)) {
+                $unlockToggle();
+                http_response_code(409);
+                jsonResponse(false, ['conflict' => true], t('conflict.changed'));
+            }
+        }
+
+        $post = json_decode((string)file_get_contents($filepath), true);
         if (!is_array($post)) {
+            $unlockToggle();
             jsonResponse(false, null, 'Invalid post data');
+        }
+
+        if (!nibblyNewsBackupCreate($filepath, $postId)) {
+            $unlockToggle();
+            jsonResponse(false, null, 'Could not create a backup before saving');
         }
 
         $post['hidden'] = !($post['hidden'] ?? false);
         $post['lastModified'] = date('c');
 
-        $result = file_put_contents(
-            $filepath,
-            json_encode($post, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            LOCK_EX
-        );
-
-        if ($result === false) {
+        if (!nibblyJsonAtomicWrite($filepath, $post)) {
+            $unlockToggle();
             jsonResponse(false, null, 'Error updating post');
         }
 
-        jsonResponse(true, ['hidden' => $post['hidden']]);
+        $savedRevision = nibblyJsonRevision($filepath);
+        $GLOBALS['nibblyRevisionPath'] = $filepath;
+        $unlockToggle();
+
+        jsonResponse(true, ['hidden' => $post['hidden'], 'revision' => $savedRevision]);
         break;
 
     // Trash: deleted posts move to content/news-trash/{id}_{date}_{time}.json, like pages

@@ -2,6 +2,21 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 require_once dirname(__DIR__, 2) . '/includes/theme-defaults.php';
 
+if (!function_exists('nibblySettingsPublicView')) {
+    function nibblySettingsPublicView(array $out): array {
+        $out['access']['maintenance']['hasBypassKey'] = !empty($out['access']['maintenance']['bypassKeyHash']);
+        unset($out['access']['maintenance']['bypassKeyHash']);
+        $out['email']['hasSmtpPassword'] = !empty($out['email']['smtpPassword']);
+        unset($out['email']['smtpPassword']);
+        $out['backup']['hasWebCronToken'] = !empty($out['backup']['web_cron_token']);
+        unset($out['backup']['web_cron_token']);
+        if (!isAdmin()) {
+            unset($out['email'], $out['ai'], $out['backup']);
+        }
+        return $out;
+    }
+}
+
 // Authenticated dispatcher supplies shared helpers and request context.
 switch ($action) {
     case 'load-settings':
@@ -93,26 +108,19 @@ switch ($action) {
         ];
 
         if (!defined('SETTINGS_PATH') || !file_exists(SETTINGS_PATH)) {
-            $defaults['access']['maintenance']['hasBypassKey'] = false;
-            unset($defaults['access']['maintenance']['bypassKeyHash']);
-            jsonResponse(true, $defaults);
+            jsonResponse(true, nibblySettingsPublicView($defaults));
         }
 
         $settings = json_decode(file_get_contents(SETTINGS_PATH), true);
         if ($settings === null) {
-            $defaults['access']['maintenance']['hasBypassKey'] = false;
-            unset($defaults['access']['maintenance']['bypassKeyHash']);
-            jsonResponse(true, $defaults);
+            jsonResponse(true, nibblySettingsPublicView($defaults));
         }
 
         // Merge with defaults to ensure all keys exist
         $merged = array_replace_recursive($defaults, $settings);
         // A theme saved without a preset keeps Soft (see includes/theme-defaults.php)
         $merged['theme'] = nibblyThemeSettings(is_array($settings['theme'] ?? null) ? $settings['theme'] : []);
-        $merged['access']['maintenance']['hasBypassKey'] = !empty($merged['access']['maintenance']['bypassKeyHash']);
-        unset($merged['access']['maintenance']['bypassKeyHash']);
-        if (!isAdmin()) { unset($merged['email'], $merged['ai'], $merged['backup']); }
-        jsonResponse(true, $merged);
+        jsonResponse(true, nibblySettingsPublicView($merged));
         break;
 
     case 'save-settings':
@@ -412,9 +420,7 @@ switch ($action) {
             jsonResponse(false, null, 'Error saving settings');
         }
 
-        $publicMerged = $merged;
-        $publicMerged['access']['maintenance']['hasBypassKey'] = !empty($publicMerged['access']['maintenance']['bypassKeyHash']);
-        unset($publicMerged['access']['maintenance']['bypassKeyHash']);
+        $publicMerged = nibblySettingsPublicView($merged);
         jsonResponse(true, $publicMerged, 'Settings saved');
         break;
 

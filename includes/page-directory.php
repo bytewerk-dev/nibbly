@@ -84,7 +84,8 @@ function nibblyPagePrepareNew(array $data,?string $parent,string $type=''): arra
     $nodes=nibblyPageDirectory($data['lang']);
     $data['siteId']='page-'.bin2hex(random_bytes(8));
     $data['structure']=['parent'=>$parent?:null,'relatedParents'=>[],'order'=>100];
-    $data['contentType']=$type?:($nodes[$parent]['childType']??'page');
+    $defaultType = ($parent !== null && $parent !== '') ? ($nodes[$parent]['childType'] ?? 'page') : 'page';
+    $data['contentType'] = $type ?: $defaultType;
     $definition=nibblyPageTypes()[$data['contentType']]??[];
     foreach($definition['defaults']??[] as $key=>$value)if(!in_array($key,['page','path','lang','siteId','structure','contentType','title'],true))$data[$key]=$value;
     if(!array_key_exists('sections',$data))$data['sections']=[['id'=>'intro','type'=>'text','title'=>'','content'=>'<p></p>']];

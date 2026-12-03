@@ -46,7 +46,11 @@ function nibblySeoBulkCatalog(): array {
         $url=$kind==='news' ? nibblyNewsUrl($data) : ($parts ? nibblyPageUrlPath($parts['lang'],$parts['path']) : '');
         $out[] = ['seoPlanned'=>$planned[$key] ?? new stdClass(), 'url'=>$url, 'key'=>$key, 'kind'=>$kind, 'title'=>(string)$data['title'], 'type'=>$kind === 'news' ? 'news' : ($data['contentType'] ?? 'page'),
             'lang'=>$data['lang'] ?? (preg_match('/^([a-z]{2})_/', $key, $m) ? $m[1] : SITE_LANG_DEFAULT),
-            'status'=>$kind === 'news' ? (!empty($data['hidden']) ? 'draft' : 'public') : (is_array($data['visibility'] ?? null) ? ($data['visibility']['status'] ?? 'public') : ($data['visibility'] ?? 'public'))];
+            'status'=>$kind === 'news'
+                ? (!empty($data['hidden']) ? 'draft' : 'public')
+                : (($data['published'] ?? true) === false
+                    ? 'draft'
+                    : (is_array($data['visibility'] ?? null) ? ($data['visibility']['status'] ?? 'public') : ($data['visibility'] ?? 'public')))];
     }
     usort($out, static fn($a,$b)=>strnatcasecmp($a['title'],$b['title']));
     return $out;

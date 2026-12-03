@@ -384,7 +384,7 @@
         // Show/hide SMTP fields based on method
         toggleSmtpFields(email.method || 'inactive');
         // Mark password field if saved
-        if (email.smtpPassword) {
+        if (email.hasSmtpPassword || email.smtpPassword) {
             document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
         }
     }
@@ -3257,7 +3257,7 @@
                 currentSettings = result.data;
                 showToast(t('toast.email_saved'), 'success');
                 // Update password placeholder to indicate saved
-                if (emailData.smtpPassword || currentSettings.email?.smtpPassword) {
+                if (emailData.smtpPassword || currentSettings.email?.hasSmtpPassword || currentSettings.email?.smtpPassword) {
                     document.getElementById('settingsSmtpPassword').value = '';
                     document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
                 }

@@ -2341,7 +2341,7 @@ function nibblyPublicPageShowing(string $lang, string $templateCall = '', ?calla
     if ($sectionMatches) {
         foreach (glob($root . '/content/pages/' . $lang . '_*.json') ?: [] as $file) {
             $page = json_decode((string)file_get_contents($file), true);
-            if (!is_array($page) || ($page['visibility']['status'] ?? 'public') === 'private') continue;
+            if (!is_array($page) || ($page['published'] ?? true) === false || ($page['visibility']['status'] ?? 'public') === 'private') continue;
             foreach (is_array($page['sections'] ?? null) ? $page['sections'] : [] as $section) {
                 if (is_array($section) && $sectionMatches($section)) return $url((string)($page['path'] ?? substr(basename($file, '.json'), strlen($lang) + 1)));
             }

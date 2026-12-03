@@ -1,6 +1,7 @@
 <?php if (!defined('NIBBLY_DASHBOARD')) { http_response_code(404); exit; } ?>
     const VALID_DASHBOARD_TABS = <?php echo json_encode($validDashboardTabs, JSON_UNESCAPED_UNICODE); ?>;
     const DASHBOARD_HASH_ALIASES = { dashboard: 'home', ai: 'home', pages: 'content', messages: 'mails' };
+    let currentTab = '';
     let dashboardRouteApplying = false;
     let settingsLoaded = false;
     let currentSettings = null;
@@ -120,7 +121,28 @@
         history[replace ? 'replaceState' : 'pushState']({ view: 'dashboard', tab: tab, subtab: subtab || '' }, '', next);
     }
 
-    async function applyDashboardRoute(replace) {
+    // Back/forward dispatches both popstate and hashchange. Share that load so
+    // a second People request cannot reset the URL while the first is opening.
+    let dashboardRouteTask = null, dashboardRouteUrl = '';
+    function applyDashboardRoute(replace) {
+        const url = window.location.href;
+        if (dashboardRouteTask && dashboardRouteUrl === url) return dashboardRouteTask;
+        const previous = dashboardRouteTask;
+        dashboardRouteUrl = url;
+        const task = (async () => {
+            if (previous) await previous.catch(() => {});
+            if (window.location.href !== url) return;
+            try { await applyDashboardRouteNow(replace); }
+            finally { dashboardRouteApplying = false; }
+        })();
+        dashboardRouteTask = task;
+        const clear = () => { if (dashboardRouteTask === task) dashboardRouteTask = null; };
+        task.then(clear, clear);
+        return task;
+    }
+
+    async function applyDashboardRouteNow(replace) {
+        const requestedUrl = window.location.href;
         dashboardRouteApplying = true;
         const params = new URLSearchParams(window.location.search);
         const pageParam = params.get('page');
@@ -168,19 +190,41 @@
                 }
             }
             canonicalUrl = DASHBOARD_PATH + '#page/' + page;
+        } else if (['news', 'events', 'people'].includes(route.tab) && route.subtab && isDashboardModuleEnabled(route.tab)) {
+            switchTab(route.tab, { replace: true, skipLoad: true });
+            let id;
+            try { id = decodeURIComponent(route.subtab); } catch (_) { id = ''; }
+            let opened = false;
+            if (route.tab === 'news') {
+                await loadNews(); newsLoaded = true;
+                if (window.location.href !== requestedUrl) return;
+                if (id === 'new') { addNewPost(); opened = true; }
+                else if (id) opened = await editPost(id);
+            } else if (route.tab === 'events') {
+                await loadEventsEditor(); eventsLoaded = true;
+                if (window.location.href !== requestedUrl) return;
+                const index = (eventsData?.events || []).findIndex(event => event.id === id);
+                if (id === 'new') { addNewEvent(); opened = true; }
+                else if (index >= 0) { openEventEditor(index); opened = true; }
+            } else {
+                opened = await window.NbPeople.open(id);
+            }
+            canonicalSubtab = opened ? route.subtab : '';
+            if (!opened) showToast(t('toast.entry_not_found'), 'error');
         } else if (route.tab !== 'home' || route.subtab) {
             switchTab(route.tab, { settingsTab: route.subtab, replace: !!replace });
             canonicalTab = route.tab;
             canonicalSubtab = route.subtab;
         } else if (tabParam === 'news' && isDashboardModuleEnabled('news')) {
-            switchTab('news');
+            switchTab('news', { skipLoad: true });
             canonicalTab = 'news';
             canonicalSubtab = '';
+            if (!postParam) { await loadNews(); newsLoaded = true; }
             if (postParam) {
                 // Wait for news to load, then open the post editor
                 await loadNews();
                 newsLoaded = true;
-                editPost(postParam);
+                if (await editPost(postParam)) canonicalSubtab = encodeURIComponent(postParam);
             }
         } else if (pageParam && pageParam.includes('_')) {
             const lang = pageParam.substring(0, pageParam.indexOf('_'));
@@ -204,6 +248,7 @@
             canonicalTab = 'home';
             canonicalSubtab = '';
         }
+        if (window.location.href !== requestedUrl) return;
         dashboardRouteApplying = false;
         if (canonicalUrl) {
             history.replaceState({ view: 'editor', page: hashParts[1] || pageParam }, '', canonicalUrl);
@@ -220,17 +265,8 @@
     Promise.resolve().then(() => applyDashboardRoute(true));
 
     // Browser back/forward navigation
-    window.addEventListener('popstate', async (e) => {
-        if (e.state && e.state.view === 'editor' && e.state.page) {
-            const lang = e.state.page.substring(0, e.state.page.indexOf('_'));
-            const slug = e.state.page.substring(e.state.page.indexOf('_') + 1);
-            document.getElementById('langSelect').value = lang;
-            updatePageSelect(slug);
-            document.getElementById('pageSelect').value = slug;
-            loadContent(false);
-        } else {
-            await applyDashboardRoute(true);
-        }
+    window.addEventListener('popstate', async () => {
+        await applyDashboardRoute(true);
     });
 
     window.addEventListener('hashchange', function() {
@@ -262,13 +298,35 @@
 
     function switchTab(tab, options) {
         options = options || {};
-        if (tab === 'settings') {
-            const from = document.querySelector('.admin-sidebar .sidebar-nav-item.active[data-tab]')?.dataset.tab;
-            if (from && from !== 'settings') tabBeforeSettings = from;
-        }
         if (!isDashboardModuleEnabled(tab)) {
             tab = 'home';
             options = Object.assign({}, options, { replace: true });
+        }
+        if (tab !== currentTab && !options.force) {
+            const hasUnsaved = (currentTab === 'content' && typeof isDirty !== 'undefined' && isDirty)
+                || (currentTab === 'news' && typeof newsHasUnsavedChanges === 'function' && newsHasUnsavedChanges())
+                || (currentTab === 'events' && typeof eventHasUnsavedChanges === 'function' && eventHasUnsavedChanges());
+            if (hasUnsaved) {
+                const translated = typeof t === 'function' ? t('editor.leave_tab_confirm') : '';
+                const confirmMsg = translated && translated !== 'editor.leave_tab_confirm'
+                    ? translated
+                    : 'You have unsaved changes. Discard them and switch views?';
+                const askConfirm = typeof confirm === 'function'
+                    ? confirm
+                    : (typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm.bind(window) : null);
+                if (askConfirm && !askConfirm(confirmMsg)) {
+                    return false;
+                }
+                if (currentTab === 'content' && typeof isDirty !== 'undefined') isDirty = false;
+                if (currentTab === 'news' && typeof resetNewsUnsavedState === 'function') resetNewsUnsavedState();
+                if (currentTab === 'events' && typeof resetEventUnsavedState === 'function') resetEventUnsavedState();
+            } else if (currentTab === 'events' && typeof resetEventUnsavedState === 'function') {
+                resetEventUnsavedState();
+            }
+        }
+        if (tab === 'settings') {
+            const from = document.querySelector('.admin-sidebar .sidebar-nav-item.active[data-tab]')?.dataset.tab;
+            if (from && from !== 'settings') tabBeforeSettings = from;
         }
         if (tab !== 'content') {
             dismissFrontendEditBanner();
@@ -352,7 +410,7 @@
         }
         if (tab === 'news') {
             showNewsList();
-            if (!newsLoaded) {
+            if (!options.skipLoad && !newsLoaded) {
                 newsLoaded = true;
                 loadNews();
             }
@@ -366,12 +424,12 @@
             if (editorView) editorView.style.display = 'none';
             if (trashView) trashView.style.display = 'none';
             currentEventIndex = null;
-            if (!eventsLoaded) {
+            if (!options.skipLoad && !eventsLoaded) {
                 eventsLoaded = true;
                 loadEventsEditor();
             }
         }
-        if (tab === 'people' && window.NbPeople) window.NbPeople.open();
+        if (tab === 'people' && window.NbPeople && !options.skipLoad) window.NbPeople.open();
         if (tab === 'newsletter' && window.NbNewsletter) window.NbNewsletter.open();
         if (tab === 'menus' && window.NbMenusEditor) {
             window.NbMenusEditor.open();
@@ -387,7 +445,9 @@
             loadSettings();
         }
 
+        currentTab = tab;
         updateDashboardHash(tab, tab === 'settings' ? (options.settingsTab || getActiveSettingsTab()) : '', !!options.replace);
+        return true;
     }
 
     // ---- Truncated pill labels (Pop preset) ------------------------------------

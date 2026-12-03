@@ -3034,6 +3034,7 @@
     "directory.no_parent": "Ohne übergeordnete Seite",
     "directory.settings": "Rubrik & Inhaltstyp",
     "directory.parent_hint": "Die Zuordnung steuert Rubrik und Breadcrumb. Die Seitenadresse bleibt dabei erhalten.",
+    "directory.related_hint": "Zusätzlich in gefilterten und automatischen Inhaltslisten anzeigen.",
     "directory.related": "Zusätzliche Rubriken",
     "directory.toggle": "{label} auf-/zuklappen",
     "directory.children": "Unterseiten von {label}",
@@ -3307,5 +3308,9 @@
     "nav.view_post": "Beitrag ansehen",
     "nav.view_event": "Termin ansehen",
     "editor.leave_for_website": "Es gibt ungespeicherte Änderungen. Möchtest du den Editor wirklich verlassen und die Website öffnen? Die Änderungen gehen dabei verloren.",
-    "editor.leave_without_saving": "Ohne Speichern verlassen"
+    "editor.leave_without_saving": "Ohne Speichern verlassen",
+    "editor.leave_tab_confirm": "Es gibt ungespeicherte Änderungen. Verwerfen und Bereich wechseln?",
+    "toast.entry_not_found": "Der Eintrag wurde nicht gefunden. Die Übersicht wurde geöffnet.",
+    "toast.conflict_reload": "Dieser Eintrag wurde zwischenzeitlich geändert. Bitte vor dem Speichern neu laden.",
+    "seo_bulk.finished_with_issues": "Durchlauf mit Problemen beendet ({saved} gespeichert, {issues} fehlgeschlagen oder geändert). Bitte die Einträge prüfen."
 }

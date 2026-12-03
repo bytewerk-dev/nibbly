@@ -7689,7 +7689,7 @@ button.icon-manager-card__preview,
 
 .dashboard-status-strip {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--dashboard-status-units, 6), minmax(0, 1fr));
     gap: 1px;
     overflow: hidden;
     border: 1px solid var(--nb-border, #e5e5e5);
@@ -12768,7 +12768,7 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 .nb-writing-view #sectionsContainer{min-width:0}
 /* One column of minmax(0,1fr): an implicit auto column would grow to the widest content (long slug,
    address) and push the sidebar past the editor's right edge */
-.nb-writing-view .nb-page-sidebar{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--nb-space-4);position:sticky;top:calc(var(--nb-space-6) + var(--nb-topbar-h));min-width:0}
+.nb-writing-view .nb-page-sidebar{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:var(--nb-space-4);position:sticky;top:calc(var(--nb-space-6) + var(--nb-topbar-h));min-width:0;max-height:var(--nb-sidebar-available,calc(100dvh - var(--nb-topbar-h) - var(--nb-space-6) - var(--nb-space-4)));overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
 .nb-writing-view .nb-page-save,.nb-writing-view .nb-page-navigation{padding:var(--nb-space-4);background:var(--nb-bg-elevated);border:1px solid var(--nb-border);border-radius:var(--nb-radius-md)}
 .nb-page-save h3{font-size:var(--nb-text-base);margin:0 0 var(--nb-space-4);font-weight:600}
 .nb-writing-view .editor-header-right{display:flex;flex-direction:column;align-items:stretch;gap:var(--nb-space-3)}
@@ -12819,7 +12819,7 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 @media(max-width:1050px){.nb-writing-view .nb-writing-layout{grid-template-columns:minmax(0,1fr) 13.75rem}}
 @media(max-width:850px){
  .nb-writing-view .nb-writing-layout{grid-template-columns:minmax(0,1fr)}
- .nb-writing-view .nb-page-sidebar{position:static;grid-row:1;grid-template-columns:minmax(0,1fr)}
+ .nb-writing-view .nb-page-sidebar{position:static;grid-row:1;grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible;overscroll-behavior:auto}
  .nb-writing-view .editor-header-right{flex-direction:row;flex-wrap:wrap;align-items:center}
  .nb-writing-view .editor-header-right .last-modified{flex-basis:100%}
  .nb-writing-view .ce-editor-tabs{flex-direction:row;flex-wrap:wrap}
@@ -12846,7 +12846,16 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 .nb-news-main{min-width:0}
 .nb-news-main .section-item .section-fields>label{display:block;margin:0 0 var(--nb-space-2);font-weight:600}
 .nb-news-main .section-item textarea.editor-textarea{width:100%}
-.nb-news-draft{margin-top:var(--nb-space-3)}
+.nb-news-draft,.nb-page-draft{margin-top:var(--nb-space-3)}
+.nb-page-publication-options{display:flex;flex-wrap:wrap;align-items:center;gap:var(--nb-space-2) var(--nb-space-4);margin-top:var(--nb-space-3)}
+.nb-page-publication-options .editor-checkbox-label{margin:0}
+.nb-page-save .nb-page-access-fields{margin-top:var(--nb-space-3)}
+.nb-page-save .nb-page-access-fields[hidden],.nb-page-save .ce-form-tile[hidden]{display:none!important}
+.nb-page-save .ce-visibility-grid{grid-template-columns:minmax(0,1fr);gap:var(--nb-space-2)}
+.nb-page-save .ce-visibility-grid>*{grid-column:auto;min-width:0}
+.nb-page-save .ce-visibility-grid :is(input,textarea){width:100%;box-sizing:border-box;background:var(--nb-bg-elevated)}
+.nb-page-save .ce-visibility-grid .form-hint{margin:0}
+
 .nb-news-comments{margin-top:var(--nb-space-2)}
 .nb-event-main .ce-lang-section{padding:var(--nb-space-4);background:var(--nb-bg-elevated);border:1px solid var(--nb-border);border-radius:var(--nb-radius-md)}
 .nb-event-main .ce-field{margin-bottom:var(--nb-space-4)}
@@ -13571,10 +13580,14 @@ a.nb-comment-table__title:hover {
 .nb-directory-controls select,.nb-directory-settings select { max-width:100%; padding:var(--nb-space-2); border:1px solid var(--nb-border); border-radius:var(--nb-radius-sm); background:var(--nb-bg-elevated); color:inherit; font:inherit; }
 .nb-directory-meta { display:block; color:var(--nb-text-muted); font-size:var(--nb-text-xs); margin-block:var(--nb-space-1); }
 .nb-directory-open { margin-block:var(--nb-space-2); }
-.nb-directory-settings > label { display:grid; gap:var(--nb-space-2); margin-block:var(--nb-space-3); font-size:var(--nb-text-sm); }
+.nb-writing-view .nb-directory-settings { gap:var(--nb-space-2); }
+.nb-directory-settings > .nb-directory-field { margin-block:var(--nb-space-1); }
+.nb-directory-settings > label { display:grid; gap:var(--nb-space-2); margin-block:var(--nb-space-1); font-size:var(--nb-text-sm); }
 .nb-directory-settings small { display:block; color:var(--nb-text-muted); font-size:var(--nb-text-xs); }
-.nb-directory-settings details { margin-top:var(--nb-space-3); }
-.nb-directory-settings details label { display:flex; gap:var(--nb-space-2); margin-block:var(--nb-space-2); font-size:var(--nb-text-sm); }
+.nb-directory-settings details { margin-top:var(--nb-space-1); }
+.nb-directory-settings details label { display:flex; gap:var(--nb-space-2); margin-block:var(--nb-space-1); font-size:var(--nb-text-sm); line-height:1.3; }
+.nb-directory-field > .nb-directory-parent-hint { margin-top:var(--nb-space-1-5,6px); }
+.nb-directory-settings details > small { margin-block:var(--nb-space-2); }
 .nb-directory-settings summary { cursor:pointer; font-size:var(--nb-text-sm); }
 @media(max-width:70rem){.nb-directory-layout{grid-template-columns:minmax(0,1fr)}.nb-directory-tree{position:static;height:auto;max-height:var(--directory-available-height)}.nb-directory-tree .nb-directory-branch{max-width:32rem}}
 
@@ -13749,6 +13762,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .nb-image-fields-media,.nb-image-fields-options{display:flex;flex-direction:column;align-items:stretch;gap:var(--nb-space-2,8px);min-width:0}
 .section-item[data-type="image"] .section-fields .form-group{min-width:0;margin:0}
 .section-item[data-type="image"] .section-fields .checkbox-label{margin:0}
+.section-item[data-type="image"] .section-fields .section-field-group--lightbox{margin-top:var(--nb-space-3,12px)}
 @media(max-width:700px){
  .section-item[data-type="image"].is-open .section-fields{display:block}
  .nb-image-fields-media{margin-bottom:var(--nb-space-3,12px)}

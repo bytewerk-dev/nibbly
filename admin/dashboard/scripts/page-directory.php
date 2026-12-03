@@ -228,12 +228,15 @@ const PageDirectory = (() => {
         const id=content.siteId||currentPage,s=content.structure||{parent:find(id)?.parent};
         const field=(text,element)=>{const label=document.createElement('label');label.textContent=text;label.append(element);box.append(label);};
         const parent=document.createElement('select');parent.id='directoryParent';parent.setAttribute('data-native-select','');parent.innerHTML=options(s.parent||'',id);parent.onchange=markDirty;field(t('directory.parent'),parent);
-        const hint=document.createElement('small');hint.textContent=t('directory.parent_hint');box.append(hint);
+        const hint=document.createElement('small');hint.className='nb-directory-parent-hint';hint.textContent=t('directory.parent_hint');box.append(hint);
         const type=document.createElement('select');type.id='directoryContentType';Object.entries(pageListCache?.contentTypes||{}).forEach(([k,d])=>type.add(new Option(d.label,k)));type.value=content.contentType||'page';type.onchange=markDirty;field(t('directory.type'),type);
         const related=document.createElement('details');const summary=document.createElement('summary');summary.textContent=t('directory.related');related.append(summary);
-        nodes().filter(n=>!ancestors(n.id).some(a=>a.id===id)&&children(n.id).length&&n.slug!=='home').forEach(n=>{const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.dataset.directoryRelated=n.id;cb.checked=(s.relatedParents||[]).includes(n.id);cb.onchange=markDirty;label.append(cb,document.createTextNode(n.label));related.append(label);});box.append(related);
+        const relatedHint=document.createElement('small');relatedHint.textContent=t('directory.related_hint');related.append(relatedHint);
+        const pageTypes=pageListCache?.contentTypes||{};
+        nodes().filter(n=>n.id!==id&&!ancestors(n.id).some(a=>a.id===id)&&n.slug!=='home'&&(n.contentType==='section'||children(n.id).length>0||!!pageTypes?.[n.contentType]?.allowRelatedChildren)).forEach(n=>{const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.dataset.directoryRelated=n.id;cb.checked=(s.relatedParents||[]).includes(n.id);cb.onchange=markDirty;label.append(cb,document.createTextNode(n.label));related.append(label);});box.append(related);
         aside.querySelector('.nb-page-save').after(box);
         enhanceParentSelect(parent);
+        parent.closest('.nb-directory-field')?.append(hint);
     }
     function collect(content) {
         const parent=document.getElementById('directoryParent');if(!parent)return;

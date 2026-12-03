@@ -210,6 +210,7 @@
         undoStack = []; redoStack = []; historyPresent = null; historyGroup = null;
         updateUndoRedoButtons();
     }
+    function historyEnsurePresent() { if (!historyPresent && typeof historyState === 'function') historyPresent = historyState(); }
     document.addEventListener('beforeinput', event => {
         if (!event.target.closest('#editorContainer') || event.target.closest('.nb-page-link-panel') || historyRestoring) return;
         if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {

@@ -25,6 +25,12 @@ if (!nibblySessionValidate()) {
 
 // Logout
 if (isset($_GET['logout'])) {
+    $logoutToken = $_GET['csrf_token'] ?? $_POST['csrf_token'] ?? '';
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    if (!is_string($logoutToken) || !is_string($sessionToken) || $sessionToken === '' || !hash_equals($sessionToken, $logoutToken)) {
+        header('Location: dashboard.php');
+        exit;
+    }
     session_destroy();
     header('Location: index.php');
     exit;
@@ -317,7 +323,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </button>
                 <button class="sidebar-nav-item" data-tab="system" onclick="switchTab('system')"><?php echo nbIcon('alert'); ?><span><?php echo t('system.title'); ?></span><span class="mail-badge mail-badge--hidden system-badge" id="systemBadge"></span></button>
             <?php endif; ?>
-            <a href="?logout=1" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
+            <a href="?logout=1&csrf_token=<?php echo htmlspecialchars(urlencode($csrfToken), ENT_QUOTES, 'UTF-8'); ?>" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
                 <?php echo nbIcon('logout'); ?>
                 <span><?php echo t('nav.logout'); ?></span>
             </a>
@@ -1204,12 +1210,6 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             <button type="button" class="dashboard-range-tab active" data-analytics-period="days" data-analytics-count="30" onclick="setDashboardAnalyticsRange('days', 30)"><?php echo t('dashboard_home.range_days'); ?></button>
                             <button type="button" class="dashboard-range-tab" data-analytics-period="months" data-analytics-count="12" onclick="setDashboardAnalyticsRange('months', 12)"><?php echo t('dashboard_home.range_months'); ?></button>
                             <button type="button" class="dashboard-range-tab" data-analytics-period="years" data-analytics-count="0" onclick="setDashboardAnalyticsRange('years', 0)"><?php echo t('dashboard_home.range_years'); ?></button>
-                        </div>
-                        <div class="dashboard-content-pills" aria-label="<?php echo htmlspecialchars(t('dashboard_home.content_overview'), ENT_QUOTES, 'UTF-8'); ?>">
-                            <span><?php echo t('dashboard_home.pages'); ?> <strong id="dashboardPageCount">0</strong></span>
-                            <?php if (!empty($dashboardModules['news'])): ?>
-                            <span><?php echo t('dashboard_home.news'); ?> <strong id="dashboardNewsCount">0</strong></span>
-                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -3571,7 +3571,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     };
     </script>
     <script src="../js/page-tools.js?v=<?php echo filemtime(__DIR__ . '/../js/page-tools.js'); ?>"></script>
-    <?php if ($aiFeaturesEnabled): ?>
+    <?php if ($aiFeaturesEnabled && $isAdminUser): ?>
     <script>window.NB_SEO_BULK_QUERY = <?php echo json_encode(array_intersect_key($_GET, array_flip(['seoBulk','seoKind','seoMode','seoType','seoLang','seoStatus'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
     <link rel="stylesheet" href="../css/seo-bulk.css?v=<?php echo filemtime(__DIR__ . '/../css/seo-bulk.css'); ?>">
     <script src="../js/seo-bulk.js?v=<?php echo filemtime(__DIR__ . '/../js/seo-bulk.js'); ?>"></script>

@@ -772,16 +772,18 @@ switch ($action) {
             $filename = $explicitFilename;
 
             if ($replaceMode && file_exists(IMAGES_PATH . $filename)) {
-                if (!is_dir(IMAGES_TRASH_PATH)) {
-                    mkdir(IMAGES_TRASH_PATH, 0755, true);
+                if (!is_dir(IMAGES_TRASH_PATH) && !@mkdir(IMAGES_TRASH_PATH, 0755, true) && !is_dir(IMAGES_TRASH_PATH)) {
+                    jsonResponse(false, null, 'Could not back up existing image before replacing');
                 }
                 $folder = trim(str_replace('\\', '/', dirname($filename)), '.');
                 $backupName = ($folder !== '' ? $folder . '/' : '') . pathinfo($filename, PATHINFO_FILENAME) . '_' . date('Y-m-d_His') . '.' . $extension;
                 $backupDirectory = dirname(IMAGES_TRASH_PATH . $backupName);
-                if (!is_dir($backupDirectory)) {
-                    mkdir($backupDirectory, 0755, true);
+                if (!is_dir($backupDirectory) && !@mkdir($backupDirectory, 0755, true) && !is_dir($backupDirectory)) {
+                    jsonResponse(false, null, 'Could not back up existing image before replacing');
                 }
-                rename(IMAGES_PATH . $filename, IMAGES_TRASH_PATH . $backupName);
+                if (!@rename(IMAGES_PATH . $filename, IMAGES_TRASH_PATH . $backupName)) {
+                    jsonResponse(false, null, 'Could not back up existing image before replacing');
+                }
             } elseif (!$replaceMode && file_exists(IMAGES_PATH . $filename)) {
                 $filename = uniqueMediaRelativePath(IMAGES_PATH, $filename);
             }

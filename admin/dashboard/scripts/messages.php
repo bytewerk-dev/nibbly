@@ -362,6 +362,8 @@
         ` : '';
 
         document.getElementById('mailDetailTitle').textContent = mail.occasion;
+        const safeMailtoHref = escapeHtml(String(mail.email || '').replace(/[\s"'<>]/g, ''));
+        const safeTelHref = escapeHtml(String(mail.phone || '').replace(/[^\d+().\-\s,*#]/g, ''));
         document.getElementById('mailDetailContent').innerHTML = `
             <div class="mail-detail-row">
                 <label>${t('mails.form')}</label>
@@ -377,12 +379,12 @@
             </div>
             <div class="mail-detail-row">
                 <label>${t('mails.email')}</label>
-                <span><a href="mailto:${escapeHtml(mail.email)}">${escapeHtml(mail.email)}</a></span>
+                <span><a href="mailto:${safeMailtoHref}">${escapeHtml(mail.email)}</a></span>
             </div>
             ${mail.phone ? `
             <div class="mail-detail-row">
                 <label>${t('mails.phone')}</label>
-                <span><a href="tel:${escapeHtml(mail.phone)}">${escapeHtml(mail.phone)}</a></span>
+                <span><a href="tel:${safeTelHref}">${escapeHtml(mail.phone)}</a></span>
             </div>
             ` : ''}
             ${mail.date ? `

@@ -3,6 +3,24 @@
     'use strict';
     // The rich text fields themselves (Visual / Code editor, sanitizer, code field) live in js/rich-editor.js
     const { richEditor, inlineEditor } = window.NbRichEditor;
+    // Keep the entire inspector reachable even before it reaches its sticky position.
+    let sidebarFrame = 0;
+    function fitSidebars() {
+        if (sidebarFrame) return;
+        sidebarFrame = requestAnimationFrame(() => {
+            sidebarFrame = 0;
+            if (window.innerWidth <= 850) return;
+            document.querySelectorAll('.nb-writing-view .nb-page-sidebar').forEach(aside => {
+                if (!aside.getClientRects().length) return;
+                const top = Math.max(aside.getBoundingClientRect().top, parseFloat(getComputedStyle(aside).top) || 0);
+                const height = Math.max(160, Math.floor(window.innerHeight - top - 16)) + 'px';
+                if (aside.style.getPropertyValue('--nb-sidebar-available') !== height) aside.style.setProperty('--nb-sidebar-available', height);
+            });
+        });
+    }
+    window.addEventListener('resize', fitSidebars);
+    document.addEventListener('scroll', fitSidebars, {capture:true, passive:true});
+    new MutationObserver(fitSidebars).observe(document.getElementById('adminMain'), {childList:true, subtree:true});
     function details(label, className = '') {
         const el = document.createElement('details');
         el.className = 'nb-page-details ' + className;
@@ -29,9 +47,29 @@
         const imageAlt = fieldOf('[data-path="imageAlt"]'); if (imageAlt) imagePanel.append(imageAlt);
         const basicsPanel = sidePanel(t('editor.page_settings'), 'nb-page-basics');
         const address = fieldOf('.ce-address-row'); if (address) basicsPanel.append(address);
-        const accessPanel = sidePanel(t('editor.settings_access'), 'nb-page-access');
-        const access = fieldOf('.ce-visibility-grid'); if (access) accessPanel.append(access);
-        nav.after(...[imagePanel, basicsPanel, accessPanel].filter(p => p.children.length > 1));
+        const access = fieldOf('.ce-visibility-grid');
+        if (access) {
+            const save = nav.closest('.nb-page-sidebar').querySelector('.nb-page-save');
+            const status = access.querySelector('#pageVisibilityStatus');
+            status.closest('label').hidden = true;
+            access.classList.add('nb-page-access-fields'); access.id = 'pagePrivateFields';
+            const privateLabel = document.createElement('label'); privateLabel.className = 'editor-checkbox-label nb-page-private';
+            privateLabel.title = t('editor.visibility_private');
+            const privateInput = document.createElement('input'); privateInput.type = 'checkbox'; privateInput.id = 'pagePrivate';
+            privateInput.setAttribute('aria-controls', access.id);
+            privateInput.checked = status.value === 'private';
+            const showPrivateFields = () => { access.hidden = status.value !== 'private'; privateInput.checked = !access.hidden; };
+            privateInput.addEventListener('change', () => {
+                status.value = privateInput.checked ? 'private' : 'public';
+                showPrivateFields();
+                status.dispatchEvent(new Event('input', {bubbles:true}));
+            });
+            status.addEventListener('input', showPrivateFields);
+            privateLabel.append(privateInput, document.createTextNode(t('filter.private')));
+            save.querySelector('.nb-page-publication-options').append(privateLabel);
+            save.append(access); showPrivateFields();
+        }
+        nav.after(...[imagePanel, basicsPanel].filter(p => p.children.length > 1));
 
         const meta = document.createElement('div'); meta.className = 'nb-page-meta';
         [['.ce-nav-checkboxes', t('editor.nav_locations')], ['#breadcrumbEditor', t('editor.breadcrumb')]].forEach(([selector, label]) => {
@@ -70,6 +108,16 @@
         }
         const actions = root.querySelector('.editor-header-right');
         if (actions) layout.querySelector('.nb-page-save-controls').append(actions);
+        layout.querySelector('.nb-page-publication-options')?.remove();
+        layout.querySelector('.nb-page-access-fields')?.remove();
+        const publicationOptions = document.createElement('div'); publicationOptions.className = 'nb-page-publication-options';
+        const draft = document.createElement('label'); draft.className = 'editor-checkbox-label nb-page-draft';
+        const draftInput = document.createElement('input'); draftInput.type = 'checkbox'; draftInput.id = 'pageDraft';
+        draftInput.checked = content.published === false;
+        draftInput.addEventListener('change', () => markDirty());
+        draft.append(draftInput, document.createTextNode(t('filter.draft')));
+        publicationOptions.append(draft);
+        layout.querySelector('.nb-page-save').append(publicationOptions);
         const toolsRow = layout.querySelector('.nb-page-tools-row');
         const tools = root.querySelector('[data-page-tools]'), undo = root.querySelector('.editor-undo-redo');
         if (tools) toolsRow.prepend(tools);

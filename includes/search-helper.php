@@ -176,7 +176,7 @@ function nibblySearchIndexBuild(): array {
         $data = json_decode((string)file_get_contents($file), true);
         if (!is_array($data)) continue;
         $visibility = is_array($data['visibility'] ?? null) ? $data['visibility'] : [];
-        if (($visibility['status'] ?? 'public') === 'private') continue;
+        if (($data['published'] ?? true) === false || ($visibility['status'] ?? 'public') === 'private') continue;
         $seo = is_array($data['seo'] ?? null) ? $data['seo'] : [];
         if (($seo['searchable'] ?? true) === false) continue;
         if (stripos((string)($seo['robots'] ?? ''), 'noindex') !== false) continue;
@@ -196,7 +196,7 @@ function nibblySearchIndexBuild(): array {
         ];
     }
     foreach (nibblyNewsAllPosts(true) as $post) {
-        if (!empty($post['hidden'])) continue;
+        if (!nibblyNewsIsSearchable($post)) continue;
         $slug = (string)($post['slug'] ?? '');
         if ($slug === '') continue;
         $lang = (string)($post['lang'] ?? $defaultLang);
@@ -391,9 +391,9 @@ function nibblySearchQuery(string $query, array $options = []): array {
     return $result;
 }
 
-/** Wrap every term occurrence in <mark>; the text is escaped first. */
+/** Wrap every term occurrence in <mark>; match raw text first so entities are never split. */
 function nibblySearchHighlight(string $text, array $terms): string {
-    $escaped = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+    $esc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
     $patterns = [];
     foreach ($terms as $variants) {
         foreach ($variants as $term) {
@@ -406,11 +406,18 @@ function nibblySearchHighlight(string $text, array $terms): string {
             if ($pattern !== '') $patterns[] = $pattern;
         }
     }
-    if (!$patterns) return $escaped;
+    if (!$patterns) return $esc($text);
     // "ae" in the folded term may be a single "ä" in the text; allow "e" to be optional after a/o/u
     $patterns = array_map(static fn($p) => preg_replace('/\[aäà-å\]\[eéè-ë\]/', '(?:[aäà-å][eéè-ë]|ä)', preg_replace('/\[oöò-ø\]\[eéè-ë\]/', '(?:[oöò-ø][eéè-ë]|ö)', preg_replace('/\[uüù-û\]\[eéè-ë\]/', '(?:[uüù-û][eéè-ë]|ü)', $p))), $patterns);
     usort($patterns, static fn($a, $b) => strlen($b) <=> strlen($a));
-    return preg_replace('/(' . implode('|', $patterns) . ')/iu', '<mark>$1</mark>', $escaped) ?? $escaped;
+    $parts = preg_split('/(' . implode('|', $patterns) . ')/iu', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($parts)) return $esc($text);
+    $out = '';
+    foreach ($parts as $index => $part) {
+        $safe = $esc($part);
+        $out .= ($index % 2 === 1 && $part !== '') ? '<mark>' . $safe . '</mark>' : $safe;
+    }
+    return $out;
 }
 
 /** A short text window around the first hit (excerpt first, then body), terms marked. */

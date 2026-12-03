@@ -1013,6 +1013,7 @@
         const logoutUrl = new URL(adminBaseUrl, window.location.origin);
         logoutUrl.searchParams.set('logout', '1');
         logoutUrl.searchParams.set('redirect', window.location.pathname + window.location.search + window.location.hash);
+        if (EditorConfig.csrfToken) logoutUrl.searchParams.set('csrf_token', EditorConfig.csrfToken);
         // The guide (Settings → Modules → Guide) opens in a new tab next to the page being edited
         const handbookHtml = window.NB_HANDBOOK_ENABLED === false ? '' : `
             <span class="admin-bar-divider admin-bar-divider--handbook" aria-hidden="true"></span>

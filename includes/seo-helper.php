@@ -18,22 +18,58 @@ function nibblySeoSettings(): array {
 }
 
 function nibblySeoBaseUrl(): string {
+    require_once __DIR__ . '/site-url.php';
     $settings = nibblySeoSettings();
-    $configured = trim((string)($settings['seo']['siteUrl'] ?? ''));
-    if ($configured !== '') {
-        return rtrim($configured, '/');
-    }
-    if (defined('NIBBLY_SITE_URL') && trim((string)NIBBLY_SITE_URL) !== '') {
-        return rtrim(trim((string)NIBBLY_SITE_URL), '/');
+    foreach ([
+        trim((string)($settings['seo']['siteUrl'] ?? '')),
+        defined('NIBBLY_SITE_URL') ? trim((string)NIBBLY_SITE_URL) : '',
+    ] as $configured) {
+        if ($configured === '') continue;
+        $origin = nibblySiteUrlOrigin($configured);
+        if ($origin !== '') {
+            $path = rtrim((string)(parse_url($configured, PHP_URL_PATH) ?? ''), '/');
+            return $origin . $path;
+        }
     }
 
-    $host = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '');
-    if ($host === '') {
-        return '';
+    $trusted = nibblyTrustedSiteOrigin();
+    if ($trusted !== '') {
+        return $trusted;
     }
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+
+    $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    return ($https ? 'https://' : 'http://') . $host;
+    $scheme = $https ? 'https' : 'http';
+
+    if (defined('NIBBLY_SITE_DOMAIN')) {
+        $domain = trim((string)NIBBLY_SITE_DOMAIN);
+        if ($domain !== '' && !in_array($domain, ['0.0.0.0', '*', '_'], true)) {
+            $origin = nibblySiteUrlOrigin($scheme . '://' . $domain);
+            if ($origin !== '') return $origin;
+        }
+    }
+
+    $serverName = trim((string)($_SERVER['SERVER_NAME'] ?? ''));
+    if ($serverName !== '' && !in_array($serverName, ['0.0.0.0', '*', '_'], true)
+        && preg_match('/^(?:\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::[0-9]{1,5})?$/i', $serverName)) {
+        $hasPort = str_starts_with($serverName, '[')
+            ? preg_match('/\]:\d+$/', $serverName) === 1
+            : str_contains($serverName, ':');
+        $hostPort = $serverName;
+        if (!$hasPort) {
+            $portRaw = $_SERVER['SERVER_PORT'] ?? '';
+            if (is_scalar($portRaw) && preg_match('/^[0-9]{1,5}$/', (string)$portRaw)) {
+                $port = (int)$portRaw;
+                if ($port > 0 && $port <= 65535 && !(($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443))) {
+                    $hostPort .= ':' . $port;
+                }
+            }
+        }
+        $origin = nibblySiteUrlOrigin($scheme . '://' . $hostPort);
+        if ($origin !== '') return $origin;
+    }
+
+    return '';
 }
 
 function nibblySeoPageUrl(string $lang, string $slug): string {
@@ -355,7 +391,7 @@ function nibblySeoRenderablePages(): array {
         if (!is_array($data)) continue;
         $visibility = is_array($data['visibility'] ?? null) ? $data['visibility'] : [];
         $seo = is_array($data['seo'] ?? null) ? $data['seo'] : [];
-        if (($visibility['status'] ?? 'public') === 'private') continue;
+        if (($data['published'] ?? true) === false || ($visibility['status'] ?? 'public') === 'private') continue;
         if (($seo['sitemap'] ?? true) === false) continue;
         if (stripos(nibblySeoRobots($seo, $visibility), 'noindex') !== false) continue;
         $lang = $page['lang'];
@@ -374,7 +410,7 @@ function nibblySeoRenderablePages(): array {
     $newsLanguages = [];
     $newsIndex = nibblyNewsPostMetaIndex();
     foreach ($newsIndex as $post) {
-        if (!empty($post['hidden'])) continue;
+        if (!nibblyNewsInSitemap($post)) continue;
         $slug = trim((string)($post['slug'] ?? ''));
         if ($slug === '') continue;
         $lang = trim((string)($post['lang'] ?? $defaultLang));
@@ -391,7 +427,7 @@ function nibblySeoRenderablePages(): array {
     if (nibblyNewsSettings()['archive']['base'] !== '') {
         foreach (array_keys($newsLanguages) as $lang) {
             foreach (nibblyNewsCategories() as $category) {
-                $used = array_filter($newsIndex, static fn($post) => empty($post['hidden']) && ($post['lang'] ?? $defaultLang) === $lang && nibblyNewsPostMatchesFilters($post, ['category' => $category['slug']]));
+                $used = array_filter($newsIndex, static fn($post) => nibblyNewsInSitemap($post) && ($post['lang'] ?? $defaultLang) === $lang && nibblyNewsPostMatchesFilters($post, ['category' => $category['slug']]));
                 if (!$used) continue;
                 $pages[] = ['lang' => $lang, 'slug' => ltrim(nibblyNewsArchiveUrl('category', $category['slug'], $lang), '/'),
                     'url' => rtrim(nibblySeoBaseUrl(), '/') . nibblyNewsArchiveUrl('category', $category['slug'], $lang),

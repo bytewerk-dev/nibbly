@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 require_once dirname(__DIR__, 2) . '/includes/page-tools.php';
 require_once dirname(__DIR__, 2) . '/includes/search-helper.php';
+require_once dirname(__DIR__, 2) . '/includes/page-directory.php';
 
 // Page-level settings follow the same authenticated editor permissions as page saves.
 $key = trim((string)($_POST['contentPage'] ?? $_GET['contentPage'] ?? ''));
@@ -49,8 +50,10 @@ $rendered = nibblyPageToolsRenderedFacts((string)($_POST['rendered'] ?? $_GET['r
 $health = nibblyPageToolsRenderedHealth($health, $rendered);
 if ($action === 'load-page-tools' || $isWrite) {
     $ai = nibblyAiLoadSettings(true);
+    $contentType = is_string($data['contentType'] ?? null) && $data['contentType'] !== '' ? $data['contentType'] : 'page';
+    $typeDef = nibblyPageTypes()[$contentType] ?? [];
     jsonResponse(true, ['contentPage'=>$key,'revision'=>$revision,'title'=>$data['title'] ?? $key,'lang'=>$lang,'isNews'=>$isNews,'metadata'=>nibblyPageToolsMetadata($data),'effectiveSeo'=>array_intersect_key($seoContext,array_flip(['title','description','ogTitle','ogDescription'])),'health'=>$health,'seoNotes'=>nibblyPageToolsSeoNotes($key),'segmentCount'=>count($segments),'imageSupported'=>!isset($data['image']) || is_string($data['image']),
-        'suggestImage'=>$isNews || in_array($data['contentType'] ?? '', ['topic','article','publication','expert-info','event'],true),
+        'suggestImage'=>$isNews || (isset($typeDef['suggestImage']) ? (bool)$typeDef['suggestImage'] : (array_key_exists('image', $data) || $contentType !== 'section')),
         'ai'=>dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['hasApiKey']) && !empty($ai['features']['seoTextGeneration']) && nibblyCopilotCan('suggestField'),
         'canApply'=>nibblyCopilotCan('applyField'), 'canGenerateImage'=>isAdmin() && dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['features']['imageGeneration']) && !empty($ai['imageServiceStatus']['active']['usable'])]);
 }

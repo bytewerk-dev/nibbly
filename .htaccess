@@ -26,6 +26,12 @@ Options -MultiViews
     Deny from all
 </FilesMatch>
 
+# Deny access to backup, original, old, and editor swap files
+<FilesMatch "(?i)\.(orig|bak|old|swp)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
 # Deny access to JSON content files, backups, trash directories and the local working folder
 RewriteRule ^(content|backups|tests|cli|local-only|not-for-git)/ - [F,L,NC]
 RewriteRule (^|/)[^/]*-trash(/|$) - [F,L,NC]

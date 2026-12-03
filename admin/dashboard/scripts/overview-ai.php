@@ -395,6 +395,10 @@
         }
 
         target.innerHTML = chips.join('');
+        // Optional modules/user information may be absent. Size the grid from
+        // the rendered tiles so the border background never becomes an empty tile.
+        const units = target.children.length + target.querySelectorAll('.dashboard-status-chip--wide').length;
+        target.style.setProperty('--dashboard-status-units', String(Math.max(1, units)));
     }
 
     async function loadDashboardOverview() {
@@ -417,15 +421,11 @@
             var visitorsPeriod = document.getElementById('dashboardVisitorsPeriod');
             var visitsPeriod = document.getElementById('dashboardVisitsPeriod');
             var botCount = document.getElementById('dashboardBotCount');
-            var pageCount = document.getElementById('dashboardPageCount');
-            var newsCount = document.getElementById('dashboardNewsCount');
             if (viewsToday) viewsToday.textContent = analytics.todayViews || 0;
             if (viewsPeriod) viewsPeriod.textContent = analytics.periodViews || 0;
             if (visitorsPeriod) visitorsPeriod.textContent = analytics.periodVisitors || 0;
             if (visitsPeriod) visitsPeriod.textContent = analytics.periodVisits || 0;
             if (botCount) botCount.textContent = analytics.botRequests || 0;
-            if (pageCount) pageCount.textContent = data.pages || 0;
-            if (newsCount) newsCount.textContent = data.news || 0;
             renderDashboardStatus(data.status || {});
 
             renderDashboardTopPages(analytics.topPages || []);

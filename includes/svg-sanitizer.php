@@ -47,28 +47,84 @@ function nibblySanitizeSvgFile(string $path): bool {
     // Animation elements are kept unless they target an event handler or a hyperlink.
     $animationTags = ['set', 'animate', 'animatetransform', 'animatemotion'];
 
+    /** Strip CSS comments, @import, expression(), and external url() references from <style> blocks. */
+    $sanitizeCss = static function (string $css): string {
+        $css = preg_replace('/\/\*[\s\S]*?\*\//', '', $css) ?? '';
+        $css = preg_replace_callback('/\\\\([0-9a-f]{1,6})\s?/i', static function (array $m): string {
+            $code = hexdec($m[1]);
+            return ($code > 0 && $code <= 0x10ffff) ? (mb_chr($code, 'UTF-8') ?: '') : '';
+        }, $css) ?? $css;
+        $css = preg_replace('/@import\b[^;{}]*(?:;|$)/i', '', $css) ?? '';
+        $css = preg_replace('/expression\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/i', '', $css) ?? '';
+        $css = preg_replace_callback('/url\s*\(([^)]*)\)/i', static function (array $m): string {
+            $inner = trim($m[1], " \t\r\n\0\x0B\"'");
+            if ($inner !== '' && str_starts_with($inner, '#') && !preg_match('/[\x00-\x20\x7f]/', $inner)) {
+                return 'url(' . $inner . ')';
+            }
+            return '';
+        }, $css) ?? '';
+        return trim($css);
+    };
+
     // Strip event handlers, dangerous link targets and url() payloads from one element.
     $cleanAttributes = function (DOMElement $element): void {
+        $tag = strtolower($element->localName);
         foreach (iterator_to_array($element->attributes) as $attribute) {
             $name = strtolower($attribute->localName);
+            $nodeName = strtolower($attribute->nodeName);
             $value = (string)$attribute->value;
             if (str_starts_with($name, 'on')) { $element->removeAttributeNode($attribute); continue; }
-            if ($name === 'href' && !nibblySvgIsSafeHref($value)) { $element->removeAttributeNode($attribute); continue; }
-            // Paint/style properties can reference javascript: or data: via url(...).
-            if (in_array($name, ['style', 'filter', 'fill', 'stroke', 'mask', 'clip-path'], true)
-                && preg_match('/url\s*\(\s*["\']?\s*(javascript|data)\s*:/i', $value)) {
-                $element->removeAttributeNode($attribute);
+            if ($name === 'href' || $nodeName === 'xlink:href') {
+                $probe = preg_replace('/[\x00-\x20\x7f]+/', '', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $trimmedProbe = trim((string)$probe);
+                if (in_array($tag, ['image', 'use'], true)) {
+                    if ($trimmedProbe !== '' && preg_match('/^(?:[a-z][a-z0-9+.\-]*:|\/\/)/i', $trimmedProbe)) {
+                        $element->removeAttributeNode($attribute);
+                        continue;
+                    }
+                } elseif (!nibblySvgIsSafeHref($value)) {
+                    $element->removeAttributeNode($attribute);
+                    continue;
+                }
+            }
+            // Paint/style properties must never reference external/active url() targets or CSS expressions.
+            if (in_array($name, ['style', 'filter', 'fill', 'stroke', 'mask', 'clip-path'], true)) {
+                $cssProbe = preg_replace('/\/\*[\s\S]*?\*\//', '', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $cssProbe = preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/', '', (string)$cssProbe);
+                $cssProbe = preg_replace_callback('/\\\\([0-9a-f]{1,6})\s?/i', static function (array $m): string {
+                    $code = hexdec($m[1]);
+                    return ($code > 0 && $code <= 0x10ffff) ? (mb_chr($code, 'UTF-8') ?: '') : '';
+                }, (string)$cssProbe);
+                $cssProbe = str_replace('\\', '', (string)$cssProbe);
+                if (preg_match('/url\s*\(\s*["\']?\s*(?:https?:|\/\/|javascript:|data:)/i', $cssProbe)
+                    || ($name === 'style' && preg_match('/(?:@import\b|expression\s*\()/i', $cssProbe))) {
+                    $element->removeAttributeNode($attribute);
+                }
             }
         }
     };
 
-    $walk = function (DOMNode $node) use (&$walk, $removeTags, $animationTags, $cleanAttributes): void {
+    $walk = function (DOMNode $node) use (&$walk, $removeTags, $animationTags, $cleanAttributes, $sanitizeCss): void {
         foreach (iterator_to_array($node->childNodes) as $child) {
             if ($child instanceof DOMProcessingInstruction) { $node->removeChild($child); continue; }
             if (!$child instanceof DOMElement) continue;
 
             $tag = strtolower($child->localName);
             if (in_array($tag, $removeTags, true)) { $node->removeChild($child); continue; }
+
+            if ($tag === 'style') {
+                $cleanAttributes($child);
+                $cleanedCss = $sanitizeCss($child->textContent);
+                if ($cleanedCss === '') {
+                    $node->removeChild($child);
+                    continue;
+                }
+                while ($child->firstChild) {
+                    $child->removeChild($child->firstChild);
+                }
+                $child->appendChild($child->ownerDocument->createTextNode($cleanedCss));
+                continue;
+            }
 
             // SMIL that animates onload/href can inject script; drop the whole element.
             if (in_array($tag, $animationTags, true)) {

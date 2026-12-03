@@ -7,6 +7,7 @@
     const DEFAULT_LANG = '<?php echo defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en'; ?>';
     let eventsData = null;
     let eventsLoaded = false;
+    let eventsRevision = '';
     let currentEventIndex = null;
     let eventSavedState = '';
     const EVENT_TRANSLATABLE = ['title', 'location', 'description', 'admission'];
@@ -94,6 +95,7 @@
             if (trash?.success) eventsTrashCount = (trash.data || []).length;
             if (result.success) {
                 eventsData = result.data;
+                eventsRevision = result.data?.revision || result.revision || '';
                 renderEventsList();
             } else {
                 showToast(result.message, 'error');
@@ -252,6 +254,7 @@
 
     function openEventEditor(index) {
         currentEventIndex = index;
+        updateDashboardHash('events', eventsData.events[index].id ? encodeURIComponent(eventsData.events[index].id) : 'new');
         document.getElementById('eventsListView').style.display = 'none';
         document.getElementById('eventsEditorView').style.display = '';
 
@@ -287,14 +290,28 @@
 
     }
 
+    function resetEventUnsavedState() {
+        if (currentEventIndex !== null && eventsData?.events?.[currentEventIndex] && !eventsData.events[currentEventIndex].id) {
+            eventsData.events.splice(currentEventIndex, 1);
+            renderEventsList();
+        }
+        currentEventIndex = null;
+        eventSavedState = '';
+    }
+
     function closeEventEditor() {
+        updateDashboardHash('events', '');
         document.getElementById('eventsEditorView').style.display = 'none';
         document.getElementById('eventsListView').style.display = '';
-        currentEventIndex = null;
+        resetEventUnsavedState();
     }
 
     function eventHasUnsavedChanges() {
-        return currentEventIndex !== null && JSON.stringify(collectEventData(currentEventIndex)) !== eventSavedState;
+        const view = document.getElementById('eventsEditorView');
+        return currentEventIndex !== null
+            && !!view && view.style.display !== 'none'
+            && !!eventsData?.events?.[currentEventIndex]
+            && JSON.stringify(collectEventData(currentEventIndex)) !== eventSavedState;
     }
 
     function saveCurrentEvent() {
@@ -448,16 +465,31 @@
             const formData = new FormData();
             formData.append('action', 'save-event');
             formData.append('event', JSON.stringify(event));
+            if (eventsRevision) {
+                formData.append('revision', eventsRevision);
+            }
             formData.append('csrf_token', CSRF_TOKEN);
 
             const response = await fetch('api.php', { method: 'POST', body: formData });
             const result = await response.json();
 
+            if (response.status === 409 || result.data?.conflict) {
+                const msg = t('toast.conflict_reload');
+                showToast(msg !== 'toast.conflict_reload' ? msg : (result.message || 'This entry changed in the meantime. Reload before saving.'), 'error');
+                return false;
+            }
+
             if (result.success) {
                 showToast(result.message || t('toast.events_saved'), 'success');
+                eventsRevision = result.data?.revision || result.revision || eventsRevision;
                 // Reload data, then return to list view
                 const reload = await fetch('api.php?action=load-events').then(r => r.json());
-                if (reload.success) eventsData = reload.data;
+                if (reload.success) {
+                    eventsData = reload.data;
+                    eventsRevision = reload.data?.revision || reload.revision || eventsRevision;
+                }
+                currentEventIndex = null;
+                eventSavedState = '';
                 closeEventEditor();
                 renderEventsList();
                 return true;
@@ -509,12 +541,21 @@
         const formData = new FormData();
         formData.append('action', 'delete-event');
         formData.append('id', event.id);
+        if (eventsRevision) {
+            formData.append('revision', eventsRevision);
+        }
         formData.append('csrf_token', CSRF_TOKEN);
 
         fetch('api.php', { method: 'POST', body: formData })
-            .then(r => r.json())
-            .then(result => {
+            .then(async r => ({ status: r.status, result: await r.json() }))
+            .then(({ status, result }) => {
+                if (status === 409 || result.data?.conflict) {
+                    const msg = t('toast.conflict_reload');
+                    showToast(msg !== 'toast.conflict_reload' ? msg : (result.message || 'This entry changed in the meantime. Reload before saving.'), 'error');
+                    return;
+                }
                 if (result.success) {
+                    eventsRevision = result.data?.revision || result.revision || eventsRevision;
                     showToast(t('toast.event_trashed'), 'success');
                     if (currentEventIndex !== null) closeEventEditor();
                     loadEventsEditor();

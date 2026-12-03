@@ -6,7 +6,8 @@ function nibblySeoBulkPhp(): ?string {
     if (!is_file($php) || !is_executable($php)) return null;
     return $php;
 }
-function nibblySeoBulkBatch(array &$job, array $indexes): void {
+function nibblySeoBulkBatch(array &$job, array $indexes, string $user = ''): void {
+    $workerUser = $user !== '' ? $user : (string)($job['user'] ?? $_SESSION['admin_username'] ?? '');
     if (!$indexes || count($indexes)>10 || count(array_unique($indexes))!==count($indexes)) throw new RuntimeException('Choose 1–10 rows');
     foreach ($indexes as $i) if (!is_int($i) || !isset($job['rows'][$i])) throw new RuntimeException('Invalid row');
     $php=nibblySeoBulkPhp();
@@ -21,7 +22,7 @@ function nibblySeoBulkBatch(array &$job, array $indexes): void {
             $pipes=[];
             $process=@proc_open([$php,dirname(__DIR__,2).'/cli/seo-bulk-worker.php'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,dirname(__DIR__,2));
             if (!is_resource($process)) { $job['rows'][$i]['status']='error'; $job['rows'][$i]['error']='Could not start AI worker'; nibblySeoBulkStore($job); continue; }
-            $payload=json_encode(['task'=>$job['task'] ?? 'seo','mode'=>$job['mode'],'fields'=>$job['fields'],'row'=>$job['rows'][$i],'user'=>(string)($_SESSION['admin_username'] ?? '')],JSON_THROW_ON_ERROR);
+            $payload=json_encode(['task'=>$job['task'] ?? 'seo','mode'=>$job['mode'],'fields'=>$job['fields'],'row'=>$job['rows'][$i],'user'=>$workerUser],JSON_THROW_ON_ERROR);
             fwrite($pipes[0],$payload); fclose($pipes[0]);
             stream_set_blocking($pipes[1],false); stream_set_blocking($pipes[2],false);
             $workers[$i]=['process'=>$process,'pipes'=>$pipes,'out'=>'','started'=>microtime(true)];

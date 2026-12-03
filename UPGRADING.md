@@ -3,6 +3,20 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.13.3 to 2.14.0
+
+Feature, editor-workflow, and security hardening release. Existing content and backups remain compatible without manual migration.
+
+1. **Deploy the complete core**, including the updated `.htaccess` and `router.php` rules blocking `local-only/` and plaintext backup extensions (`*.orig`, `*.bak`, `*.old`, `*.swp`) as well as all 9 completed language files under `admin/lang/`. Remove any leftover `*.orig` or temporary backup files from your webroot before deploying.
+2. **Configuration defaults (`admin/config.example.php`):** `NIBBLY_DEV_LOGIN` and `NIBBLY_LOCAL_TOOLS` now default to `false`. For local development machines that rely on passwordless dev login or Finder/Explorer integration, set them explicitly to `true` in your local `admin/config.php` only—never in production. Ensure `NIBBLY_SITE_URL` or `Settings → Search engines → Site URL` is configured on live sites so sitemap, feed, and OAuth callback URLs never depend on request headers.
+3. **Click-to-activate external embeds:** Custom templates that do not include `includes/footer.php` must include `css/video-player.css` and `js/video-player.js` so deferred YouTube, Vimeo, and SoundCloud placeholders activate on click.
+4. **Admin API updates:**
+   - `load-settings` and `save-settings` now omit plaintext `email.smtpPassword` and `backup.web_cron_token`, returning `email.hasSmtpPassword` and `backup.hasWebCronToken` booleans instead.
+   - `load-news-post`, `save-news`, `toggle-news-status`, `load-events`, `save-event`, and `delete-event` now return `revision` hashes and validate posted `revision` tokens (`HTTP 409` on conflict).
+   - Authenticated `?logout=1` requests now require a valid `csrf_token` query/POST parameter.
+   - `seo-bulk-*` job creation/execution/application actions require administrator role (`editor` users retain read-only catalog visibility).
+5. **Custom news templates:** Templates calling `nibblyNewsFindPost($slug, $lang)` directly can pass `, nibblyAccessIsLoggedIn()` as the third argument to allow signed-in administrators/editors to preview `hidden: true` draft posts.
+
 ## Upgrading from 2.13.2 to 2.13.3
 
 Small release with editor additions; all of them are optional and backwards compatible. No data

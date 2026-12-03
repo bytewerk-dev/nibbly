@@ -3034,6 +3034,7 @@
     "directory.no_parent": "No parent page",
     "directory.settings": "Section & content type",
     "directory.parent_hint": "Assignment defines the editorial hierarchy. The page address stays unchanged.",
+    "directory.related_hint": "Also show in filtered and automatic content lists.",
     "directory.related": "Additional sections",
     "directory.toggle": "Expand/collapse {label}",
     "directory.children": "Children of {label}",
@@ -3307,5 +3308,9 @@
     "nav.view_post": "View post",
     "nav.view_event": "View event",
     "editor.leave_for_website": "You have unsaved changes. Do you really want to leave the editor and open the website? Your changes will be lost.",
-    "editor.leave_without_saving": "Leave without saving"
+    "editor.leave_without_saving": "Leave without saving",
+    "editor.leave_tab_confirm": "You have unsaved changes. Discard them and switch views?",
+    "toast.entry_not_found": "The entry was not found. The overview was opened.",
+    "toast.conflict_reload": "This entry changed in the meantime. Reload before saving.",
+    "seo_bulk.finished_with_issues": "Run completed with issues ({saved} saved, {issues} failed or changed). Please review the entries."
 }
