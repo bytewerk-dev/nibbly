@@ -438,7 +438,7 @@
                     </section>
                     <section class="nb-page-panel" aria-labelledby="newsTaxonomyTitle">
                         <h3 id="newsTaxonomyTitle">${escapeHtml(t('news.taxonomy_title'))}</h3>
-                        <span class="ce-field-label" id="newsCategoriesLabel">${escapeHtml(t('news.post_categories'))}</span>
+                        <span class="nb-news-categories-label" id="newsCategoriesLabel">${escapeHtml(t('news.post_categories'))}</span>
                         <div class="nb-news-categories" id="newsCategories" role="group" aria-labelledby="newsCategoriesLabel">
                             ${newsConfig.categories.length ? newsConfig.categories.map(category => `
                             <label class="editor-checkbox-label nb-news-category">
@@ -452,14 +452,11 @@
                             <datalist id="newsTagSuggestions">${Object.keys(newsConfig.tagCounts || {}).map(slug => `<option value="${escapeHtml(nbNewsTagLabel(slug))}"></option>`).join('')}</datalist>
                             <small class="form-hint">${escapeHtml(t('news.post_tags_hint'))}</small>
                         </div>
-                        <details class="nb-news-aside-panel">
-                            <summary>${escapeHtml(t('news.taxonomy_advanced'))}</summary>
-                            <div class="editor-form-row">
-                                <label for="newsFlags">${t('news.post_flags')}</label>
-                                <input type="text" id="newsFlags" class="editor-input" value="${escapeHtml((post.flags || []).join(', '))}" autocomplete="off">
-                                <small class="form-hint">${escapeHtml(t('news.post_flags_hint'))}</small>
-                            </div>
-                        </details>
+                        <div class="editor-form-row">
+                            <label for="newsFlags">${t('news.post_flags')}</label>
+                            <input type="text" id="newsFlags" class="editor-input" value="${escapeHtml((post.flags || []).join(', '))}" autocomplete="off">
+                            <small class="form-hint">${escapeHtml(t('news.post_flags_hint'))}</small>
+                        </div>
                     </section>
                     <section class="nb-page-panel" aria-labelledby="newsImageTitle">
                         <h3 id="newsImageTitle">${t('news.post_image')}</h3>

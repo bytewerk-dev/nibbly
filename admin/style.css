@@ -13247,6 +13247,15 @@ html[data-theme-preset="pop"] .settings-subnav .settings-nav-group h3 {
     border-radius: 6px;
 }
 
+.nb-news-categories-label {
+    display: block;
+    text-align: left;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--nb-text-muted);
+    margin-bottom: var(--nb-space-1);
+}
+
 .nb-news-categories {
     display: flex;
     flex-wrap: wrap;
