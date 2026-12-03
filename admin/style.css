@@ -13224,6 +13224,10 @@ html[data-theme-preset="pop"] .settings-subnav .settings-nav-group h3 {
 }
 
 /* News settings: category table and the post address in the editor sidebar */
+#newsAddCategoryBtn {
+    margin-top: var(--nb-space-4);
+}
+
 .news-categories-table input.editor-input {
     width: 100%;
     min-width: 6rem;
