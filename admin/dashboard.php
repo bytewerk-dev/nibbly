@@ -225,7 +225,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <button class="btn btn-primary btn-sm" onclick="loadContent()"><?php echo t('btn.load'); ?></button>
         </div>
         <div class="topbar-actions">
-            <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" target="_blank" rel="noopener" hidden>
+            <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" rel="noopener" hidden>
                 <?php echo nbIcon('eye'); ?>
                 <span></span>
             </a>
@@ -595,7 +595,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         <button class="btn btn-secondary btn-sm" id="redoBtn" onclick="editorRedo()" title="<?php echo t('editor.redo'); ?>" disabled><?php echo nbIcon('redo', 14); ?></button>
                     </div>
                     <button class="btn btn-primary btn-sm" onclick="saveContent()"><?php echo t('btn.save'); ?></button>
-                    <a class="btn btn-secondary btn-sm" id="editorViewBtn" href="#" target="_blank" rel="noopener"><?php echo t('pages.view'); ?></a>
+                    <a class="btn btn-secondary btn-sm" id="editorViewBtn" href="#" rel="noopener"><?php echo t('nav.view_page'); ?></a>
                     <button class="btn btn-secondary btn-sm editor-trash-btn" id="editorTrashBtn" onclick="trashCurrentPage()"><?php echo nbIcon('trash', 14); ?> <span><?php echo t('editor.move_to_trash'); ?></span></button>
                 </div>
             </div>
@@ -703,7 +703,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </button>
                     <button class="btn btn-secondary btn-sm" onclick="closeEventEditor()"><?php echo t('btn.cancel'); ?></button>
                     <button class="btn btn-primary btn-sm" onclick="saveCurrentEvent()"><?php echo t('btn.save'); ?></button>
-                    <a class="btn btn-secondary btn-sm" id="eventViewBtn" href="#" target="_blank" rel="noopener" style="display:none"><?php echo t('pages.view'); ?></a>
+                    <a class="btn btn-secondary btn-sm" id="eventViewBtn" href="#" rel="noopener" style="display:none"><?php echo t('nav.view_event'); ?></a>
                 </div>
             </div>
             <div id="eventEditorBody">
@@ -808,7 +808,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 <div class="editor-header-right">
                     <span class="last-modified" id="newsLastModified"></span>
                     <button class="btn btn-primary btn-sm" onclick="savePost()"><?php echo t('btn.save'); ?></button>
-                    <a class="btn btn-secondary btn-sm" id="newsViewBtn" href="#" target="_blank" rel="noopener" style="display:none;"><?php echo t('news.view'); ?></a>
+                    <a class="btn btn-secondary btn-sm" id="newsViewBtn" href="#" rel="noopener" style="display:none;"><?php echo t('nav.view_post'); ?></a>
                     <button class="btn btn-secondary btn-sm editor-trash-btn" id="newsTrashBtn" onclick="trashCurrentPost()" style="display:none;"><?php echo nbIcon('trash', 14); ?> <span><?php echo t('editor.move_to_trash'); ?></span></button>
                 </div>
             </div>

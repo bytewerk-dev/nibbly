@@ -355,29 +355,28 @@
         });
     }
 
-    // "View" opens the saved page in a new tab. With unsaved changes it first offers to save,
-    // so nothing typed in the editor is lost and the tab shows what the editor shows.
+    // Native modified clicks keep the editor open and show the saved version elsewhere.
+    // Ordinary clicks switch to the frontend, after an explicit save/discard choice if dirty.
     function viewWithUnsavedCheck(event, link, hasChanges, save) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
         if (!hasChanges()) return;
         event.preventDefault();
         const url = link.href;
-        const openTab = () => { const tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; return tab; };
+        const navigate = destination => {
+            dashboardConfirmedLeave = true;
+            window.location.assign(destination);
+        };
         showModal(t('editor.view_unsaved_title'), t('editor.view_unsaved_text'), async function() {
-            // Open the tab inside the click, otherwise pop-up blockers stop it after the save
-            const tab = openTab();
             closeModal();
             if (await save()) {
                 // Saving can change a post's slug/date and therefore its public URL.
-                const savedUrl = link.href || url;
-                if (tab) tab.location.href = savedUrl; else window.open(savedUrl, '_blank', 'noopener');
-            } else if (tab) {
-                tab.close();
+                navigate(link.href || url);
             }
         }, {
             confirmText: t('editor.view_save_and_view'),
             confirmClass: 'btn btn-primary',
             altText: t('editor.view_saved_version'),
-            onAlt() { closeModal(); window.open(url, '_blank', 'noopener'); }
+            onAlt() { closeModal(); navigate(url); }
         });
     }
 
@@ -407,6 +406,7 @@
         if (context?.link) {
             link.href = context.link.href;
             link.querySelector('span').textContent = t(context.label);
+            context.link.textContent = t(context.label);
         } else {
             link.removeAttribute('href');
         }
@@ -432,26 +432,10 @@
     let dashboardConfirmedLeave = false;
     document.getElementById('topbarWebsiteView')?.addEventListener('click', event => {
         const context = dashboardViewContext();
-        if (!context?.dirty()) return;
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
-            viewWithUnsavedCheck(event, event.currentTarget, context.dirty, context.save);
-            return;
-        }
-        event.preventDefault();
-        const url = event.currentTarget.href;
-        showModal(t('editor.view_unsaved_title'), t('editor.leave_for_website'), () => {
-            closeModal();
-            dashboardConfirmedLeave = true;
-            window.location.assign(url);
-        }, {confirmText: t('editor.leave_without_saving'), confirmClass: 'btn btn-primary'});
+        if (context) viewWithUnsavedCheck(event, event.currentTarget, context.dirty, context.save);
     });
-    // Middle-click opens a new tab too; it must show the same unsaved-change choice.
-    document.addEventListener('auxclick', event => {
-        if (event.button !== 1) return;
-        const link = event.target.closest('#topbarContentView, #topbarWebsiteView, #editorViewBtn, #newsViewBtn, #eventViewBtn');
-        const context = link && dashboardViewContext();
-        if (context) viewWithUnsavedCheck(event, link.id === 'topbarContentView' ? context.link : link, context.dirty, context.save);
-    });
+    // Returning via browser history must restore the normal leave protection.
+    window.addEventListener('pageshow', () => { dashboardConfirmedLeave = false; });
     window.addEventListener('beforeunload', event => {
         if (!dashboardConfirmedLeave && dashboardViewContext()?.dirty()) {
             event.preventDefault();
