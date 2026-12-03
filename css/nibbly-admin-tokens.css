@@ -742,6 +742,8 @@
        pill-shaped chips in the primary and semantic colours. The preset pairs
        with Atkinson Hyperlegible Next and brings its own four-colour palette. */
     [data-theme-preset="pop"] {
+        /* Rich-text tabs and toolbar need separation from the tinted page canvas. */
+        --nb-rich-toolbar-tint: 26%;
         --nb-primary-src: var(--nb-base);
         /* Chrome: deep slate from the base hue; the gradient runs from the sidebar colour
            to a lighter step of it, so a custom sidebar colour keeps the gradient */

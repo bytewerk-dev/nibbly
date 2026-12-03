@@ -395,6 +395,10 @@
         }
 
         target.innerHTML = chips.join('');
+        // Optional modules/user information may be absent. Size the grid from
+        // the rendered tiles so the border background never becomes an empty tile.
+        const units = target.children.length + target.querySelectorAll('.dashboard-status-chip--wide').length;
+        target.style.setProperty('--dashboard-status-units', String(Math.max(1, units)));
     }
 
     async function loadDashboardOverview() {
@@ -417,15 +421,11 @@
             var visitorsPeriod = document.getElementById('dashboardVisitorsPeriod');
             var visitsPeriod = document.getElementById('dashboardVisitsPeriod');
             var botCount = document.getElementById('dashboardBotCount');
-            var pageCount = document.getElementById('dashboardPageCount');
-            var newsCount = document.getElementById('dashboardNewsCount');
             if (viewsToday) viewsToday.textContent = analytics.todayViews || 0;
             if (viewsPeriod) viewsPeriod.textContent = analytics.periodViews || 0;
             if (visitorsPeriod) visitorsPeriod.textContent = analytics.periodVisitors || 0;
             if (visitsPeriod) visitsPeriod.textContent = analytics.periodVisits || 0;
             if (botCount) botCount.textContent = analytics.botRequests || 0;
-            if (pageCount) pageCount.textContent = data.pages || 0;
-            if (newsCount) newsCount.textContent = data.news || 0;
             renderDashboardStatus(data.status || {});
 
             renderDashboardTopPages(analytics.topPages || []);
@@ -810,21 +810,47 @@
 
     // Load the live OpenRouter catalog through the server cache; the static
     // preset list stays as fallback when the request fails or is pending.
-    function loadOpenRouterModels() {
-        if (aiOpenRouterModelsCache || aiOpenRouterModelsLoading) return;
+    function aiOpenRouterModelStatus() {
+        if (aiCurrentProvider() !== 'openrouter') return;
+        var hint = aiById('aiModelsHint');
+        var data = aiOpenRouterModelsCache;
+        if (!hint || !data) return;
+        var date = new Date(data.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined);
+        hint.textContent = t(data.cached ? 'ai.openrouter_models_cached' : 'ai.openrouter_models_updated', {
+            count: data.textModels.length, date: date
+        });
+    }
+
+    function loadOpenRouterModels(force) {
+        if (aiOpenRouterModelsLoading) return;
+        if (aiOpenRouterModelsCache && !force) { aiOpenRouterModelStatus(); return; }
         aiOpenRouterModelsLoading = true;
+        var button = aiById('aiRefreshModelsBtn');
+        if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+        if (aiCurrentProvider() === 'openrouter') aiById('aiModelsHint').textContent = t('ai.models_loading');
         var formData = new FormData();
         formData.append('action', 'ai-openrouter-models');
         formData.append('csrf_token', CSRF_TOKEN);
-        fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
+        if (force) formData.append('refresh', '1');
+        return fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
             .then(function(response) { return response.json(); })
             .then(function(result) {
-                if (!result.success || !result.data) return;
+                if (!result.success || !Array.isArray(result.data?.textModels) || !Array.isArray(result.data?.imageModels)) {
+                    throw new Error(result.message || t('ai.openrouter_models_invalid'));
+                }
                 aiOpenRouterModelsCache = result.data;
                 applyOpenRouterModels();
+                aiOpenRouterModelStatus();
             })
-            .catch(function() { /* keep static fallback */ })
-            .finally(function() { aiOpenRouterModelsLoading = false; });
+            .catch(function(error) {
+                if (aiCurrentProvider() === 'openrouter') {
+                    aiById('aiModelsHint').textContent = t('ai.openrouter_models_failed', { message: error.message });
+                }
+            })
+            .finally(function() {
+                aiOpenRouterModelsLoading = false;
+                if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+            });
     }
 
     function applyOpenRouterModels() {
@@ -834,7 +860,10 @@
             AI_TEXT_MODEL_PRESETS.openrouter.suggestions = data.textModels.map(function(model) { return model.id; });
         }
         if (Array.isArray(data.imageModels) && data.imageModels.length) {
-            AI_IMAGE_MODEL_OPTIONS.openrouter = data.imageModels.map(function(model) {
+            // Also filter older cached catalogs before populating either image picker.
+            AI_IMAGE_MODEL_OPTIONS.openrouter = data.imageModels.filter(function(model) {
+                return !/^openrouter\/auto(?:$|[-:])/i.test(model.id);
+            }).map(function(model) {
                 return { value: model.id, label: model.name || model.id };
             });
         }
@@ -1142,6 +1171,10 @@
     }
 
     function updateAiModelPlaceholders(provider) {
+        var refreshButton = aiById('aiRefreshModelsBtn');
+        if (refreshButton) refreshButton.hidden = provider !== 'openrouter';
+        var modelToolbar = aiById('aiModelToolbar');
+        if (modelToolbar) modelToolbar.hidden = provider !== 'openrouter';
         var preset = aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
         var chatInput = aiById('aiChatModel');
         var textInput = aiById('aiTextModel');
@@ -1158,13 +1191,43 @@
         }
     }
 
+    var AI_IMPORTANT_VENDORS = ['anthropic', 'openai', 'google', 'mistralai'];
+    function aiModelVendor(model) { return String(model).split('/')[0].toLowerCase(); }
+    function aiIsInteractiveModel(model) { return !/:batch(?:$|:)/i.test(String(model)); }
+    function aiModelVendorLabel(vendor) {
+        return ({ anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', mistralai: 'Mistral',
+            'meta-llama': 'Meta', 'x-ai': 'xAI', deepseek: 'DeepSeek', qwen: 'Qwen' })[vendor] || vendor;
+    }
+    function aiGroupModelSuggestions(models) {
+        // Preserve the catalog's newest-first order within each vendor.
+        var groups = new Map();
+        models.forEach(function(model) {
+            var vendor = aiModelVendor(model);
+            if (!groups.has(vendor)) groups.set(vendor, []);
+            groups.get(vendor).push(model);
+        });
+        return Array.from(groups.keys()).sort(function(a, b) {
+            var aRank = AI_IMPORTANT_VENDORS.indexOf(a), bRank = AI_IMPORTANT_VENDORS.indexOf(b);
+            if (aRank !== -1 || bRank !== -1) return (aRank === -1 ? 99 : aRank) - (bRank === -1 ? 99 : bRank);
+            return aiModelVendorLabel(a).localeCompare(aiModelVendorLabel(b));
+        }).flatMap(function(vendor) { return groups.get(vendor); });
+    }
+
     function aiModelSuggestions() {
         var provider = document.getElementById('aiProvider')?.value
             || (currentAiSettings && currentAiSettings.provider) || 'openai-compatible';
         var preset = AI_TEXT_MODEL_PRESETS[provider] || AI_TEXT_MODEL_PRESETS['openai-compatible'];
         // The provider's own list wins once it is loaded; the presets are the fallback.
-        if (provider !== 'openrouter' && aiLiveModels[provider] && aiLiveModels[provider].length) return aiLiveModels[provider].slice();
-        return preset.suggestions.slice();
+        var models = provider !== 'openrouter' && aiLiveModels[provider]?.length
+            ? aiLiveModels[provider].slice() : preset.suggestions.slice();
+        models = models.filter(aiIsInteractiveModel);
+        if (provider === 'openrouter') {
+            if (aiById('aiImportantVendorsOnly')?.checked !== false) {
+                models = models.filter(function(model) { return AI_IMPORTANT_VENDORS.includes(aiModelVendor(model)); });
+            }
+            return aiGroupModelSuggestions(models);
+        }
+        return models;
     }
 
     // Models the saved provider offers (GET /models through the server, admins only).
@@ -1210,52 +1273,119 @@
         var list = root.querySelector('.nb-combobox__list');
         if (!input || !list) return null;
         var activeIndex = -1;
-        var items = [];
+        var navigation = [];
+        var lastFilter = '';
+        var expandedVendors = new Map();
+        list.id = input.id + '-suggestions';
+        input.setAttribute('aria-controls', list.id);
 
         function close() {
             list.hidden = true;
             input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
             activeIndex = -1;
         }
 
         function select(value) {
             input.value = value;
+            expandedVendors.set(aiModelVendor(value), true);
             close();
             updateClearButton(input);
             input.dispatchEvent(new Event('change', { bubbles: true }));
             input.focus();
         }
 
-        function highlight(index) {
-            activeIndex = index;
-            Array.from(list.children).forEach(function(item, i) {
-                item.classList.toggle('is-active', i === index);
-                item.setAttribute('aria-selected', i === index ? 'true' : 'false');
-                if (i === index) item.scrollIntoView({ block: 'nearest' });
+        function updateNavigation() {
+            navigation = Array.from(list.querySelectorAll('.nb-combobox__group-label, .nb-combobox__option')).filter(function(item) {
+                return !item.closest('.nb-combobox__group-items[hidden]');
             });
         }
 
+        function highlight(index) {
+            activeIndex = index;
+            list.querySelectorAll('.is-active').forEach(function(item) { item.classList.remove('is-active'); });
+            list.querySelectorAll('.nb-combobox__option').forEach(function(item) { item.setAttribute('aria-selected', 'false'); });
+            var item = navigation[index];
+            if (item) {
+                item.classList.add('is-active');
+                if (item.classList.contains('nb-combobox__option')) item.setAttribute('aria-selected', 'true');
+                input.setAttribute('aria-activedescendant', item.id);
+                item.scrollIntoView({ block: 'nearest' });
+            } else input.removeAttribute('aria-activedescendant');
+        }
+
+        function expand(header, value) {
+            var body = document.getElementById(header.getAttribute('aria-controls'));
+            header.setAttribute('aria-expanded', String(value));
+            body.hidden = !value;
+            expandedVendors.set(header.dataset.vendor, value);
+            updateNavigation();
+            highlight(navigation.indexOf(header));
+        }
+
         function open(filterText) {
+            lastFilter = filterText;
+            var grouped = !root.hasAttribute('data-image-combobox') && aiCurrentProvider() === 'openrouter';
             var all = root.hasAttribute('data-image-combobox') ? aiImageServiceSuggestions() : aiModelSuggestions();
             var filter = String(filterText || '').trim().toLowerCase();
-            items = filter && all.indexOf(input.value.trim()) === -1
-                ? all.filter(function(model) { return model.toLowerCase().indexOf(filter) !== -1; })
-                : all;
+            var searching = !!filter && all.indexOf(input.value.trim()) === -1;
+            var items = searching ? all.filter(function(model) { return model.toLowerCase().indexOf(filter) !== -1; }) : all;
             if (!items.length) { close(); return; }
             list.innerHTML = '';
+            list.setAttribute('role', grouped ? 'tree' : 'listbox');
+            list.setAttribute('aria-label', input.labels?.[0]?.textContent || t('ai.model_label'));
+            input.setAttribute('aria-haspopup', grouped ? 'tree' : 'listbox');
+            var group = list, previousVendor = null;
             items.forEach(function(model, index) {
+                var vendor = aiModelVendor(model);
+                if (grouped && vendor !== previousVendor) {
+                    var container = document.createElement('div');
+                    container.className = 'nb-combobox__group';
+                    container.setAttribute('role', 'none');
+                    var heading = document.createElement('button');
+                    heading.type = 'button'; heading.tabIndex = -1;
+                    heading.id = list.id + '-vendor-' + index;
+                    heading.className = 'nb-combobox__group-label';
+                    heading.setAttribute('role', 'treeitem');
+                    heading.setAttribute('aria-level', '1');
+                    heading.dataset.vendor = vendor;
+                    heading.textContent = aiModelVendorLabel(vendor);
+                    heading.setAttribute('aria-label', aiModelVendorLabel(vendor));
+                    group = document.createElement('div');
+                    group.id = heading.id + '-items';
+                    group.className = 'nb-combobox__group-items';
+                    group.setAttribute('role', 'group');
+                    group.setAttribute('aria-label', aiModelVendorLabel(vendor));
+                    heading.setAttribute('aria-controls', group.id);
+                    heading.setAttribute('aria-owns', group.id);
+                    var isOpen = searching || (expandedVendors.has(vendor) ? expandedVendors.get(vendor) : vendor === aiModelVendor(input.value));
+                    heading.setAttribute('aria-expanded', String(isOpen));
+                    group.hidden = !isOpen;
+                    heading.addEventListener('mousedown', function(event) { event.preventDefault(); });
+                    heading.addEventListener('click', function() {
+                        input.focus();
+                        expand(heading, heading.getAttribute('aria-expanded') !== 'true');
+                    });
+                    container.appendChild(heading); container.appendChild(group);
+                    list.appendChild(container);
+                    previousVendor = vendor;
+                }
                 var item = document.createElement('div');
+                item.id = list.id + '-model-' + index;
                 item.className = 'nb-combobox__option';
-                item.setAttribute('role', 'option');
+                item.setAttribute('role', grouped ? 'treeitem' : 'option');
+                if (grouped) item.setAttribute('aria-level', '2');
+                item.dataset.model = model;
                 item.textContent = model;
                 item.addEventListener('mousedown', function(event) {
                     event.preventDefault();
                     select(model);
                 });
-                list.appendChild(item);
+                group.appendChild(item);
             });
             list.hidden = false;
             input.setAttribute('aria-expanded', 'true');
+            updateNavigation();
             highlight(-1);
         }
 
@@ -1264,42 +1394,46 @@
             open(input.value);
         });
         input.addEventListener('keydown', function(event) {
+            var current = navigation[activeIndex];
+            var isHeader = current?.classList.contains('nb-combobox__group-label');
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
-                if (list.hidden) { open(input.value); return; }
-                var count = list.children.length;
-                if (!count) return;
+                if (list.hidden) open(input.value);
+                var count = navigation.length;
+                if (!count || list.hidden) return;
                 var next = event.key === 'ArrowDown'
                     ? (activeIndex + 1) % count
-                    : (activeIndex - 1 + count) % count;
+                    : (activeIndex < 0 ? count - 1 : (activeIndex - 1 + count) % count);
                 highlight(next);
-            } else if (event.key === 'Enter') {
-                if (!list.hidden && activeIndex >= 0 && items[activeIndex] !== undefined) {
+            } else if (event.key === 'Enter' && !list.hidden && current) {
+                event.preventDefault();
+                if (isHeader) expand(current, current.getAttribute('aria-expanded') !== 'true');
+                else select(current.dataset.model);
+            } else if (!list.hidden && current && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+                if (isHeader) {
                     event.preventDefault();
-                    select(items[activeIndex]);
+                    if (event.key === 'ArrowRight' && current.getAttribute('aria-expanded') === 'true') {
+                        if (navigation[activeIndex + 1]?.dataset.model) highlight(activeIndex + 1);
+                    } else expand(current, event.key === 'ArrowRight');
+                } else if (event.key === 'ArrowLeft' && current.closest('.nb-combobox__group')) {
+                    event.preventDefault();
+                    highlight(navigation.indexOf(current.closest('.nb-combobox__group').querySelector('.nb-combobox__group-label')));
                 }
             } else if (event.key === 'Escape' && !list.hidden) {
                 event.stopPropagation();
                 close();
             }
         });
-        input.addEventListener('blur', function() {
-            window.setTimeout(close, 120);
-        });
+        input.addEventListener('blur', function() { window.setTimeout(close, 120); });
         if (toggle) {
             toggle.addEventListener('mousedown', function(event) {
                 event.preventDefault();
                 loadProviderModels(false);
-                if (list.hidden) {
-                    input.focus();
-                    open('');
-                } else {
-                    close();
-                }
+                if (list.hidden) { input.focus(); open(''); }
+                else close();
             });
         }
-
-        return { refresh: function() { if (!list.hidden) open(input.value); } };
+        return { refresh: function() { if (!list.hidden) open(lastFilter); } };
     }
 
     document.querySelectorAll('[data-model-combobox]').forEach(function(root) {
@@ -1375,10 +1509,10 @@
         var id = aiImageServiceId();
         var entry = AI_IMG.services[id];
         if (!entry) return [];
-        if (entry.catalogModels) return (AI_IMAGE_MODEL_OPTIONS[id] || []).map(function(option) { return option.value; });
+        if (entry.catalogModels) return (AI_IMAGE_MODEL_OPTIONS[id] || []).map(function(option) { return option.value; }).filter(aiIsInteractiveModel);
         var ids = (entry.models || []).map(function(model) { return model.id; });
         ((aiLiveImageModels[id] || {}).models || []).forEach(function(model) { if (ids.indexOf(model.id) === -1) ids.push(model.id); });
-        return ids;
+        return ids.filter(aiIsInteractiveModel);
     }
 
     function aiLoadLiveImageModels(id, refresh) {

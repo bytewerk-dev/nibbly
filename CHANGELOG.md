@@ -9,16 +9,45 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-03
+
+### Added
+
+- Configurable editorial page directory (`includes/page-directory.php`, `admin/dashboard/scripts/page-directory.php`) with stable page identities, parent hierarchies, additional parent assignments (including leaf sections), custom content types, compact tree controls, scoped/global search, and direct entity routes (`#page/<key>`, `#news/<id>`, `#events/<id>`, `#people/<id>`).
+- Writing-focused page inspector sidebar (`admin/dashboard/scripts/page-writing.php`) with unified save/publication controls, independent `published: false` page drafts (alongside immediate inline private-page fields), list filtering by status, and full exclusion of drafts from public search, sitemap, menus, and content references.
+- Shared editorial page tools (`js/page-tools.js`, `admin/api/page-tools.php`) for proofreading, live rendered H1/SEO score health checks synced with the visual editor toolbar, SEO metadata editing, and featured image management—keeping local SEO assessment and image settings usable even when the AI module is disabled.
+- Resumable AI bulk SEO and content review (`js/seo-bulk.js`, `includes/ai/seo-bulk*.php`, `admin/api/seo-bulk.php`) restricted to administrators, with draft status classification, pre-write SHA-256 verification and per-file backups, conflict detection, and honest partial/error reporting.
+- Universal content-reference block and picker: filter pages/posts by type and sections/categories, inherit destination title/image, or override them per reference.
+- Site-owned `site-*` blocks with nested editable data, optional layout renderer, and neutral download/form examples. Content editor list reordering supports arrays and numbered objects while preserving pending edits. See `examples/site-modules/README.md`.
+- Click-to-activate embeds (`js/video-player.js`, `css/video-player.css`, YouTube/Vimeo/SoundCloud): external iframes and cookies load only after explicit visitor activation.
+- Activity-aware session renewal (`js/session-activity.js`) keeping long editing sessions alive across dashboard and visual editor while honoring configured idle expiry and rolling cookies.
+- Configurable thumbnails (`NbListThumbnails`) in pages, news, events, and people lists, plus complete translations across all 9 dashboard and editor languages (`en`, `de`, `cs`, `es`, `fr`, `it`, `pl`, `pt`, `tr`).
+
 ### Changed
 
-- News: large archives load faster. A post index (`nibblyNewsPostMetaIndex()`, cached in `content/news/.index-cache.json`) holds the metadata of every post; `loadNewsPosts()` filters, sorts and pages on it and reads only the posts it returns in full, so results stay the same (text, gallery, blocks included). Finding a post by slug, tag counts, the sitemap and the dashboard post list use the index as well. The index is rebuilt when a post file is added, removed or changed (count, modification time and size). Measured with 1,914 posts: a page of 13 posts in 17 ms instead of 82 ms, half the memory.
-- Media library: big libraries open faster. The listing reads the folders of originals and responsive sizes once instead of probing several files per image, and keeps its result in `content/.media-listing-cache.json` (not versioned) while the media folders are unchanged (a file added, removed or renamed changes its folder's time), for at most 10 minutes; writes through the admin API (media, AI, agent) clear it at once. AI labels and states are always read fresh. Measured on a shared host with 6,500 images: about 3.1 s before, a fraction of that on a rebuild, and a few hundred milliseconds from the cache.
+- Content-reference picker: page areas follow an expandable hierarchy, separately from post categories. An optional direct-children filter includes additional parent assignments; existing destinations remain intact when filters change.
+- Dashboard navigation and dirty-state protection: unified `switchTab()` prompts before discarding unsaved page, news, or event changes; contextual single frontend link (`#topbarWebsiteView` / content preview) opens in the same tab with save/discard protection.
+- Dashboard disclosures use right/down chevrons consistently across list items, sections, and native details panels, with keyboard-accessible controls.
+- News: large archives load via metadata index (`nibblyNewsPostMetaIndex()`, cached in `content/news/.index-cache.json`) without unnecessary cache rewrites on read-only listing; search indexing excludes posts marked `seo.sitemap: false`, `seo.searchable: false`, or `noindex`.
+- Media library: fast single-scan directory listing with `content/.media-listing-cache.json` invalidated automatically on writes, and verified backup creation before file replacement.
+- Editorial handbook: updated German/English instructions and screenshots for the page tree, search scope, content-type assignment, live content references, and sortable lists.
+
+### Security
+
+- **XSS & escaping:** `escapeHtml()` now escapes double and single quotes (`"` and `'`), form submission validation rejects quotes/angle brackets in `tel` fields, and `mailto:`/`tel:` dashboard links are sanitized before rendering.
+- **Draft & private page protection:** Prevented reentrant 404 recursion on `published: false` pages, enforced `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow` on unlocked private pages and signed-in previews (pages and hidden news), sanitized post-unlock `Location` redirects, and throttled repeated page-password attempts.
+- **Settings & secrets redaction:** `load-settings` and `save-settings` never return `email.smtpPassword` or `backup.web_cron_token` in plaintext (exposing boolean indicators `hasSmtpPassword` and `hasWebCronToken` instead).
+- **Backup & concurrency integrity:** Enforced pre-restore safety backups for `restore_mode=content` as well as `full`; added locks, backups, and optimistic revisions to `save-news`, `toggle-news-status`, `save-event`, `delete-event`, and `move-page` link rewrites; guaranteed unique event IDs for non-ASCII titles; removed plaintext `.orig`/`.bak`/`.old`/`.swp` and `local-only/` web exposure in `.htaccess` and `router.php`.
+- **Host/URI & SVG hardening:** Hardened `nibblySeoBaseUrl()` and backup OAuth callbacks against arbitrary `Host` header reflection, restricted `seo.canonical` to `http`/`https` schemes, stripped `@import`/external `url()`/`<style>` injection and external `<image>`/`<use>` `href` references from uploaded SVGs, required CSRF tokens on authenticated logout (`?logout=1`), changed `NIBBLY_DEV_LOGIN` and `NIBBLY_LOCAL_TOOLS` defaults in `admin/config.example.php` to `false`, and released session locks before `seo-bulk-batch` worker execution.
 
 ### Fixed
 
-- Visual editor: the block type picker (the "+" between sections) opens above fixed site headers and sticky bars instead of behind them.
-- Visual editor dialogs on sites with `color-scheme: dark`: the inputs (e.g. the alt text prompt) stayed dark grey under dark text and were hard to read. The dialogs now keep a light colour scheme and the prompt input a white background.
-- Media library, renaming with the reference scan: generated caches (`content/search-index.json`, hidden files like the post index) are no longer reported as places that use the file. Neither is the pixel-size cache `content/media-dimensions.json`, which named every image and so made every rename ask for confirmation.
+- Dashboard icon actions: square list/section controls matching button radius; shared trash icon on neutral surface.
+- Existing imported news posts without dates remain editable in the news editor; news gallery edits no longer pollute the page editor's `isDirty` flag.
+- Loading `includes/header.php` before `admin/config.php` now loads site config before initializing the session so custom `SESSION_LIFETIME` is respected on frontend pages.
+- Fixed PHP 8.5 null-offset deprecation in `nibblyPagePrepareNew()`, HTML entity corruption in `nibblySearchHighlight()`, missing `#siteHeader` null guard in `includes/footer.php`, and empty leaf section visibility in `relatedParents` selection.
+- Fixed `historyPresent` load-order dependency between `pages.php` and `media.php`, stale visual-editor dialog contrast on `color-scheme: dark` sites, and block picker z-index above fixed headers.
+- Media library rename reference scan skips generated cache files (`search-index.json`, `media-dimensions.json`, hidden index caches).
 
 ## [2.13.3] — 2026-11-30
 

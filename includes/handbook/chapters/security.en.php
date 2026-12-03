@@ -2,7 +2,7 @@
 <dl class="hb-fields">
   <div><dt>Strong password</dt><dd>At least 8 characters, with upper- and lower-case letters, a digit and a special character. If your password doesn't meet this, the dashboard shows a warning with a link to change it after you sign in.</dd></div>
   <div><dt>Your own account</dt><dd>Everyone gets their own account. Don't share passwords, not even within the team.</dd></div>
-  <div><dt>Signing out</dt><dd>Always sign out on other people's or shared computers. Without activity the session ends after one hour by itself.</dd></div>
+  <div><dt>Signing out</dt><dd>Always sign out on other people's or shared computers. Without activity the session ends after the configured period (one hour by default).</dd></div>
   <div><dt>Sign-in protection</dt><dd>Repeated failed attempts slow down and block sign-ins, see <?php echo $hb->ref('login'); ?>.</dd></div>
   <div><dt>Private pages</dt><dd>Password-protected pages and maintenance mode are blocked for search engines. Confidential material still doesn't belong on the website.</dd></div>
 </dl>

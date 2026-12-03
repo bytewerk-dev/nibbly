@@ -1,12 +1,13 @@
 {
     "version": 1,
-    "updatedAt": "2026-10-16",
+    "updatedAt": "2026-12-01",
     "note": "Known models per provider and host. Only models listed here get a reasoning-effort selection and a reasoning parameter in requests; unknown models and hosts are never sent one. Levels offered in the UI: low, medium, high.",
     "sources": [
         "https://developers.openai.com/api/docs/models",
         "https://developers.openai.com/api/docs/guides/reasoning",
         "https://platform.claude.com/docs/en/build-with-claude/effort",
-        "https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide"
+        "https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide",
+        "https://developers.openai.com/api/docs/guides/latest-model"
     ],
     "headroomTokens": {
         "low": 2000,
@@ -14,6 +15,27 @@
         "high": 8000
     },
     "models": [
+        {
+            "provider": "openai-compatible",
+            "host": "api.openai.com",
+            "model": "gpt-6.2-sol",
+            "label": "GPT-6.2 Sol",
+            "tier": "power",
+            "effort": {
+                "param": "openai",
+                "levels": [
+                    "low",
+                    "medium",
+                    "high"
+                ],
+                "recommended": {
+                    "chat": "medium",
+                    "text": "low"
+                },
+                "providerDefault": "medium"
+            },
+            "omitTemperature": true
+        },
         {
             "provider": "openai-compatible",
             "host": "api.openai.com",

@@ -4,6 +4,8 @@
 </div>
 <?php echo $hb->shot('adminbar.webp', 'Home page with the bar for signed-in users; Visual Editor and Handbook are marked', '<b>The bar for signed-in users.</b> In the middle, “Visual Editor” switches on edit mode; on the left, Dashboard and Handbook lead on.'); ?>
 
+<div class="hb-prose"><p>The toolbar’s <b>Page tools</b> also provides proofreading, SEO settings and the featured image with alternative text. Save pending editor changes first. See <?php echo $hb->ref('ai'); ?>.</p></div>
+
 <h3>Switching on edit mode</h3>
 <ol class="hb-steps">
   <li><span>On the website, go to the page you want to change and click <?php echo $hb->bar('Visual Editor', 'primary'); ?> at the top.</span></li>
@@ -30,6 +32,9 @@
 <?php echo $hb->shot('sections.webp', 'An image section in edit mode with its toolbar at the top right', '<b>A section’s toolbar.</b> The bar starts with the type name and a short hint (the title or first words of a text, the width of an image), then Edit, Hide, arrows, Merge or image tools, Delete and the handle for moving; post blocks have the same bar.'); ?>
 <?php echo $hb->note('Saved at once', 'When you add or delete a section or list item, split or merge a text block or change its style, or use the image and gallery tools, nibbly saves immediately, together with all your other open changes, and reloads the page. Everything else, including moving and hiding, waits for Save.'); ?>
 
+<h3>Lists and custom modules</h3>
+<div class="hb-prose"><p>Each entry in an editable card list has its own drag handle. Drag it to the desired position, including left or right for cards arranged side by side. In the Content Editor, numbered entries and arrows change the same order; see <?php echo $hb->ref('pages'); ?>.</p><p>Custom sections can be offered as modules, such as a download card or a form. Their toolbar works like other sections. Edit opens their available fields. Some custom layouts reload the page after saving so the display reflects the change.</p></div>
+
 <h3>Content Editor</h3>
 <div class="hb-prose">
   <p>Next to the Visual Editor is <?php echo $hb->bar('Content Editor'); ?>. It shows the same content as a form in the dashboard, field by field. That's handy for fields you can't see on the page, such as the description for search engines. For normal changes, editing right on the page is usually easier.</p>
@@ -39,3 +44,6 @@
 <div class="hb-prose">
   <p>The footer is the same on every page, so changes to it apply to the whole website. In edit mode, clicking a footer entry opens the <?php echo $hb->ui('Edit footer'); ?> window with link text and address, per language. This, too, is applied only when you save.<?php if ($hb->module('menus') && $hb->isAdmin): ?> You also manage the footer's links and contact details together under <?php echo $hb->ref('menus'); ?>.<?php endif; ?></p>
 </div>
+
+<h3>External videos</h3>
+<div class="hb-prose"><p>YouTube blocks initially show a local placeholder. A connection to the provider is made only after clicking <b>Load YouTube video</b>. This also applies to the Visual Editor preview. No remote thumbnails or players load beforehand. Activation applies only to the selected video and is not stored; reloading the page requires another click. Without JavaScript, a link opens the video on the provider’s website.</p></div>

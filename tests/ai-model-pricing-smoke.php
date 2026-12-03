@@ -102,7 +102,10 @@ pricingAssert($basis['usdPerEur'] == 1.1208 && $basis['fxAsOf'] !== '' && $basis
 
 // ---- Storage: new installs, per-provider models, reasoning, key handling ---------------------------------------------
 $fresh = nibblyAiLoadSettings(false);
-pricingSame(['gpt-6.1-sol', 'gpt-6-luna'], [$fresh['chatModel'], $fresh['textModel']], 'new installs: OpenAI defaults');
+pricingSame(['gpt-6.2-sol', 'gpt-6-luna'], [$fresh['chatModel'], $fresh['textModel']], 'new installs: OpenAI defaults');
+$routerDefaults = nibblyAiProviderModelDefaults('openrouter');
+pricingSame(['openai/gpt-6.2-sol', 'openai/gpt-6-luna'], [$routerDefaults['chatModel'], $routerDefaults['textModel']], 'new installs: OpenRouter defaults');
+pricingSame('medium', nibblyAiResolveEffort($fresh, $fresh['chatModel'], 'chat'), 'new Sol default supports recommended reasoning');
 pricingSame(['recommended', 'recommended'], array_values($fresh['reasoning']), 'new installs: recommended levels');
 $saved = nibblyAiSaveSettings(['enabled' => true, 'provider' => 'anthropic', 'apiKey' => 'sk-ant-secret-key-0001', 'chatModel' => '', 'textModel' => '']);
 pricingSame(['claude-sonnet-5-5', 'claude-haiku-5-5'], [$saved['chatModel'], $saved['textModel']], 'empty models fall back to the provider presets');

@@ -16,7 +16,8 @@ with tempfile.TemporaryDirectory(prefix="nibbly-news-index-api-") as folder:
             write_json(site.root / f"content/news/2026-11-0{i}-post-{i}.json", {
                 "id": f"2026-11-0{i}-post-{i}", "slug": f"post-{i}", "lang": "en", "date": f"2026-11-0{i}",
                 "title": f"Post {i}", "image": "/assets/images/cover.svg", "hidden": False,
-                "sections": [{"id": "a", "type": "text", "content": "<p>Text</p>"}]})
+                "sections": [{"id": "a", "type": "text", "content": "<p>Text</p>"},
+                             {"type": "image", "src": "/assets/images/cover.svg", "alt": "Cover" if i != 2 else ""}]})
         admin = Client(site).login("admin")
 
         status, _, raw = admin.request("/admin/api.php?action=load-news")
@@ -24,6 +25,14 @@ with tempfile.TemporaryDirectory(prefix="nibbly-news-index-api-") as folder:
         assert status == 200 and [p["slug"] for p in listed] == ["post-3", "post-2", "post-1"], listed
         assert "sections" not in listed[0] and listed[0]["url"], listed[0]
         assert (site.root / "content/news/.index-cache.json").is_file(), "index written"
+        health = listed[0]["seoHealth"]
+        assert set(health) == {"status", "score", "label", "issues"}, health
+        assert not any("H1" in issue for issue in health["issues"]), health
+        assert listed[1]["seoHealth"]["score"] == health["score"] - 4, listed
+        # List and individual tools use the same assessment without returning article bodies.
+        detail = json.loads(admin.request("/admin/api.php?action=load-page-tools&contentPage=news:" + listed[0]["id"])[2])
+        assert detail["success"] and detail["data"]["health"] == health, detail
+        assert all("sections" not in p and "seo" not in p for p in listed), listed
 
         # A post saved through the editor is in the list right away
         post = {"title": "Fresh post", "date": "2026-11-20", "slug": "fresh-post", "lang": "en",

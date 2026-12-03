@@ -1914,7 +1914,7 @@ WordPress but not Nibbly. It is core behaviour; do not copy it into a site.
   `cd tests && npm install && npx playwright install chromium`); it builds a
   disposable install with the starter content, drives
   `tests/handbook-screenshots.js` and converts to WebP with PHP's GD. Add a
-  shot there by name and reference it from the chapter.
+  shot there by name and reference it from the chapter. Use `python3 tests/handbook-screenshots.py de directory` (and `en directory`) for the page tree, editor, content-reference and sortable-list set; neutral hierarchy examples are created only in the disposable fixture.
 - **Site chapters (hook).** A site adds its own chapters without touching core
   in the site-owned folder `includes/site-handbook/`:
 
@@ -2426,8 +2426,8 @@ CSS file roles:
 
 **Whitelist** (safely overwritable on upgrade):
 - `admin/` except `admin/config.php`
-- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
-- Core JS: `js/inline-editor.js`, `js/image-manager.js`, `js/revision-client.js`, `js/ai-copilot.js`
+- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
+- Core JS: `js/content-reference-picker.js`, `js/inline-editor.js`, `js/image-manager.js`, `js/revision-client.js`, `js/ai-copilot.js`
 - All Nibbly-Core CSS files (see table above)
 - `api/`, `cli/`, `examples/`
 - All `*.md` files except site-owned documentation
@@ -2438,6 +2438,7 @@ CSS file roles:
 - All language directories (`/de/`, `/en/`, etc.)
 - `admin/config.php`
 - Custom `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`
+- `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `templates/blocks/` (site modules and adapters)
 - `includes/site-handbook/` (site chapters for the editorial guide)
 - Site frontend JS (e.g. `js/main.js`, if present)
 - `css/website.css`, `css/fonts.css`, `css/page-*.css`
@@ -2680,3 +2681,80 @@ Validation: `python3 tests/page-writing-smoke.py`; add `--serve` for the isolate
 fixture (single text, multiple blocks, empty sections and custom JSON). Moving a page
 (`move-page`: rename with subpages, link rewrite, menus, redirect rule) is covered by
 `python3 tests/page-move-smoke.py`.
+
+## Editorial page directory
+
+The dashboard page list has a section tree, a current-location trail, and a compact
+search/filter row. Selecting a branch filters its descendants; selecting a leaf
+shows that page's row. Editing is a separate action. The trail's **All content**
+clears selection and filters. **Limit search to the current selection** appears
+only for a selected page/section and is checked by default. Title/content search
+is independent of that scope. Expansion and list context survive editor visits.
+
+`includes/page-directory.php` is the shared identity/hierarchy service. Pages may
+store `siteId`, `contentType` and `structure: {parent, relatedParents, order, label,
+childType, shortcut}`. Parent values reference IDs, not copied URLs. Old pages
+without `structure` infer a provisional parent from nested paths without writes.
+Explicit assignment does not rename a page. The separate move action keeps the
+identity and redirects the old address. Cycles and deletion of assigned parents
+are rejected; duplicate/translated copies receive distinct identities.
+
+Core types are `page` and `section`. Site-owned `content/content-types.json` adds
+types with `label`, `newLabel`, `defaults`, `htmlFields` and `fieldLabels`. Labels
+can be strings or `{en: ..., de: ...}` maps. Defaults must not replace the new
+page's identity, title, language or parent. Do not hardcode a customer's types in
+Core. Optional `content/page-directory-groups.json` is an array of
+`{label, pages: [rootPageId, ...]}`; it groups roots visually without changing
+ancestry or addresses. Unassigned roots remain visible. No customer grouping or
+content migration is shipped with Core.
+
+Tests: `tests/page-directory-smoke.py`, `tests/page-directory-ui.test.cjs`,
+`tests/page-directory-browser-check.py`, plus existing page-language, move and
+writing checks. Browser fixtures contain neutral pages only.
+
+
+## Portable site modules and content references
+
+Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
+
+The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.
+
+
+## Editor session inactivity
+
+`SESSION_LIFETIME` is an inactivity limit, not a fixed duration after login.
+`includes/session-helper.php` validates the account and renews both the server
+activity timestamp (legacy key `admin_login_time`) and the HttpOnly session
+cookie on authenticated requests. Expired sessions and revoked credentials
+cannot be renewed. PHP GC lifetime is at least the configured inactivity limit.
+
+`js/session-activity.js` is loaded for authenticated dashboard and frontend
+editing views. Trusted keyboard, input, pointer and scroll events trigger a
+CSRF-protected `keepalive` request, coalesced to at most one every 30 seconds
+(shorter for small timeouts). Idle or hidden tabs do not send periodic pings.
+The last event in a burst can be reported up to one interval later. Heartbeat
+failures never reload the page or discard unsaved writing; ordinary protected
+actions still require a valid session. Do not add unconditional keepalive timers.
+
+Validation: `python3 tests/session-activity-check.py` uses disposable short-lived
+sessions, real cookie renewal, account revocation and typing in both editors.
+
+### Click-to-load external video
+
+The `youtube` block renders a local placeholder; it never includes an iframe or an
+external thumbnail until the visitor clicks. The inline-editor preview follows the
+same rule. `includes/footer.php` loads `css/video-player.css` and `js/video-player.js`
+when `$GLOBALS['nibblyVideoRendered']` is set (and always for logged-in editors).
+Custom page templates must retain this footer asset integration.
+
+Site modules can require `includes/video-helper.php` and call
+`nibblyVideoPlaceholder($embedUrl, $title, $lang)` for canonical HTTPS YouTube
+(`www.youtube-nocookie.com/embed/{11-character-id}`) or Vimeo
+(`player.vimeo.com/video/{numeric-id}`, optionally `?h={unlisted-hash}`) player URLs.
+The helper returns the full responsive wrapper and sets the asset flag. Arbitrary
+hosts, parameters and invalid IDs are rejected. The standard block remains YouTube;
+this does not automatically rewrite hard-coded third-party iframes in site templates.
+No activation is persisted, and each player requires its own click. Public labels
+follow the page language (German/English with English fallback). No-JavaScript users
+get a direct provider link. This is a technical activation mechanism, not a general
+consent-management system or a substitute for a site's privacy notice.

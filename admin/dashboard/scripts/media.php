@@ -113,63 +113,117 @@
         window.browseSectionMedia(btn, 'image');
     };
 
-    // Track unsaved changes
+    // One chronological history for fields, rich text and structural edits.
     let isDirty = false;
+    const MAX_UNDO = 50;
+    let undoStack = [], redoStack = [], historyPresent = null;
+    let historyQueued = false, historyRestoring = false, historyGroup = null, historyTime = 0;
+    const historyFields = () => [...document.querySelectorAll('#editorContainer input, #editorContainer textarea, #editorContainer select, #editorContainer [contenteditable="true"]')];
+    function historyFocus() {
+        const el = document.activeElement, index = historyFields().indexOf(el);
+        if (index < 0) return null;
+        if (el.isContentEditable) {
+            const selection = getSelection();
+            if (!selection.rangeCount || !el.contains(selection.anchorNode)) return {index};
+            const range = selection.getRangeAt(0), prefix = range.cloneRange();
+            prefix.selectNodeContents(el); prefix.setEnd(range.startContainer, range.startOffset);
+            return {index, start:prefix.toString().length, end:prefix.toString().length + range.toString().length, rich:true};
+        }
+        return {index, start:el.selectionStart, end:el.selectionEnd};
+    }
+    function restoreHistoryFocus(focus) {
+        const el = focus && historyFields()[focus.index];
+        if (!el) return;
+        el.focus({preventScroll:true});
+        if (focus.start == null) return;
+        if (!focus.rich) { try { el.setSelectionRange(focus.start, focus.end); } catch (_) {} return; }
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+        const point = offset => { for (const node of nodes) { if (offset <= node.length) return [node,offset]; offset -= node.length; } return [el,el.childNodes.length]; };
+        const range = document.createRange(); range.setStart(...point(focus.start)); range.setEnd(...point(focus.end));
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+    }
+    function historyState() {
+        collectAllContent();
+        const data = {...currentContent}; delete data.lastModified;
+        return {data:JSON.stringify(data), focus:historyFocus(),
+            modes:[...document.querySelectorAll('#editorContainer .nb-page-modes input:checked')].map(el=>el.value),
+            sections:[...document.querySelectorAll('#editorContainer .section-item')].map(el=>el.classList.contains('is-open'))};
+    }
+    function recordEditorHistory() {
+        if (historyRestoring || !historyPresent || !currentContent) return;
+        const next = historyState();
+        if (next.data === historyPresent.data) return;
+        const el = document.activeElement;
+        const group = el?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]') ? el : null;
+        const now = Date.now();
+        if (!group || group !== historyGroup || now - historyTime > 750) {
+            undoStack.push(historyPresent);
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+        }
+        historyPresent = next; historyGroup = group; historyTime = now;
+        redoStack = []; updateUndoRedoButtons();
+    }
     function markDirty() {
         isDirty = true;
+        if (historyRestoring || historyQueued) return;
+        historyQueued = true;
+        queueMicrotask(() => { historyQueued = false; recordEditorHistory(); });
     }
-
-    // Undo/Redo system — snapshot-based
-    const MAX_UNDO = 50;
-    let undoStack = [];
-    let redoStack = [];
-
+    // Called before moving/adding/removing objects; also harmless on field focus.
     function pushUndoSnapshot() {
-        collectAllContent();
-        undoStack.push(JSON.stringify(currentContent));
-        if (undoStack.length > MAX_UNDO) undoStack.shift();
-        redoStack = [];
+        recordEditorHistory(); historyGroup = null;
+        if (historyPresent) { const {focus,modes,sections} = historyState(); Object.assign(historyPresent,{focus,modes,sections}); }
+    }
+    function applyEditorHistory(redo = false) {
+        recordEditorHistory();
+        const from = redo ? redoStack : undoStack, to = redo ? undoStack : redoStack;
+        if (!from.length) return;
+        to.push(historyPresent);
+        const snapshot = from.pop(), openPaths = getOpenGroupPaths(), scroll = window.scrollY;
+        const modified = currentContent.lastModified;
+        historyRestoring = true;
+        try {
+            currentContent = JSON.parse(snapshot.data);
+            if (modified !== undefined) currentContent.lastModified = modified;
+            renderEditor(); restoreOpenGroupPaths(openPaths);
+            document.querySelectorAll('#editorContainer .section-item').forEach((el,i) => { if (snapshot.sections?.[i]) el.classList.add('is-open'); });
+            document.querySelectorAll('#editorContainer .nb-page-modes').forEach((el,i) => {
+                const mode = [...el.querySelectorAll('input')].find(input=>input.value===snapshot.modes?.[i]);
+                if (mode && !mode.checked) { mode.checked = true; mode.dispatchEvent(new Event('change',{bubbles:true})); }
+            });
+            restoreHistoryFocus(snapshot.focus);
+            window.scrollTo({top:scroll,behavior:'instant'});
+            historyPresent = historyState(); isDirty = true; historyGroup = null;
+        } finally { historyRestoring = false; }
         updateUndoRedoButtons();
     }
-
-    function editorUndo() {
-        if (undoStack.length === 0) return;
-        collectAllContent();
-        redoStack.push(JSON.stringify(currentContent));
-        const snapshot = undoStack.pop();
-        currentContent = JSON.parse(snapshot);
-        const openPaths = getOpenGroupPaths();
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
-        updateUndoRedoButtons();
-    }
-
-    function editorRedo() {
-        if (redoStack.length === 0) return;
-        collectAllContent();
-        undoStack.push(JSON.stringify(currentContent));
-        const snapshot = redoStack.pop();
-        currentContent = JSON.parse(snapshot);
-        const openPaths = getOpenGroupPaths();
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
-        updateUndoRedoButtons();
-    }
-
+    function editorUndo() { applyEditorHistory(); }
+    function editorRedo() { applyEditorHistory(true); }
     function updateUndoRedoButtons() {
-        const undoBtn = document.getElementById('undoBtn');
-        const redoBtn = document.getElementById('redoBtn');
-        if (undoBtn) undoBtn.disabled = undoStack.length === 0;
-        if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+        const undo = document.getElementById('undoBtn'), redo = document.getElementById('redoBtn');
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+        if (undo) { undo.disabled = !undoStack.length; undo.title = t('editor.undo') + (mac ? ' (⌘Z)' : ' (Ctrl+Z)'); }
+        if (redo) { redo.disabled = !redoStack.length; redo.title = t('editor.redo') + (mac ? ' (⇧⌘Z)' : ' (Ctrl+Shift+Z / Ctrl+Y)'); }
     }
-
     function clearUndoHistory() {
-        undoStack = [];
-        redoStack = [];
+        undoStack = []; redoStack = []; historyPresent = null; historyGroup = null;
         updateUndoRedoButtons();
     }
+    function historyEnsurePresent() { if (!historyPresent && typeof historyState === 'function') historyPresent = historyState(); }
+    document.addEventListener('beforeinput', event => {
+        if (!event.target.closest('#editorContainer') || event.target.closest('.nb-page-link-panel') || historyRestoring) return;
+        if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            event.preventDefault(); event.inputType === 'historyUndo' ? editorUndo() : editorRedo(); return;
+        }
+        recordEditorHistory();
+        if (!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType)) historyGroup = null;
+        if (historyPresent) { const {focus,modes,sections} = historyState(); Object.assign(historyPresent,{focus,modes,sections}); }
+    }, true);
+    // Keep the text selection when using a toolbar button with the mouse.
+    document.addEventListener('mousedown', event => {
+        if (event.target.closest('#undoBtn,#redoBtn')) event.preventDefault();
+    });
 
     function isDashboardElementVisible(el) {
         if (!el || el.hidden) return false;
@@ -240,16 +294,12 @@
             triggerDashboardSaveShortcut();
             return;
         }
-        if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
-            if (!currentContent) return;
-            // Ignore when typing in input/textarea
-            if (isTyping) return;
+        if ((e.metaKey || e.ctrlKey) && ['z','y'].includes(e.key.toLowerCase())) {
+            const root = document.getElementById('editorContainer');
+            if (!currentContent || !isDashboardElementVisible(root) || root.inert || document.querySelector('.nb-page-tools')) return;
+            if (isTyping && (!root.contains(document.activeElement) || document.activeElement.closest('.nb-page-link-panel'))) return;
             e.preventDefault();
-            if (e.shiftKey) {
-                editorRedo();
-            } else {
-                editorUndo();
-            }
+            if (e.shiftKey || e.key.toLowerCase() === 'y') editorRedo(); else editorUndo();
             return;
         }
         if (!currentContent || isTyping) return;
@@ -293,24 +343,65 @@
         current[keys[keys.length - 1]] = value;
     }
 
+    // Frontend repeaters use numbered objects; keep their storage shape intact.
+    let editorListDrag = null;
+    function isEditorList(value, path = '') {
+        if (Array.isArray(value)) return true;
+        if (!value || typeof value !== 'object') return false;
+        const keys = Object.keys(value);
+        return keys.length ? keys.every((key, i) => key === String(i)) : path.endsWith('.items');
+    }
+
+    function storeEditorList(path, original, items) {
+        setNestedValue(currentContent, path, Array.isArray(original) ? items : Object.fromEntries(items.map((item, i) => [String(i), item])));
+    }
+
+    function reorderEditorList(basePath, from, to) {
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath) || !Number.isInteger(from) || !Number.isInteger(to)
+            || from === to || from < 0 || to < 0 || from >= Object.keys(original).length || to >= Object.keys(original).length) return;
+        pushUndoSnapshot(); // Collect pending field edits before moving their item.
+        const current = getNestedValue(currentContent, basePath);
+        const items = Object.values(current);
+        const indices = items.map((_, i) => i);
+        items.splice(to, 0, items.splice(from, 1)[0]);
+        indices.splice(to, 0, indices.splice(from, 1)[0]);
+        const openPaths = new Set([...getOpenGroupPaths()].map(path => {
+            if (!path.startsWith(basePath + '.')) return path;
+            const parts = path.slice(basePath.length + 1).split('.');
+            const oldIndex = Number(parts[0]);
+            if (!Number.isInteger(oldIndex) || !indices.includes(oldIndex)) return path;
+            parts[0] = String(indices.indexOf(oldIndex));
+            return basePath + '.' + parts.join('.');
+        }));
+        storeEditorList(basePath, current, items);
+        renderEditor();
+        restoreOpenGroupPaths(openPaths);
+        markDirty();
+    }
+
     function addArrayItem(basePath) {
         pushUndoSnapshot();
         const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath)) return;
+        const arr = Object.values(original);
 
         // Clone the structure of the first item or create an empty string
         if (arr.length > 0 && typeof arr[0] === 'object' && arr[0] !== null) {
-            const template = {};
-            for (const k of Object.keys(arr[0])) {
-                template[k] = '';
-            }
-            arr.push(template);
+            const blank = value => {
+                if (value?.type === 'content-reference') return {type:'content-reference',kind:value.kind||'',categories:[...(value.categories||[])],directChildren:value.directChildren===true,pageType:value.pageType||'',target:'',label:''};
+                if (Array.isArray(value)) return [];
+                if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,blank(v)]));
+                return typeof value === 'boolean' ? false : typeof value === 'number' ? 0 : '';
+            };
+            arr.push(blank(arr[0]));
         } else {
             arr.push('');
         }
         // Auto-open the new item
         openPaths.add(basePath + '.' + (arr.length - 1));
+        storeEditorList(basePath, original, arr);
         renderEditor();
         restoreOpenGroupPaths(openPaths);
         markDirty();
@@ -319,40 +410,23 @@
     function removeArrayItem(basePath, index) {
         pushUndoSnapshot();
         const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
+        const original = getNestedValue(currentContent, basePath);
+        if (!isEditorList(original, basePath)) return;
+        const arr = Object.values(original);
         arr.splice(index, 1);
+        storeEditorList(basePath, original, arr);
         renderEditor();
         restoreOpenGroupPaths(openPaths);
         markDirty();
     }
 
     function moveArrayItem(basePath, index, direction) {
-        pushUndoSnapshot();
-        const openPaths = getOpenGroupPaths();
-        const arr = getNestedValue(currentContent, basePath);
-        if (!Array.isArray(arr)) return;
-        const newIndex = index + direction;
-        if (newIndex < 0 || newIndex >= arr.length) return;
-        const temp = arr[index];
-        arr[index] = arr[newIndex];
-        arr[newIndex] = temp;
-        // Swap the open state of moved items
-        const pathA = basePath + '.' + index;
-        const pathB = basePath + '.' + newIndex;
-        const hadA = openPaths.has(pathA);
-        const hadB = openPaths.has(pathB);
-        openPaths.delete(pathA);
-        openPaths.delete(pathB);
-        if (hadA) openPaths.add(pathB);
-        if (hadB) openPaths.add(pathA);
-        renderEditor();
-        restoreOpenGroupPaths(openPaths);
-        markDirty();
+        reorderEditorList(basePath, index, index + direction);
     }
 
     // Collect all content from the form back into currentContent
     function collectAllContent() {
+        if(typeof PageDirectory!=='undefined')PageDirectory.collect(currentContent);
         // Collect page settings (title, description, nav, breadcrumb)
         collectPageSettings();
 
@@ -378,6 +452,10 @@
             else delete owner[key];
         });
 
+        document.querySelectorAll('[data-content-reference-path]').forEach(el => {
+            if(el.nbReference)setNestedValue(currentContent,el.dataset.contentReferencePath,el.nbReference.read());
+        });
+
         // Collect sections (legacy)
         collectSectionData();
     }
@@ -386,10 +464,15 @@
     function sectionFieldsHtml(section, def) {
         let content = '';
         if (!def || !def.fields) return content;
+        const imageColumns = section.type === 'image' ? { media: [], options: [] } : null;
         for (const field of def.fields) {
+        const fieldStart = content.length;
         const val = escapeHtml(section[field.key] ?? '');
         const fieldClass = 'section-field-group section-field-group--' + String(field.key || 'field').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
         switch (field.type) {
+            case 'content-reference':
+                content += `<div data-section-reference-key="${escapeHtml(field.key)}"></div>`;
+                break;
             case 'input':
             case 'url':
             case 'number':
@@ -422,7 +505,7 @@
                 break;
             case 'checkbox':
                 content += `<div class="form-group ${fieldClass}">
-                    <label><input type="checkbox" class="section-field" data-key="${field.key}"${section[field.key] ? ' checked' : ''}> ${field.label}</label>
+                    <label class="checkbox-label"><input type="checkbox" class="section-field" data-key="${field.key}"${section[field.key] ? ' checked' : ''}><span>${field.label}</span></label>
                 </div>`;
                 break;
             case 'image':
@@ -446,7 +529,9 @@
                 </div>`;
                 break;
         }
+        if (imageColumns) imageColumns[['src', 'image', 'lightbox'].includes(field.key) ? 'media' : 'options'].push(content.slice(fieldStart));
         }
+        if (imageColumns) return `<div class="nb-image-fields-media">${imageColumns.media.join('')}</div><div class="nb-image-fields-options">${imageColumns.options.join('')}</div>`;
         return content;
     }
 
@@ -479,23 +564,28 @@
             <div class="section-header">
                 <div class="section-heading">
                     <button type="button" class="section-drag-handle" draggable="true" title="${t('editor.drag_section')}" aria-label="${t('editor.drag_section')}">⋮⋮</button>
-                    <button type="button" class="section-toggle-btn" onclick="toggleSectionOpen(${index})" aria-expanded="true" title="${t('editor.collapse_section')}">▾</button>
+                    <button type="button" class="section-toggle-btn" onclick="toggleSectionOpen(${index})" aria-expanded="true" title="${t('editor.collapse_section')}" aria-label="${t('editor.collapse_section')}"></button>
                     <span class="section-index-label">${index + 1}</span>
                     <span class="section-type ${section.type}">${typeLabel}</span>
                     <span class="section-title-preview" title="${escapeHtml(fullTitle)}">${preview ? escapeHtml(preview) : 'Section ' + (index + 1)}</span>
                     ${issues.length ? `<span class="section-issue-badge" title="${escapeHtml(issues.join('\n'))}">${escapeHtml(issueLabel)}</span>` : ''}
                 </div>
                 <div class="section-actions">
-                    <button class="btn btn-sm btn-secondary" onclick="moveSection(${index}, -1)">&#8593;</button>
-                    <button class="btn btn-sm btn-secondary" onclick="moveSection(${index}, 1)">&#8595;</button>
-                    <button type="button" class="btn btn-sm btn-secondary section-delete-btn" onclick="deleteSection(${index})" title="${t('section.delete')}" aria-label="${t('section.delete')}">${icon('trash', 14)}</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_up')}" aria-label="${t('news.block_up')}" onclick="moveSection(${index}, -1)">&#8593;</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_down')}" aria-label="${t('news.block_down')}" onclick="moveSection(${index}, 1)">&#8595;</button>
+                    <button type="button" class="btn btn-sm btn-secondary nb-icon-action nb-icon-action--danger section-delete-btn" onclick="deleteSection(${index})" title="${t('section.delete')}" aria-label="${t('section.delete')}">${icon('trash', 14)}</button>
                 </div>
             </div>
             <div class="section-fields">${content}</div>
         `;
         // A section without fields (e.g. a divider) has nothing to fold
-        if (!content.trim()) div.querySelector('.section-toggle-btn')?.remove();
+        if (def?.siteModule) {
+            const fields = div.querySelector('.section-fields');
+            renderObjectFields(fields, section.data || {}, 'sections.' + index + '.data');
+        }
+        if (!content.trim() && !def?.siteModule) div.querySelector('.section-toggle-btn')?.remove();
 
+        mountSectionReferences(div,section,()=>markDirty());
         container.appendChild(div);
         div.addEventListener('dragstart', e => {
             if (!e.target.closest('.section-drag-handle') && !e.target.closest('.section-header')) {
@@ -544,6 +634,10 @@
         const targetIndex = Number.isInteger(insertIndex)
             ? Math.max(0, Math.min(insertIndex, currentContent.sections.length))
             : currentContent.sections.length;
+        if (currentContent.editorLayout === 'native') {
+            const display = currentContent.sections[Math.max(0,targetIndex-1)]?.display;
+            if (display) newSection.display = display;
+        }
         currentContent.sections.splice(targetIndex, 0, newSection);
         renderEditor();
         setActiveSection(targetIndex);
@@ -574,6 +668,7 @@
             const section = currentContent.sections[index];
             if (!section) return;
 
+            el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)section[host.dataset.sectionReferenceKey]=host.nbReference.read();});
             // Read all fields with data-key attributes
             el.querySelectorAll('.section-field').forEach(fieldEl => {
                 const key = fieldEl.dataset.key;
@@ -589,5 +684,12 @@
                     section[key] = fieldEl.value || '';
                 }
             });
+        });
+    }
+
+    function mountSectionReferences(container, section, onChange) {
+        container.querySelectorAll('[data-section-reference-key]').forEach(host=>{
+            NbContentReference.mount(host,{value:section[host.dataset.sectionReferenceKey],apiUrl:'api.php',lang:document.getElementById('langSelect')?.value,onChange,
+                chooseImage:(callback,src)=>NbImageManager.open(callback,src,{types:['image'],type:'image'})});
         });
     }

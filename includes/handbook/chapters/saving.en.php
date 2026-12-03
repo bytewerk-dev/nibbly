@@ -21,3 +21,9 @@
 <div class="hb-prose">
   <p>Every time you save, nibbly keeps the previous version of the page or post; the last 30 are kept. So even after saving you can go back to an earlier version, see <?php echo $hb->ref('backups'); ?>.</p>
 </div>
+
+<h3>View the content you are editing</h3>
+<div class="hb-prose"><p>The dashboard top bar shows one frontend link. In an editor it reads <b>View page</b>, <b>View post</b> or <b>View event</b> and opens the current content in the same tab. The same link is available in the save area. In lists and settings it reads <b>Go to website</b> and opens the homepage. New unsaved content and global elements without their own public address also use the website link.</p><p>With unsaved changes, choose <b>Save and view</b>, <b>Discard and view</b> or <b>Cancel</b>. If saving fails, the editor stays open.</p><p>Use <b>⌘-click on Mac</b>, <b>Ctrl-click on Windows</b> or the <b>middle mouse button</b> to open the last saved version in a new tab without a save prompt. Your changes remain in the open editor.</p></div>
+
+<h3>Undo in the content editor</h3>
+<div class="hb-prose"><p>Page tools and the Undo/Redo buttons sit above the Save page box. The buttons and ⌘Z/Ctrl+Z use the same history for text, form fields and added, removed or moved blocks. Continuous typing is grouped into one step. Redo uses ⇧⌘Z/Ctrl+Shift+Z, or Ctrl+Y on Windows. New edits replace the redo history. Loading another page starts a new history.</p></div>

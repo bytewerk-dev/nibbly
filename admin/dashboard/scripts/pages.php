@@ -288,6 +288,8 @@
             if (trash?.success) pageTrashCount = (trash.data || []).length;
             if (result.success) {
                 applyPageList(result.data);
+                if(pageListSearchScope==='content'&&pageListSearchQuery&&pageListContentMatches===null)handlePageListSearch(pageListSearchRaw);
+                PageDirectory.restoreScroll();
             }
         } catch (error) {
             console.error('Error loading page list:', error);
@@ -361,20 +363,24 @@
     }
 
     function renderPageList(data, viewLang) {
+        PageDirectory.render();
         const { pages, languages } = data;
         const langs = Object.keys(languages);
         const otherLangs = langs.filter(l => l !== viewLang);
         const thead = document.querySelector('#pageListTable thead tr');
         const tbody = document.getElementById('pageListBody');
 
-        // Build header: Title | Date | lang columns...
-        thead.innerHTML = '';
+        // Build header: Title | Content type | Date | lang columns...
+        thead.innerHTML = NbListThumbnails.header('pages');
         const thTitle = document.createElement('th');
         thTitle.className = 'page-list-col-title page-list-sortable';
         thTitle.dataset.sort = 'title';
         thTitle.innerHTML = t('pages.col_title') + ' <span class="page-list-sort-icon"></span>';
         thTitle.onclick = () => sortPageList('title');
         thead.appendChild(thTitle);
+
+        const thType=document.createElement('th');
+        thType.className='page-list-col-type';thType.textContent=t('directory.type');thType.scope='col';thead.appendChild(thType);
 
         const thDate = document.createElement('th');
         thDate.className = 'page-list-col-date page-list-sortable';
@@ -392,10 +398,12 @@
 
         // Build rows — only show pages that exist in the view language (or are defined for it)
         tbody.innerHTML = '';
-        const visiblePages = pages.filter(page => {
+        const sortedPages=[...pages].sort((a,b)=>{const x=a.languages[viewLang]||{},y=b.languages[viewLang]||{};const k=pageListSortField==='date'?'lastModified':'title';return String(x[k]||'').localeCompare(String(y[k]||''),viewLang)*(pageListSortDir==='asc'?1:-1);});
+        const visiblePages = sortedPages.filter(page => {
             const viewInfo = page.languages[viewLang];
             // Skip pages that have no entry at all for this language
             if (!viewInfo) return false;
+            if (!PageDirectory.matches(viewInfo)) return false;
             if (pageStatusFilter !== 'all' && (viewInfo.visibility || 'public') !== pageStatusFilter) return false;
             const titleText = viewInfo.title || pageVersionSlug(page, viewLang);
             if (pageListSearchQuery) {
@@ -408,18 +416,27 @@
             }
             return true;
         });
+        window.NB_SEO_LISTS ||= {};
+        window.NB_SEO_LISTS.typeLabels = data.contentTypes || {};
+        window.NB_SEO_LISTS.pages = pageListSearchScope === 'content' && pageListSearchQuery && pageListContentMatches === null ? null : visiblePages.filter(p=>p.languages[viewLang]?.exists).map(p=>pageContentKey(viewLang,pageVersionSlug(p,viewLang)));
         renderPageFilterLinks(document.getElementById('pageFilterLinks'), false);
         const pageSize = getDashboardPageSize();
-        const paged = pageSlice(visiblePages, 'pages', pageSize);
+        const outlinedPages=PageDirectory.outline(visiblePages,viewLang);
+        const paged = pageSlice(outlinedPages, 'pages', pageSize);
         renderAdminListFooter('pageListFooter', 'pages', visiblePages.length, pageSize, function() {
             renderPageList(data, viewLang);
         }, 'pageListFooterTop');
+        const directorySummary = document.getElementById('pageDirectorySummary');
+        const summary = document.querySelector('#pageListFooter .admin-list-summary');
+        if (directorySummary && summary) directorySummary.replaceChildren(summary.cloneNode(true));
+        document.querySelector('#pageListFooterTop .admin-list-summary')?.remove();
 
-        paged.items.forEach(page => {
+        paged.items.forEach(({page,depth,context},index) => {
             const viewInfo = page.languages[viewLang];
             const viewSlug = pageVersionSlug(page, viewLang);
             const tr = document.createElement('tr');
             tr.className = 'page-list-row';
+            tr.insertAdjacentHTML('afterbegin', NbListThumbnails.cell('pages', viewInfo.image));
 
             // Title cell — slug above, title below, hover actions underneath
             const tdTitle = document.createElement('td');
@@ -523,7 +540,9 @@
             }
 
             tdTitle.appendChild(actions);
+            // Separate editing from navigating into a page's child contents.
             tr.appendChild(tdTitle);
+            PageDirectory.decorate(tr, viewInfo, depth, context||(index===0&&depth?PageDirectory.ancestors(viewInfo.directory.parent).map(n=>n.label).join(' › '):''));
 
             // Date cell — show date for this language
             const tdDate = document.createElement('td');
@@ -584,7 +603,7 @@
         });
 
         if (visiblePages.length === 0) {
-            nbRenderEmptyRow(tbody, 2 + otherLangs.length, pageListSearchQuery
+            nbRenderEmptyRow(tbody, 3 + otherLangs.length + Number(NbListThumbnails.enabled('pages')), pageListSearchQuery
                 ? t(pageListSearchScope === 'content' ? 'pages.search_none_content' : 'pages.search_none_title')
                 : t('pages.no_pages'));
         }
@@ -641,6 +660,7 @@
     }
 
     function openPageFromList(lang, slug) {
+        if(document.getElementById('pageListContainer').style.display!=='none')PageDirectory.remember();
         // Set selectors and load
         document.getElementById('langSelect').value = lang;
         updatePageSelect(slug);
@@ -670,11 +690,15 @@
         const score = Number.isFinite(Number(health.score)) ? Number(health.score) : 0;
         const label = health.label || 'SEO';
         const issues = Array.isArray(health.issues) ? health.issues : [];
-        const badge = document.createElement('span');
+        const badge = document.createElement(context === 'editor' ? 'button' : 'span');
         badge.className = `seo-health-badge seo-health-badge--${status}${context ? ' seo-health-badge--' + context : ''}`;
         badge.tabIndex = 0;
-        badge.setAttribute('role', 'status');
-        badge.setAttribute('aria-label', [label + ' ' + score + '/100'].concat(issues).join('. '));
+        if (context === 'editor') {
+            badge.type = 'button';
+            badge.setAttribute('aria-haspopup', 'dialog');
+            badge.addEventListener('click', () => window.NbPageTools?.open('page', 'seo'));
+        } else badge.setAttribute('role', 'status');
+        badge.setAttribute('aria-label', (context === 'editor' ? t('page_tools.open_seo') + ': ' : '') + [label + ' ' + score + '/100'].concat(issues).map(text=>text.replace(/\.+$/, '')).join('. '));
         badge.title = [label + ' ' + score + '/100'].concat(issues).join('\n');
         badge.innerHTML = `
             <span class="seo-health-badge__dot" aria-hidden="true"></span>
@@ -759,7 +783,7 @@
         if (!pageListCache) return;
         const { pages, languages } = pageListCache;
         const viewLang = document.getElementById('pageListLang').value;
-        const versions = pages.map(page => page.languages[viewLang]).filter(Boolean);
+        const versions = pages.map(page => page.languages[viewLang]).filter(v=>v&&PageDirectory.matches(v));
         const count = status => versions.filter(v => (v.visibility || 'public') === status).length;
         const status = (value, label, total) => ({ value, label, count: total, active: !inTrash && pageStatusFilter === value, onSelect() {
             pageStatusFilter = value;
@@ -771,6 +795,7 @@
             { items: [
                 status('all', t('filter.all'), versions.length),
                 status('public', t('filter.published'), count('public')),
+                status('draft', t('filter.draft'), count('draft')),
                 status('private', t('filter.private'), count('private')),
                 { value: 'trash', label: t('pages.trash'), count: pageTrashCount, active: inTrash, onSelect: showTrash }
             ] },
@@ -788,6 +813,7 @@
         document.getElementById('backupContainer').hidden = true;
         currentPage = null;
         currentContent = null;
+        if (typeof isDirty !== 'undefined') isDirty = false;
         // Update topbar
         const topbarTitle = document.getElementById('topbarTitle');
         if (topbarTitle) topbarTitle.textContent = t('pages.title');
@@ -997,7 +1023,8 @@
         text.innerHTML =
             '<div class="modal-form">' +
                 '<label class="modal-label">' + t('modal.new_page_title') + '<input type="text" id="newPageTitle" class="modal-input" placeholder="' + t('modal.new_page_title_placeholder') + '" autofocus></label>' +
-                '<label class="modal-label">' + t('modal.page_parent') + '<select id="newPageParent" class="modal-input">' + parentPageOptions(lang) + '</select></label>' +
+                '<label class="modal-label">' + t('modal.page_parent') + '<select data-native-select id="newPageParent" class="modal-input">' + parentPageOptions(lang,PageDirectory.current()?.slug==='home'?'':PageDirectory.current()?.slug||'') + '</select></label>' +
+                '<label class="modal-label">'+escapeHtml(t('directory.type'))+'<select id="newPageContentType" class="modal-input">'+Object.entries(pageListCache.contentTypes||{}).map(([k,d])=>'<option value="'+escapeHtml(k)+'"'+(k===(PageDirectory.current()?.childType||'page')?' selected':'')+'>'+escapeHtml(d.label)+'</option>').join('')+'</select></label>' +
                 '<label class="modal-label">' + t('modal.new_page_slug') + '<input type="text" id="newPageSlug" class="modal-input" placeholder="' + t('modal.new_page_slug_placeholder') + '"><span class="modal-hint">' + t('modal.new_page_slug_hint') + '</span></label>' +
                 '<p class="modal-hint modal-address">' + t('modal.page_address') + ': <code id="newPageAddress">/</code></p>' +
             '</div>';
@@ -1010,6 +1037,7 @@
 
         const titleInput = document.getElementById('newPageTitle');
         const parentSelect = document.getElementById('newPageParent');
+        PageDirectory.enhanceParentSelect(parentSelect,'slug');
         const slugInput = document.getElementById('newPageSlug');
         const address = document.getElementById('newPageAddress');
         let slugManuallyEdited = false;
@@ -1020,7 +1048,8 @@
             updateAddress();
         });
         slugInput.addEventListener('input', () => { slugManuallyEdited = true; updateAddress(); });
-        parentSelect.addEventListener('change', updateAddress);
+        parentSelect.addEventListener('change', ()=>{updateAddress();const type=document.getElementById('newPageContentType');type.value=PageDirectory.nodes().find(n=>n.slug===parentSelect.value)?.childType||'page';type.dispatchEvent(new Event('change',{bubbles:true}));});
+        updateAddress();
 
         confirmBtn.onclick = async () => {
             const pageTitle = titleInput.value.trim();
@@ -1035,7 +1064,8 @@
             confirmBtn.disabled = true;
             confirmBtn.textContent = '...';
             try {
-                const result = await createPage(lang, pageTitle, pageSlug);
+                const parentNode=PageDirectory.nodes().find(n=>n.slug===parentSelect.value);
+                const result = await createPage(lang, pageTitle, pageSlug, document.getElementById('newPageContentType').value,parentNode?.id||'');
                 closeModal();
                 showToast(t('toast.page_created', {title: pageTitle}), 'success');
                 if (result.pageList) applyPageList(result.pageList);
@@ -1061,7 +1091,7 @@
         const html =
             '<div class="modal-form">' +
                 '<p class="modal-hint">' + escapeHtml(t('modal.move_page_hint')) + '</p>' +
-                '<label class="modal-label">' + t('modal.page_parent') + '<select id="movePageParent" class="modal-input">' + parentPageOptions(lang, parent, path) + '</select></label>' +
+                '<label class="modal-label">' + t('modal.page_parent') + '<select data-native-select id="movePageParent" class="modal-input">' + parentPageOptions(lang, parent, path) + '</select></label>' +
                 '<label class="modal-label">' + t('modal.new_page_slug') + '<input type="text" id="movePageSlug" class="modal-input" value="' + escapeHtml(segment) + '"></label>' +
                 '<p class="modal-hint modal-address">' + t('modal.page_address') + ': <code id="movePageAddress">/' + escapeHtml(path) + '</code></p>' +
             '</div>';
@@ -1081,6 +1111,7 @@
                 formData.append('csrf_token', CSRF_TOKEN);
                 formData.append('page', currentPage);
                 formData.append('slug', newPath);
+                formData.append('parentId',PageDirectory.nodes().find(n=>n.slug===parentSelect.value)?.id||'');
                 const result = await fetch('api.php', { method: 'POST', body: formData }).then(r => r.json());
                 if (!result.success) throw new Error(result.message || 'Error moving page');
                 closeModal();
@@ -1094,6 +1125,7 @@
             }
         }, { html: true, confirmText: t('modal.move_page_confirm'), confirmClass: 'btn btn-primary', focusSelector: '#movePageSlug' });
         const parentSelect = document.getElementById('movePageParent');
+        PageDirectory.enhanceParentSelect(parentSelect,'slug');
         const slugInput = document.getElementById('movePageSlug');
         const address = document.getElementById('movePageAddress');
         const updateAddress = () => { address.textContent = '/' + joinPagePath(parentSelect.value, slugInput.value.trim()); };
@@ -1101,13 +1133,15 @@
         slugInput.addEventListener('input', updateAddress);
     }
 
-    async function createPage(lang, title, slug) {
+    async function createPage(lang, title, slug, contentType='', parentId='') {
         const formData = new FormData();
         formData.append('action', 'create-page');
         formData.append('csrf_token', CSRF_TOKEN);
         formData.append('lang', lang);
         formData.append('title', title);
         formData.append('slug', slug);
+        formData.append('contentType',contentType);
+        formData.append('parentId',parentId);
 
         const response = await fetch('api.php', { method: 'POST', body: formData });
         const result = await response.json();
@@ -1120,7 +1154,7 @@
     // A custom template's JSON has no field types: its rendered editor markup tells which fields
     // are HTML. Without that answer they stay plain text boxes, the value is not touched either way.
     async function loadHtmlFieldPaths(url) {
-        htmlFieldPaths = new Set();
+        htmlFieldPaths = new Set(pageListCache?.contentTypes?.[currentContent?.contentType]?.htmlFields||[]);
         if (Array.isArray(currentContent.sections)) return;
         try {
             const html = await fetch(url, { cache: 'no-store' }).then(r => r.text());
@@ -1144,6 +1178,7 @@
 
             if (result.success) {
                 currentContent = result.data;
+                isDirty = false; // Freshly loaded data has no pending editor changes.
                 const _defLang = '<?php echo SITE_LANG_DEFAULT; ?>';
                 const _viewPath = page === 'home' ? '' : page; // the start page lives at the root, /home is not a page
                 const _viewUrl = (lang === _defLang) ? '../' + _viewPath : '../' + lang + '/' + _viewPath;
@@ -1183,11 +1218,11 @@
     }
 
     // Read-only meta keys that should not be editable
-    const META_KEYS = new Set(['page', 'path', 'lang', 'lastModified']); // path changes via "Move / rename"
+    const META_KEYS = new Set(['page', 'path', 'lang', 'lastModified', 'siteId', 'structure', 'contentType', 'migration', 'migrationOriginalTitle', 'migrationOriginalBody', 'editorLayout']); // path changes via "Move / rename"
     // Keys that get their own special renderer
     const SPECIAL_KEYS = new Set(['sections']);
     // Keys rendered in the dedicated "Page Settings" panel
-    const PAGE_SETTINGS_KEYS = new Set(['title', 'description', 'image', 'imageAlt', 'nav', 'breadcrumb', 'visibility', 'seo']);
+    const PAGE_SETTINGS_KEYS = new Set(['title', 'description', 'image', 'imageAlt', 'nav', 'breadcrumb', 'visibility', 'published', 'seo']);
 
     function isEditableTopLevelContentKey(key) {
         return !META_KEYS.has(key) && !PAGE_SETTINGS_KEYS.has(key) && !SPECIAL_KEYS.has(key);
@@ -1471,7 +1506,7 @@
         const visWrap = document.createElement('div');
         visWrap.className = 'ce-visibility-grid';
         visWrap.innerHTML = `
-            <label class="ce-form-tile"><span>${t('editor.visibility')}</span><select class="ce-input" id="pageVisibilityStatus">
+            <label class="ce-form-tile"><span>${t('editor.visibility')}</span><select class="ce-input" id="pageVisibilityStatus" data-native-select>
                     <option value="public">${t('editor.visibility_public')}</option>
                     <option value="private">${t('editor.visibility_private')}</option>
                 </select></label>
@@ -1618,6 +1653,8 @@
 
     // Collect nav locations and breadcrumb from the page settings panel
     function collectPageSettings() {
+        const draft = document.getElementById('pageDraft');
+        if (draft) currentContent.published = !draft.checked;
         // Nav locations
         const registeredIds = Object.keys(window.NB_MENUS || {});
         const navLocs = [];
@@ -1692,6 +1729,7 @@
             return clean.slice(0, maxLength) + '…';
         };
         if (!section || typeof section !== 'object') return '';
+        if (window.BlockTypeRegistry?.[section.type]?.siteModule) return formatPreview(section.data?.title || section.data?.hero?.title || section.data?.knowledge?.title || '');
         const preferred = ['title', 'heading', 'headline', 'text', 'content', 'caption', 'src', 'image', 'url'];
         for (const key of preferred) {
             const value = section[key];
@@ -1893,6 +1931,7 @@
         if (btn) {
             btn.setAttribute('aria-expanded', open ? 'true' : 'false');
             btn.title = open ? t('editor.collapse_section') : t('editor.expand_section');
+            btn.setAttribute('aria-label', btn.title);
         }
     }
 
@@ -1938,7 +1977,11 @@
         if (!currentContent?.sections || fromIndex === toIndex) return;
         if (toIndex < 0 || toIndex >= currentContent.sections.length) return;
         pushUndoSnapshot();
+        const targetDisplay = currentContent.sections[toIndex]?.display;
         const [moved] = currentContent.sections.splice(fromIndex, 1);
+        if (currentContent.editorLayout === 'native') {
+            if (targetDisplay) moved.display = targetDisplay; else delete moved.display;
+        }
         currentContent.sections.splice(toIndex, 0, moved);
         renderEditor();
         setActiveSection(toIndex);
@@ -2220,7 +2263,9 @@
         initManualTextareaResize(container);
         // The writing view (scripts/page-writing.php) is optional; without it the plain editor stays
         window.NbPageEditor?.enhance(currentContent, { markDirty, pushUndoSnapshot });
+        PageDirectory.settings(currentContent);
         mountPageLanguageSwitch();
+        if (typeof historyEnsurePresent === 'function') historyEnsurePresent(); else if (typeof historyPresent !== 'undefined' && !historyPresent && typeof historyState === 'function') historyPresent = historyState();
     }
 
     // Language choice top right in the header. Each language is its own page version: the choice opens it,
@@ -2322,13 +2367,18 @@
         });
     }
 
+    function setEditorDisclosureState(header, open) {
+        header.querySelector('.ce-chevron')?.classList.toggle('is-open', open);
+        const control = header.matches('[role="button"]') ? header : header.querySelector('button.ce-chevron');
+        control?.setAttribute('aria-expanded', String(open));
+    }
+
     // Toggle a collapsible group
     function toggleGroup(header) {
         const body = header.nextElementSibling;
-        const chevron = header.querySelector('.ce-chevron');
         const isOpen = body.style.display !== 'none';
         body.style.display = isOpen ? 'none' : 'block';
-        chevron.textContent = isOpen ? '▶' : '▼';
+        setEditorDisclosureState(header, !isOpen);
         header.parentElement.classList.toggle('ce-group--open', !isOpen);
     }
 
@@ -2344,9 +2394,8 @@
         document.querySelectorAll('#sectionsContainer .ce-group-header').forEach(header => {
             const body = header.nextElementSibling;
             if (!body) return;
-            const chevron = header.querySelector('.ce-chevron');
             body.style.display = allExpanded ? 'block' : 'none';
-            if (chevron) chevron.textContent = allExpanded ? '▼' : '▶';
+            setEditorDisclosureState(header, allExpanded);
             header.parentElement.classList.toggle('ce-group--open', allExpanded);
         });
 
@@ -2354,27 +2403,35 @@
         document.querySelectorAll('#sectionsContainer .ce-array-item-header').forEach(header => {
             const body = header.nextElementSibling;
             if (!body || !body.classList.contains('ce-array-item-body')) return;
-            const chevron = header.querySelector('.ce-chevron');
             body.style.display = allExpanded ? 'block' : 'none';
-            if (chevron) chevron.textContent = allExpanded ? '▼' : '▶';
+            setEditorDisclosureState(header, allExpanded);
         });
     }
 
     // Render a top-level or nested group
     function renderJsonGroup(key, value, path) {
         const div = document.createElement('div');
+        if (value && value.type === 'content-reference') {
+            div.dataset.contentReferencePath = path;
+            NbContentReference.mount(div, {value, apiUrl: 'api.php', lang: currentContent.lang, onChange: () => markDirty(),
+                onPreview: title => { const preview=div.closest('.ce-array-item')?.querySelector('.ce-preview-text'); if(preview)preview.textContent=title; },
+                chooseImage: (callback, src) => NbImageManager.open(callback, src, {types:['image'],type:'image'})});
+            return div;
+        }
         div.className = 'ce-group';
+        const fieldLabels=pageListCache?.contentTypes?.[currentContent?.contentType]?.fieldLabels||{};
+        const groupLabel=fieldLabels[path]||key;
         div.dataset.groupPath = path;
 
-        const isArray = Array.isArray(value);
+        const isArray = isEditorList(value, path);
         const isObject = value !== null && typeof value === 'object' && !isArray;
         let countLabel = '';
-        if (isArray) countLabel = `<span class="ce-group-count">${t('editor.items', {count: value.length})}</span>`;
+        if (isArray) countLabel = `<span class="ce-group-count">${t('editor.items', {count: Object.keys(value).length})}</span>`;
         else if (isObject) countLabel = `<span class="ce-group-count">${t('editor.fields', {count: Object.keys(value).length})}</span>`;
 
-        div.innerHTML = `<div class="ce-group-header" onclick="toggleGroup(this)">
-            <span class="ce-chevron">▶</span>
-            <span class="ce-group-title">${escapeHtml(key)}</span>
+        div.innerHTML = `<div class="ce-group-header" role="button" tabindex="0" aria-expanded="false" onclick="toggleGroup(this)" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(this); }">
+            <span class="ce-chevron" aria-hidden="true"></span>
+            <span class="ce-group-title">${escapeHtml(groupLabel)}</span>
             ${countLabel}
         </div>
         <div class="ce-group-body" style="display:none;"></div>`;
@@ -2382,7 +2439,7 @@
         const body = div.querySelector('.ce-group-body');
 
         if (isArray) {
-            renderArrayField(body, value, path);
+            renderArrayField(body, Object.values(value), path);
         } else if (isObject) {
             renderObjectFields(body, value, path);
         } else {
@@ -2412,7 +2469,7 @@
     function renderArrayField(container, arr, basePath) {
         const list = document.createElement('div');
         list.className = 'ce-array-list';
-        list.dataset.path = basePath;
+        list.dataset.listPath = basePath;
 
         arr.forEach((item, index) => {
             const itemEl = renderArrayItem(item, index, basePath, arr.length);
@@ -2445,19 +2502,63 @@
         if (isObject) {
             // Show a preview of the first string value
             const preview = getObjectPreview(item);
-            header.innerHTML = `<span class="ce-chevron" style="cursor:pointer;" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">▶</span>
-                <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
+            header.innerHTML = `<button type="button" class="ce-chevron" aria-expanded="false" aria-label="${escapeHtml(preview || String(index + 1))}" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))"></button>
+                <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index + 1} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
         } else {
-            header.innerHTML = `<span class="ce-array-item-label">${index}</span>`;
+            header.innerHTML = `<span class="ce-array-item-label">${index + 1}</span>`;
         }
 
         // Action buttons
         const actions = document.createElement('div');
         actions.className = 'ce-array-item-actions';
-        actions.innerHTML = `<button class="btn btn-sm btn-secondary" onclick="moveArrayItem('${basePath}', ${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn btn-sm btn-secondary" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
-            <button class="btn btn-sm btn-danger" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
+        actions.innerHTML = `<button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_up')}" aria-label="${t('news.block_up')}" onclick="moveArrayItem('${basePath}', ${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_down')}" aria-label="${t('news.block_down')}" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn btn-sm btn-secondary nb-icon-action nb-icon-action--danger" title="${t('btn.delete')}" aria-label="${t('btn.delete')}" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
         header.appendChild(actions);
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'btn btn-sm btn-secondary nb-icon-action ce-array-drag-handle';
+        handle.textContent = '⠿';
+        handle.title = handle.ariaLabel = t('drag_reorder');
+        handle.addEventListener('pointerdown', () => { div.draggable = true; });
+        handle.addEventListener('pointerup', () => { div.draggable = false; });
+        handle.addEventListener('click', e => e.stopPropagation());
+        header.prepend(handle);
+        div.addEventListener('dragstart', e => {
+            if (e.target !== div) return;
+            e.stopPropagation();
+            editorListDrag = {path: basePath, index};
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(index));
+            div.classList.add('is-dragging');
+        });
+        div.addEventListener('dragover', e => {
+            if (!editorListDrag || editorListDrag.path !== basePath) return;
+            e.preventDefault(); e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            const after = e.clientY > div.getBoundingClientRect().top + div.offsetHeight / 2;
+            div.classList.toggle('is-drop-after', after);
+            div.classList.toggle('is-drop-before', !after);
+        });
+        div.addEventListener('dragleave', e => {
+            if (!div.contains(e.relatedTarget)) div.classList.remove('is-drop-before', 'is-drop-after');
+        });
+        div.addEventListener('drop', e => {
+            if (!editorListDrag || editorListDrag.path !== basePath) return;
+            e.preventDefault(); e.stopPropagation();
+            const from = editorListDrag.index;
+            let to = index + (e.clientY > div.getBoundingClientRect().top + div.offsetHeight / 2 ? 1 : 0);
+            if (from < to) to--;
+            editorListDrag = null;
+            div.classList.remove('is-drop-before', 'is-drop-after', 'is-dragging');
+            div.draggable = false;
+            reorderEditorList(basePath, from, to);
+        });
+        div.addEventListener('dragend', e => {
+            if (e.target !== div) return;
+            editorListDrag = null; div.draggable = false;
+            document.querySelectorAll('.ce-array-item').forEach(el => el.classList.remove('is-dragging', 'is-drop-before', 'is-drop-after'));
+        });
         div.appendChild(header);
 
         if (isObject) {
@@ -2485,14 +2586,14 @@
     function toggleArrayItemBody(header) {
         const body = header.nextElementSibling;
         if (!body || !body.classList.contains('ce-array-item-body')) return;
-        const chevron = header.querySelector('.ce-chevron');
         const isOpen = body.style.display !== 'none';
         body.style.display = isOpen ? 'none' : 'block';
-        if (chevron) chevron.textContent = isOpen ? '▶' : '▼';
+        setEditorDisclosureState(header, !isOpen);
     }
 
     // Get a preview string from an object (first short string value)
     function getObjectPreview(obj) {
+        if (obj.reference?.type === 'content-reference') return obj.reference.titleOverride || obj.reference.label || t('reference.select');
         for (const v of Object.values(obj)) {
             if (typeof v === 'string' && v.length > 0 && v.length <= 80) {
                 return v.length > 50 ? v.substring(0, 50) + '…' : v;
@@ -2558,7 +2659,7 @@
 
         const labelEl = document.createElement('label');
         labelEl.className = 'ce-field-label';
-        labelEl.textContent = label;
+        labelEl.textContent = pageListCache?.contentTypes?.[currentContent?.contentType]?.fieldLabels?.[path] || label;
         row.appendChild(labelEl);
 
         if (isContentIconKey(path.split('.').pop(), value)) {
@@ -2628,7 +2729,7 @@
                 });
                 inputRow.appendChild(browseBtn);
                 row.appendChild(inputRow);
-            } else if (htmlFieldPaths.has(path)) {
+            } else if (htmlFieldPaths.has(path) || (path.match(/^sections\.\d+\.data\./) && /<\/?(?:p|h[1-6]|ul|ol|strong|em|a|div|br)\b/i.test(strVal))) {
                 // same markup as a wysiwyg field of a block: scripts/page-writing.php adds toolbar and code view
                 row.classList.add('html-editor');
                 const ta = document.createElement('textarea');

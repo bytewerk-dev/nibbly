@@ -55,7 +55,7 @@ for (const [action, block] of Object.entries(blocks)) {
     assertContains(block, 'dashboardAiModuleEnabled()', action + ' should respect the global AI module gate.');
     assertContains(block, 'validateCsrfToken()', action + ' should require CSRF validation.');
 }
-assertContains(source, 'return nibblySessionValidate();', 'Authenticated API requests should use shared session validation and activity refresh.');
+assertContains(source, "return nibblySessionValidate(false, $action !== 'keepalive' || validateCsrfToken());", 'Authenticated API requests should use shared session validation and only refresh activity for CSRF-verified keepalives.');
 assertContains(keepaliveBlock, 'validateCsrfToken()', 'Keepalive should require CSRF validation.');
 assertContains(keepaliveBlock, "jsonResponse(true, ['time' => time()]", 'Keepalive should return a successful timestamp response.');
 

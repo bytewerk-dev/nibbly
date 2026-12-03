@@ -47,9 +47,10 @@ if (empty($slug) || !preg_match('/^[a-z0-9-]+$/', $slug)) {
 }
 
 // Found by the "slug" field (never the file name); an unapplied preview change set overlays the stored post.
-$post = $post ?? nibblyNewsFindPost($slug, $currentLang);
+$_isAdmin = isAdminLoggedIn();
+$post = $post ?? nibblyNewsFindPost($slug, $currentLang, $_isAdmin);
 
-if (!$post) {
+if (!$post || (!empty($post['hidden']) && !$_isAdmin)) {
     http_response_code(404);
     $pageTitle = 'Not Found';
     $pageDescription = '';
@@ -59,11 +60,19 @@ if (!$post) {
     exit;
 }
 
+if (!empty($post['hidden'])) {
+    header('Cache-Control: private, no-store');
+    header('X-Robots-Tag: noindex, nofollow');
+}
+
 $pageTitle = (string)($post['title'] ?? '');
 $pageDescription = trim(strip_tags((string)($post['excerpt'] ?? '')));
 // SEO context of the post: canonical at its pattern URL (the date part is tolerant, so every variant
 // names the same address), optional "seo" overrides from the record (title, description, ogImage)
 $_postSeo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
+if (!empty($post['hidden'])) {
+    $_postSeo['robots'] = 'noindex, nofollow';
+}
 require_once __DIR__ . '/seo-helper.php';
 $data = [
     'lang' => $currentLang,
@@ -72,7 +81,6 @@ $data = [
     'seo' => $_postSeo + ['canonical' => rtrim(nibblySeoBaseUrl(), '/') . nibblyNewsUrl($post, $currentLang), 'ogImage' => (string)($post['image'] ?? '')],
 ];
 
-$_isAdmin = isAdminLoggedIn();
 $newsPostJson = $_isAdmin ? json_encode($post, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) : '';
 // Hooks of the visual editor (js/inline-editor.js, enableNewsPostEditing)
 $_newsField = static fn(string $name): string => $_isAdmin ? ' data-news-field="' . $name . '"' : '';

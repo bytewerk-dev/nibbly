@@ -146,9 +146,9 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         assert.strictEqual(await sidebarColour('pop'), '#102a5c', 'dark colour stays with light sidebar text');
         assert.strictEqual(await sidebarColour('classic'), '#102a5c');
         assert.notStrictEqual(await sidebarColour('soft'), '#102a5c', 'lightened under dark sidebar text');
-        await page.locator('.topbar-viewsite').hover();
+        await page.locator('#topbarWebsiteView').hover();
         await page.waitForTimeout(300);
-        assert.strictEqual(await page.locator('.topbar-viewsite').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)', 'white on the dark top bar of Pop');
+        assert.strictEqual(await page.locator('#topbarWebsiteView').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)', 'white on the dark top bar of Pop');
 
         // ---- Page sections ----
         step('page: bars of text, image and gallery sections');

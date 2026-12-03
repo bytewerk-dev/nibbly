@@ -31,12 +31,12 @@ define('SITE_NAME', 'My Website');
 // Development login. Existing admin users can log in with password "dev" only
 // from loopback hosts (localhost, 127.0.0.1, ::1). This is ignored on non-local
 // hosts even if accidentally left enabled. Set false to disable it locally too.
-define('NIBBLY_DEV_LOGIN', true);
+define('NIBBLY_DEV_LOGIN', false);
 
 // Local tools in the media library (reveal in Finder/Explorer, open with the default app, copy the
 // absolute path). Only offered on loopback requests, i.e. when Nibbly runs on your own machine; on a
 // web host this is ignored. Set false to hide the buttons locally too.
-define('NIBBLY_LOCAL_TOOLS', true);
+define('NIBBLY_LOCAL_TOOLS', false);
 
 // ============================================================
 // LANGUAGES
@@ -77,7 +77,7 @@ define('USERS_PATH', __DIR__ . '/../content/users.json');
 // ============================================================
 
 define('MAX_BACKUPS', 30);
-define('SESSION_LIFETIME', 3600); // 1 hour
+define('SESSION_LIFETIME', 3600); // 1 hour of inactivity; editor actions renew the session and cookie
 
 // ============================================================
 // REMOTE BACKUP OAUTH

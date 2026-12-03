@@ -109,9 +109,26 @@ function navItemInLocation(array $item, string $location): bool {
 function getMenuItems(string $menuId, string $lang, string $basePath, array $allNavItems): array {
     $managed = nibblyMenuManagedItems($menuId, $lang, getMenuRegistry());
     if ($managed !== null) {
-        return nibblyMenuResolveItems($managed, $lang);
+        return nibblyMenuExcludeDraftPages(nibblyMenuResolveItems($managed, $lang), $lang);
     }
-    return nibblyMenuLegacyItems($menuId, $lang, $allNavItems, getMenuRegistry());
+    return nibblyMenuExcludeDraftPages(nibblyMenuLegacyItems($menuId, $lang, $allNavItems, getMenuRegistry()), $lang);
+}
+
+// A draft retains its menu assignments, but they are not rendered until publication.
+function nibblyMenuExcludeDraftPages(array $items, string $lang): array {
+    $visible = [];
+    foreach ($items as $item) {
+        $slug = $item['page'] ?? '';
+        $key = is_string($slug) && $slug !== '' ? nibblyPageContentKey($lang, $slug) : '';
+        $path = dirname(__DIR__) . '/content/pages/' . $key . '.json';
+        if ($key !== '' && is_file($path)) {
+            $data = json_decode((string)file_get_contents($path), true);
+            if (($data['published'] ?? true) === false) continue;
+        }
+        if (isset($item['children']) && is_array($item['children'])) $item['children'] = nibblyMenuExcludeDraftPages($item['children'], $lang);
+        $visible[] = $item;
+    }
+    return $visible;
 }
 
 require_once __DIR__ . '/menu-store.php';

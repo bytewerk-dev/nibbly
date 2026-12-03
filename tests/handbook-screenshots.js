@@ -3,6 +3,7 @@
 // Frames mark where to click; the guide's text never relies on their colour.
 const { chromium } = require('playwright');
 const path = require('path');
+const fs = require('node:fs');
 
 const base = process.env.HANDBOOK_URL;
 const lang = process.env.HANDBOOK_LANG || 'de';
@@ -33,6 +34,37 @@ async function setup(request) {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
     });
     if (!response.ok()) throw Error('Setup failed: ' + response.status());
+}
+
+// Neutral directory and repeatable-card examples, written only to the disposable fixture.
+function seedDirectoryExamples() {
+    const root = process.env.HANDBOOK_ROOT;
+    if (!root || !path.basename(root).startsWith('nibbly-handbook-')) throw Error('Expected disposable handbook fixture');
+    const write = (file, data) => fs.writeFileSync(path.join(root, file), JSON.stringify(data));
+    // A second, disposable account makes all user actions visible in the guide.
+    const users=JSON.parse(fs.readFileSync(path.join(root,'content/users.json'),'utf8'));
+    if(!users.users.some(user=>user.id==='handbook-editor')) {
+        users.users.push({...users.users[0],id:'handbook-editor',username:lang==='de'?'redaktion':'editor',
+            email:'editor@example.test',role:'editor',lastLogin:null,resetToken:null,resetTokenExpiry:null});
+        write('content/users.json',users);
+    }
+    write('content/content-types.json', {section:{label:{de:'Rubrikseite',en:'Section page'},fieldLabels:{featured:{de:'Empfohlene Inhalte',en:'Recommended content'}}}});
+    for (const language of [lang,other]) {
+        const de=language==='de', prefix=language+'_';
+        const names=de?['Erste Schritte','Checkliste','Downloads']:['Getting started','Checklist','Downloads'];
+        const slugs=['getting-started','checklist','downloads'];
+        const page=(slug,title,extra)=>write('content/pages/'+prefix+slug.replaceAll('/','__')+'.json',{
+            page:prefix+slug.replaceAll('/','__'),lang:language,title,path:slug,siteId:prefix+slug,
+            contentType:'page',description:de?'Praktische Informationen für die tägliche Arbeit mit deiner Website.':'Practical information for everyday work on your website.',
+            sections:[],...extra});
+        page('guides',de?'Wissen':'Guides',{contentType:'section',structure:{parent:null,order:1,shortcut:true},
+            sections:[{id:'intro',type:'text',content:de?'<p>Hier findest du Anleitungen und praktische Hilfen.</p>':'<p>Find guides and practical resources here.</p>'}],
+            featured:slugs.map((slug,i)=>({reference:{type:'content-reference',kind:'page',categories:['section:'+prefix+'guides'],target:'page:'+prefix+'guides/'+slug,label:names[i]}}))});
+        slugs.forEach((slug,i)=>page('guides/'+slug,names[i],{structure:{parent:prefix+'guides',order:i},image:'/assets/images/starter/news-getting-started.webp',imageAlt:de?'Helle Papierformen mit weichen Schatten.':'Light paper shapes with soft shadows.',
+            sections:[{id:'intro',type:'text',title:de?'Gut vorbereitet starten':'Prepare for a good start',content:de?'<p>Mach dich zuerst mit der Seitenverwaltung vertraut. Wähle eine Seite aus und öffne sie zum Bearbeiten.</p>':'<p>Start by exploring the page directory. Select a page and open it for editing.</p>'},
+            {id:'more',type:'text',title:de?'Schritt für Schritt':'Step by step',content:de?'<p>Texte, Bilder und Abschnitte lassen sich in beiden Editoren bearbeiten. Speichere deine Änderungen, wenn du fertig bist.</p>':'<p>Edit texts, images and sections in either editor. Save your changes when you are ready.</p>'}]}));
+        page('linked-content',de?'Inhalte empfehlen':'Recommended reading',{sections:[{id:'reference',type:'content-reference',reference:{type:'content-reference',kind:'page',categories:['section:'+prefix+'guides'],target:'page:'+prefix+'guides/getting-started'}}]});
+    }
 }
 
 /** Frames around elements (selectors or locators), drawn above everything. */
@@ -76,7 +108,8 @@ async function around(page, selector, margin = 24) {
     const box = await page.locator(selector).first().boundingBox();
     const x = Math.max(0, box.x - margin);
     const y = Math.max(0, box.y - margin);
-    return { x, y, width: Math.min(1440 - x, box.width + margin * 2), height: Math.min(900 - y, box.height + margin * 2) };
+    const viewport=page.viewportSize();
+    return { x, y, width: Math.min(viewport.width - x, box.width + margin * 2), height: Math.min(viewport.height - y, box.height + margin * 2) };
 }
 
 async function shot(page, name, targets = [], clip = undefined) {
@@ -108,7 +141,7 @@ async function dashboard(page, hash, ready) {
 
 async function frontend(page, url, edit) {
     await page.goto(base + url);
-    await page.waitForLoadState('networkidle');
+    await page.waitForLoadState('load');
     await page.locator('#admin-bar').waitFor();
     if (edit) {
         await page.locator('#admin-btn-edit:not([disabled])').click();
@@ -198,16 +231,39 @@ const SHOTS = [
         await shot(page, 'image-manager', [], await around(page, '#nb-imgmgr-modal.active .nb-imgmgr-dialog', 24));
     }],
     ['pages', async ({ page }) => {
-        await dashboard(page, 'content', '.page-list, #pageList, table');
-        const row = page.locator('tbody tr').first();
-        await row.hover();
+        await dashboard(page, 'content', '#pageDirectoryTree');
+        await page.locator('[data-directory-branch="'+lang+'_guides"]').click();
+        const toggle=page.locator('.nb-directory-branch').filter({has:page.locator('[data-directory-branch="'+lang+'_guides"]')}).locator('.nb-directory-toggle');
+        if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
         await sleep(300);
-        await shot(page, 'pages', [row]);
+        await shot(page, 'pages', ['.nb-directory-trail','.nb-directory-search-limit'], TOP(750));
     }],
     ['page-editor', async ({ page }) => {
-        await dashboard(page, 'page/' + lang + '_home', '#adminMain');
-        await sleep(800);
-        await shot(page, 'page-editor');
+        await dashboard(page, 'page/' + lang + '_guides__getting-started', '.nb-directory-settings');
+        await sleep(400);
+        await shot(page, 'page-editor', ['.nb-directory-settings'] );
+    }],
+    ['content-reference', async ({ page }) => {
+        await page.setViewportSize({width:1440,height:1150});
+        await frontend(page, '/linked-content', true);
+        const block=page.locator('.editable-section[data-section-type="content-reference"]');
+        await block.hover();await block.locator('.overlay-btn-edit').click();
+        await page.locator('#editor-modal .nb-reference select').first().waitFor();
+        await page.locator('#editor-modal .nb-reference input[type=text]').first().fill(lang==='de'?'So gelingt der Einstieg':'Start with confidence');
+        await page.locator('#editor-modal [data-reference-filter=pageType]').selectOption('page');
+        await sleep(350);
+        await shot(page, 'content-reference', [], await around(page, '#editor-modal .editor-modal-content'));
+        await page.locator('#editor-modal .editor-close-btn').click();
+        await page.setViewportSize({width:1440,height:900});
+    }],
+    ['sortable-list', async ({ page }) => {
+        await dashboard(page, 'page/' + lang + '_guides', '[data-list-path="featured"]');
+        const group=page.locator('[data-group-path="featured"]').first();
+        const list=page.locator('[data-list-path="featured"]');
+        if(!await list.isVisible())await group.locator(':scope > .ce-group-header').click();
+        await group.scrollIntoViewIfNeeded();
+        await sleep(350);
+        await shot(page,'sortable-list',[list.locator('.ce-array-drag-handle').first()],await around(page,'[data-group-path="featured"]',24));
     }],
     ['media', async ({ page }) => {
         await dashboard(page, 'media', '#adminMain');
@@ -247,6 +303,11 @@ const SHOTS = [
         await dashboard(page, 'settings/theme', '#settingsPanel-theme');
         await shot(page, 'settings-design');
     }],
+    ['settings-list-thumbnails', async ({ page }) => {
+        await dashboard(page, 'settings/theme', '#settingsPanel-theme');
+        await page.locator('.nb-list-thumbnail-settings').scrollIntoViewIfNeeded();
+        await shot(page, 'settings-list-thumbnails', ['.nb-list-thumbnail-settings']);
+    }],
     ['settings-modules', async ({ page }) => {
         await dashboard(page, 'settings/modules', '#settingsPanel-modules');
         await shot(page, 'settings-modules', ['#moduleHandbook + .toggle-slider']);
@@ -281,6 +342,7 @@ const SHOTS = [
         const options = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.25, colorScheme: 'light', locale: lang };
         const setupContext = await browser.newContext(options);
         await setup(setupContext.request);
+        seedDirectoryExamples();
         await setupContext.close();
 
         const guestContext = await browser.newContext(options);
@@ -294,7 +356,7 @@ const SHOTS = [
         console.log(lang + ':');
         const failed = [];
         for (const [name, take] of SHOTS) {
-            if (only && !name.includes(only)) continue;
+            if (only && !(only === 'list-thumbnails' ? ['pages','news','events','people','settings-list-thumbnails'].includes(name) : only === 'directory' ? ['pages','page-editor','content-reference','sortable-list'].includes(name) : name.includes(only))) continue;
             try {
                 await take({ page, guest });
             } catch (error) {

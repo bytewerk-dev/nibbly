@@ -7,6 +7,9 @@
     let newsData = []; // list rows (metadata only, api load-news); the open post is loaded in full
     let editingPostId = null;
     let editingPost = null; // the complete record of the post in the editor (api load-news-post)
+    let editingPostRevision = '';
+    let editingPostHadDate = true;
+    let lastLoadedNewsRevision = '';
     let newsStatusFilter = 'all';
     // Search field above the list: "title" filters in the browser, "content" asks the server
     // (list-news-matches, debounced) which posts contain the words
@@ -115,11 +118,12 @@
     }
 
     function renderNewsList() {
+        window.NB_SEO_LISTS ||= {}; window.NB_SEO_LISTS.news = [];
         const tbody = document.getElementById('newsListBody');
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
         const otherLangs = Object.keys(SITE_LANGUAGES).filter(lang => lang !== newsViewLang);
-        const colCount = 2 + otherLangs.length;
-        document.querySelector('#newsListTable thead tr').innerHTML = `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
+        const colCount = 2 + otherLangs.length + Number(NbListThumbnails.enabled('news'));
+        document.querySelector('#newsListTable thead tr').innerHTML = NbListThumbnails.header('news') + `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
             + otherLangs.map(lang => `<th class="page-list-col-lang">${escapeHtml(SITE_LANGUAGES[lang])}</th>`).join('');
 
         renderNewsFilterLinks(document.getElementById('newsFilterLinks'), false);
@@ -151,6 +155,7 @@
 
         tbody.innerHTML = '';
         const pageSize = getDashboardPageSize();
+        window.NB_SEO_LISTS.news = newsSearchScope === 'content' && newsSearchQuery && newsContentMatches === null ? null : sortedSlugs.map(slug=>'news:' + primaryPost(slug).id);
         const paged = pageSlice(sortedSlugs, 'news', pageSize);
         renderAdminListFooter('newsListFooter', 'news', sortedSlugs.length, pageSize, renderNewsList, 'newsListFooterTop');
         if (sortedSlugs.length === 0) {
@@ -164,6 +169,7 @@
 
             const tr = document.createElement('tr');
             tr.className = 'page-list-row';
+            tr.insertAdjacentHTML('afterbegin', NbListThumbnails.cell('news', post.image));
 
             // Title cell
             const tdTitle = document.createElement('td');
@@ -179,7 +185,12 @@
             titleLink.className = 'page-list-title-link';
             titleLink.textContent = post.title || t('news.untitled');
             titleLink.onclick = (e) => { e.preventDefault(); editPost(post.id); };
-            tdTitle.appendChild(titleLink);
+            const titleRow = document.createElement('div');
+            titleRow.className = 'page-list-title-row';
+            titleRow.appendChild(titleLink);
+            const seoBadge = createSeoHealthBadge(post.seoHealth, 'page-list');
+            if (seoBadge) titleRow.appendChild(seoBadge);
+            tdTitle.appendChild(titleRow);
 
             // Status badge
             if (post.hidden) {
@@ -282,6 +293,7 @@
     }
 
     function showNewsList() {
+        updateDashboardHash('news', '');
         document.getElementById('newsListContainer').style.display = 'block';
         document.getElementById('newsEditorContainer').style.display = 'none';
         document.getElementById('newsTrashView').style.display = 'none';
@@ -291,6 +303,8 @@
         const lang = '<?php echo SITE_LANG_DEFAULT; ?>';
         editingPostId = null;
         editingPost = null;
+        editingPostRevision = '';
+        editingPostHadDate = true;
         showPostEditor({
             id: '',
             lang: lang,
@@ -314,7 +328,10 @@
     async function loadNewsPost(postId) {
         try {
             const result = await (await fetch('api.php?action=load-news-post&id=' + encodeURIComponent(postId) + '&_=' + Date.now())).json();
-            if (result.success && result.data) return result.data;
+            if (result.success && result.data) {
+                lastLoadedNewsRevision = result.data.revision || result.revision || '';
+                return result.data;
+            }
             showToast(result.message || t('toast.error_generic', {message: postId}), 'error');
         } catch (error) {
             showToast(t('toast.error_generic', {message: error.message}), 'error');
@@ -335,12 +352,15 @@
         if (!post) return false;
         editingPostId = postId;
         editingPost = post;
+        editingPostRevision = post.revision || lastLoadedNewsRevision || '';
+        editingPostHadDate = Boolean(post.date);
         showPostEditor(post);
         return true;
     }
 
     function showPostEditor(post) {
         const isNew = !editingPostId;
+        updateDashboardHash('news', isNew ? 'new' : encodeURIComponent(editingPostId));
 
         // Hide list, show editor
         document.getElementById('newsListContainer').style.display = 'none';
@@ -429,8 +449,9 @@
                         </div>
                     </section>
                     <section class="nb-page-panel" aria-labelledby="newsTaxonomyTitle">
-                        <h3 id="newsTaxonomyTitle">${escapeHtml(t('news.post_categories'))}</h3>
-                        <div class="nb-news-categories" id="newsCategories">
+                        <h3 id="newsTaxonomyTitle">${escapeHtml(t('news.taxonomy_title'))}</h3>
+                        <span class="nb-news-categories-label" id="newsCategoriesLabel">${escapeHtml(t('news.post_categories'))}</span>
+                        <div class="nb-news-categories" id="newsCategories" role="group" aria-labelledby="newsCategoriesLabel">
                             ${newsConfig.categories.length ? newsConfig.categories.map(category => `
                             <label class="editor-checkbox-label nb-news-category">
                                 <input type="checkbox" name="newsCategory" value="${escapeHtml(category.slug)}" ${(post.categories || []).includes(category.slug) ? 'checked' : ''}>
@@ -576,7 +597,12 @@
                 showToast(t('toast.backup_restored'), 'success');
                 await loadNews();
                 const post = await loadNewsPost(editingPostId);
-                if (post) { editingPost = post; showPostEditor(post); }
+                if (post) {
+                    editingPost = post;
+                    editingPostRevision = post.revision || lastLoadedNewsRevision || '';
+                    editingPostHadDate = Boolean(post.date);
+                    showPostEditor(post);
+                }
             } catch (error) {
                 showToast(t('toast.error_generic', {message: error.message}), 'error');
             }
@@ -664,6 +690,9 @@
         if (await trashPost(editingPostId)) {
             editingPostId = null;
             editingPost = null;
+            editingPostRevision = '';
+            editingPostHadDate = true;
+            newsSavedState = '';
             showNewsList();
             loadNews();
         }
@@ -772,6 +801,7 @@
                     </div>
                 </div>
                 <div class="section-fields">${fields}</div>`;
+            mountSectionReferences(item,block,()=>{});
             container.appendChild(item);
         });
         container.querySelectorAll('.html-editor').forEach((el, i) => window.NbPageEditor.richEditor(el, `news-${field}-${i}`, { markDirty() {}, pushUndoSnapshot() {} }));
@@ -839,7 +869,6 @@
             input.value = path;
             const thumb = row.querySelector('.nb-news-gallery-thumb');
             if (thumb) thumb.innerHTML = `<img src="${escapeHtml(path.startsWith('/') ? '..' + path : path)}" alt="">`;
-            markDirty();
         }, input.value || null, { types: ['image'], type: 'image' });
     }
 
@@ -851,7 +880,6 @@
             if (!Array.isArray(block.images)) block.images = [];
             block.images.push({ src: path, alt: '', caption: '', credit: '' });
             renderNewsBlocks(field);
-            markDirty();
         }, null, { types: ['image'], type: 'image' });
     }
 
@@ -862,7 +890,6 @@
         if (!images || target < 0 || target >= images.length) return;
         [images[j], images[target]] = [images[target], images[j]];
         renderNewsBlocks(field);
-        markDirty();
     }
 
     // same glyphs as the visual editor's post tool bars (js/inline-editor.js Icons.arrowUp/arrowDown/delete/image)
@@ -887,7 +914,6 @@
         blocks.splice(index + 1, 0, newsImageBlockFromGalleryItem(image));
         if (!images.length) blocks.splice(index, 1);
         renderNewsBlocks(field);
-        markDirty();
     }
 
     // Image block → gallery with that image plus the directly following image blocks
@@ -901,7 +927,6 @@
         const images = blocks.slice(index, index + 1 + n).map(b => ({ src: b.src || '', alt: b.alt || '', caption: b.caption || '', credit: b.credit || '' }));
         blocks.splice(index, 1 + n, { id: block.id, type: 'gallery', layout: index === 0 ? 'column' : 'grid', images });
         renderNewsBlocks(field);
-        markDirty();
     }
 
     // Gallery with exactly one image → image block
@@ -912,7 +937,6 @@
         if (!block || block.type !== 'gallery' || (block.images || []).length !== 1) return;
         blocks.splice(index, 1, Object.assign(newsImageBlockFromGalleryItem(block.images[0]), { id: block.id }));
         renderNewsBlocks(field);
-        markDirty();
     }
 
     function removeNewsGalleryImage(field, index, j) {
@@ -921,7 +945,6 @@
         if (!images || !images[j]) return;
         images.splice(j, 1);
         renderNewsBlocks(field);
-        markDirty();
     }
 
     // The blocks as they stand in the form (checkboxes stay booleans: lightbox off must survive)
@@ -939,6 +962,7 @@
                 block.layout = ['grid', 'full'].includes(layoutValue) ? layoutValue : 'column';
                 return;
             }
+            el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)block[host.dataset.sectionReferenceKey]=host.nbReference.read();});
             el.querySelectorAll('.section-field').forEach(fieldEl => {
                 const key = fieldEl.dataset.key;
                 if (!key) return;
@@ -1076,13 +1100,16 @@
     function cancelPostEditor() {
         editingPostId = null;
         editingPost = null;
+        editingPostRevision = '';
+        editingPostHadDate = true;
+        newsSavedState = '';
         showNewsList();
         renderNewsList();
     }
 
     // The post as it stands in the editor; also compared with newsSavedState to spot unsaved changes
     // Keys the form edits; everything else of the loaded record (imageAlt, wpId, ...) is passed through
-    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified'];
+    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision'];
 
     function collectNewsPost() {
         const extras = {};
@@ -1121,12 +1148,23 @@
 
     let newsSavedState = '';
     function newsHasUnsavedChanges() {
-        return !!document.getElementById('newsTitle') && JSON.stringify(collectNewsPost()) !== newsSavedState;
+        const editor = document.getElementById('newsEditorContainer');
+        return !!editor && editor.style.display !== 'none'
+            && !!document.getElementById('newsTitle')
+            && JSON.stringify(collectNewsPost()) !== newsSavedState;
+    }
+
+    function resetNewsUnsavedState() {
+        editingPostId = null;
+        editingPost = null;
+        editingPostRevision = '';
+        editingPostHadDate = true;
+        newsSavedState = document.getElementById('newsTitle') ? JSON.stringify(collectNewsPost()) : '';
     }
 
     async function savePost() {
         const post = collectNewsPost();
-        if (!post.title || !post.date) {
+        if (!post.title || ((!editingPostId || editingPostHadDate) && !post.date)) {
             showToast(t('toast.news_date_required'), 'error');
             return false;
         }
@@ -1135,17 +1173,29 @@
             const formData = new FormData();
             formData.append('action', 'save-news');
             formData.append('post', JSON.stringify(post));
+            if (editingPostId && editingPostRevision) {
+                formData.append('revision', editingPostRevision);
+            }
             formData.append('csrf_token', CSRF_TOKEN);
 
             const response = await fetch('api.php', { method: 'POST', body: formData });
             const result = await response.json();
 
+            if (response.status === 409 || result.data?.conflict) {
+                const msg = t('toast.conflict_reload');
+                showToast(msg !== 'toast.conflict_reload' ? msg : (result.message || 'This entry changed in the meantime. Reload before saving.'), 'error');
+                return false;
+            }
+
             if (result.success) {
                 const wasNew = !editingPostId;
                 showToast(wasNew ? t('toast.news_created') : t('toast.news_saved'), 'success');
+                editingPostRevision = result.data?.revision || result.revision || '';
+                editingPostHadDate = Boolean(result.data?.date ?? post.date);
                 // Stay in editor — the saved record has the id (date + slug) that view and trash need
                 if (result.data?.id) {
                     editingPostId = result.data.id;
+                    updateDashboardHash('news', encodeURIComponent(editingPostId), true);
                     editingPost = result.data;
                     document.getElementById('newsSlug').value = result.data.slug || '';
                 }
@@ -1375,14 +1425,34 @@
             const formData = new FormData();
             formData.append('action', 'toggle-news-status');
             formData.append('post_id', postId);
+            const listPost = newsData.find(p => p.id === postId);
+            const revision = (postId === editingPostId && editingPostRevision)
+                ? editingPostRevision
+                : (listPost?.revision || '');
+            if (revision) {
+                formData.append('revision', revision);
+            }
             formData.append('csrf_token', CSRF_TOKEN);
 
             const response = await fetch('api.php', { method: 'POST', body: formData });
             const result = await response.json();
 
+            if (response.status === 409 || result.data?.conflict) {
+                const msg = t('toast.conflict_reload');
+                showToast(msg !== 'toast.conflict_reload' ? msg : (result.message || 'This entry changed in the meantime. Reload before saving.'), 'error');
+                return;
+            }
+
             if (result.success) {
                 const post = newsData.find(p => p.id === postId);
-                if (post) post.hidden = result.data.hidden;
+                const nextRevision = result.data?.revision || result.revision || '';
+                if (post) {
+                    post.hidden = result.data.hidden;
+                    if (nextRevision) post.revision = nextRevision;
+                }
+                if (postId === editingPostId && nextRevision) {
+                    editingPostRevision = nextRevision;
+                }
                 renderNewsList();
                 showToast(result.data.hidden ? t('news.draft') : t('news.published'), 'success');
             } else {

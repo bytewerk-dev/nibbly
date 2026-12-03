@@ -427,6 +427,9 @@ function nibblyFormValidateSubmission(array $form, string $lang = 'en'): array
         if ($type === 'email' && $value !== '' && !filter_var($value, FILTER_VALIDATE_EMAIL)) {
             $errors[] = nibblyPublicString('form_email_invalid', $lang);
         }
+        if ($type === 'tel' && $value !== '' && preg_match('/["\'<>`\x00-\x1f]/', $value)) {
+            $errors[] = nibblyPublicString('form_check_input', $lang);
+        }
     }
     return [$errors, $values];
 }

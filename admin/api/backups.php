@@ -2,6 +2,42 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 // Authenticated dispatcher supplies shared helpers and request context.
+if (!function_exists('backupOAuthCallbackUrl')) {
+    /** Build an OAuth callback URL using trusted site configuration or a validated SERVER_NAME. */
+    function backupOAuthCallbackUrl(string $callbackAction): string {
+        require_once NIBBLY_ADMIN_DIR . '/../includes/site-url.php';
+        $origin = nibblyTrustedSiteOrigin();
+        if ($origin === '') {
+            $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+            $scheme = $https ? 'https' : 'http';
+            $serverName = trim((string)($_SERVER['SERVER_NAME'] ?? ''));
+            if ($serverName !== '' && !in_array($serverName, ['0.0.0.0', '*', '_'], true)
+                && preg_match('/^(?:\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::[0-9]{1,5})?$/i', $serverName)) {
+                $hasPort = str_starts_with($serverName, '[')
+                    ? preg_match('/\]:\d+$/', $serverName) === 1
+                    : str_contains($serverName, ':');
+                if (!$hasPort) {
+                    $port = (int)($_SERVER['SERVER_PORT'] ?? 0);
+                    if ($port > 0 && $port <= 65535 && !(($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443))) {
+                        $serverName .= ':' . $port;
+                    }
+                }
+                $origin = nibblySiteUrlOrigin($scheme . '://' . $serverName);
+            }
+        }
+        if ($origin === '') {
+            return '';
+        }
+        $base = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'))), '/');
+        if ($base === '.' || $base === '') {
+            $base = '';
+        } elseif (!preg_match('#^(?:/[A-Za-z0-9._~%!$&\'()*+,;=:@-]+)*$#', $base)) {
+            $base = '/admin';
+        }
+        return $origin . $base . '/api.php?action=' . rawurlencode($callbackAction);
+    }
+}
+
 switch ($action) {
     case 'get-page-history-policy':
         $history = dashboardPageHistory();
@@ -275,7 +311,7 @@ switch ($action) {
         }
         try {
             $extracted = backupWithLock(function () use ($zip, $selected, $siteRoot, $mode, $directories, $policy): int {
-                if ($mode === 'full') {
+                if (in_array($mode, ['full', 'content'], true)) {
                     $safetyBackup = backupCreate('manual');
                     if (empty($safetyBackup['ok'])) throw new RuntimeException('Pre-restore backup failed: ' . ($safetyBackup['message'] ?? 'unknown error'));
                 }
@@ -522,11 +558,10 @@ switch ($action) {
             }
         }
         if (!$target) jsonResponse(false, null, 'Dropbox target not found');
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $base = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'), '/\\');
         $brokerUrl = backupRemoteOAuthBrokerUrl();
         if ($brokerUrl !== '') {
+            $returnUrl = backupOAuthCallbackUrl('backup-dropbox-broker-callback');
+            if ($returnUrl === '') jsonResponse(false, null, 'Site address is not configured');
             $state = bin2hex(random_bytes(24));
             $exchangeSecret = bin2hex(random_bytes(32));
             $_SESSION['backup_dropbox_broker_oauth'] = [
@@ -535,7 +570,6 @@ switch ($action) {
                 'exchange_secret' => $exchangeSecret,
                 'created' => time(),
             ];
-            $returnUrl = $scheme . '://' . $host . $base . '/api.php?action=backup-dropbox-broker-callback';
             $brokerStartUrl = $brokerUrl . '/dropbox/start?' . http_build_query([
                 'return_url' => $returnUrl,
                 'state' => $state,
@@ -550,6 +584,8 @@ switch ($action) {
         if ($appKey === '') $appKey = backupRemoteGlobalOAuthValue('dropbox', 'app_key');
         if ($appKey === '') jsonResponse(false, null, 'Dropbox app key is missing');
 
+        $redirectUri = backupOAuthCallbackUrl('backup-dropbox-oauth-callback');
+        if ($redirectUri === '') jsonResponse(false, null, 'Site address is not configured');
         $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         $state = bin2hex(random_bytes(24));
@@ -559,7 +595,6 @@ switch ($action) {
             'code_verifier' => $verifier,
             'created' => time(),
         ];
-        $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-dropbox-oauth-callback';
         $authUrl = 'https://www.dropbox.com/oauth2/authorize?' . http_build_query([
             'client_id' => $appKey,
             'response_type' => 'code',
@@ -600,10 +635,8 @@ switch ($action) {
         $target = $config['remote_targets'][$targetIndex];
         $appKey = $target['settings']['app_key'] ?? '';
         if ($appKey === '') $appKey = backupRemoteGlobalOAuthValue('dropbox', 'app_key');
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $base = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'), '/\\');
-        $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-dropbox-oauth-callback';
+        $redirectUri = backupOAuthCallbackUrl('backup-dropbox-oauth-callback');
+        if ($redirectUri === '') redirectHtml('Dropbox connection failed', 'Site address is not configured.');
         try {
             $tokenResult = backupRemoteCurl('https://api.dropboxapi.com/oauth2/token', [
                 'method' => 'POST',
@@ -725,23 +758,21 @@ switch ($action) {
             }
         }
         if (!$target) jsonResponse(false, null, "$label target not found");
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $base = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'), '/\\');
         $brokerUrl = backupRemoteOAuthBrokerUrl();
         if (($type === 'google_drive' || $type === 'onedrive') && $brokerUrl !== '') {
+            $brokerCallbackAction = $type === 'google_drive' ? 'backup-google-broker-callback' : 'backup-onedrive-broker-callback';
+            $returnUrl = backupOAuthCallbackUrl($brokerCallbackAction);
+            if ($returnUrl === '') jsonResponse(false, null, 'Site address is not configured');
             $state = bin2hex(random_bytes(24));
             $exchangeSecret = bin2hex(random_bytes(32));
             $brokerSessionKey = $type === 'google_drive' ? 'backup_google_broker_oauth' : 'backup_onedrive_broker_oauth';
             $brokerPath = $type === 'google_drive' ? 'google' : 'onedrive';
-            $brokerCallbackAction = $type === 'google_drive' ? 'backup-google-broker-callback' : 'backup-onedrive-broker-callback';
             $_SESSION[$brokerSessionKey] = [
                 'state' => $state,
                 'target_id' => $targetId,
                 'exchange_secret' => $exchangeSecret,
                 'created' => time(),
             ];
-            $returnUrl = $scheme . '://' . $host . $base . '/api.php?action=' . $brokerCallbackAction;
             $brokerStartUrl = $brokerUrl . '/' . $brokerPath . '/start?' . http_build_query([
                 'return_url' => $returnUrl,
                 'state' => $state,
@@ -755,6 +786,8 @@ switch ($action) {
         if ($clientId === '') $clientId = backupRemoteGlobalOAuthValue($type, 'client_id');
         if ($clientId === '') jsonResponse(false, null, "$label client ID is missing");
 
+        $redirectUri = backupOAuthCallbackUrl($type === 'google_drive' ? 'backup-google-oauth-callback' : 'backup-onedrive-oauth-callback');
+        if ($redirectUri === '') jsonResponse(false, null, 'Site address is not configured');
         $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         $state = bin2hex(random_bytes(24));
@@ -766,7 +799,6 @@ switch ($action) {
             'created' => time(),
         ];
         if ($type === 'google_drive') {
-            $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-google-oauth-callback';
             $authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
                 'client_id' => $clientId,
                 'response_type' => 'code',
@@ -780,7 +812,6 @@ switch ($action) {
                 'code_challenge_method' => 'S256',
             ]);
         } else {
-            $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-onedrive-oauth-callback';
             $authUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?' . http_build_query([
                 'client_id' => $clientId,
                 'response_type' => 'code',
@@ -892,11 +923,9 @@ switch ($action) {
         $target = $config['remote_targets'][$targetIndex];
         $clientId = $target['settings']['client_id'] ?? '';
         if ($clientId === '') $clientId = backupRemoteGlobalOAuthValue($type, 'client_id');
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $base = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/api.php'), '/\\');
+        $redirectUri = backupOAuthCallbackUrl($type === 'google_drive' ? 'backup-google-oauth-callback' : 'backup-onedrive-oauth-callback');
+        if ($redirectUri === '') redirectHtml("$label connection failed", 'Site address is not configured.');
         if ($type === 'google_drive') {
-            $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-google-oauth-callback';
             $tokenUrl = 'https://oauth2.googleapis.com/token';
             $tokenBody = [
                 'code' => $code,
@@ -908,7 +937,6 @@ switch ($action) {
             $clientSecret = $target['settings']['client_secret'] ?? backupRemoteGlobalOAuthValue('google_drive', 'client_secret');
             if ($clientSecret !== '') $tokenBody['client_secret'] = $clientSecret;
         } else {
-            $redirectUri = $scheme . '://' . $host . $base . '/api.php?action=backup-onedrive-oauth-callback';
             $tokenUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
             $tokenBody = [
                 'code' => $code,

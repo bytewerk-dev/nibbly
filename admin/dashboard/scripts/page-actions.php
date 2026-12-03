@@ -355,29 +355,93 @@
         });
     }
 
-    // "View" opens the saved page in a new tab. With unsaved changes it first offers to save,
-    // so nothing typed in the editor is lost and the tab shows what the editor shows.
+    // Native modified clicks keep the editor open and show the saved version elsewhere.
+    // Ordinary clicks switch to the frontend, after an explicit save/discard choice if dirty.
     function viewWithUnsavedCheck(event, link, hasChanges, save) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
         if (!hasChanges()) return;
         event.preventDefault();
         const url = link.href;
-        const openTab = () => { const tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; return tab; };
+        const navigate = destination => {
+            dashboardConfirmedLeave = true;
+            window.location.assign(destination);
+        };
         showModal(t('editor.view_unsaved_title'), t('editor.view_unsaved_text'), async function() {
-            // Open the tab inside the click, otherwise pop-up blockers stop it after the save
-            const tab = openTab();
             closeModal();
             if (await save()) {
-                if (tab) tab.location.href = url; else window.open(url, '_blank', 'noopener');
-            } else if (tab) {
-                tab.close();
+                // Saving can change a post's slug/date and therefore its public URL.
+                navigate(link.href || url);
             }
         }, {
             confirmText: t('editor.view_save_and_view'),
             confirmClass: 'btn btn-primary',
             altText: t('editor.view_saved_version'),
-            onAlt() { closeModal(); window.open(url, '_blank', 'noopener'); }
+            onAlt() { closeModal(); navigate(url); }
         });
     }
+
+    // Resolve only the visible editor. Hidden buffers must not leave a stale topbar link.
+    function dashboardViewContext() {
+        const visible = id => isDashboardElementVisible(document.getElementById(id));
+        if (visible('editorContainer') && currentPage && currentContent) {
+            const globalElement = /^(?:[a-z]{2}_)?(?:header|footer|sidebar)$/.test(currentPage);
+            return { label: currentContent.contentType === 'event' ? 'nav.view_event' : 'nav.view_page', link: globalElement ? null : document.getElementById('editorViewBtn'), dirty: () => isDirty, save: saveContent };
+        }
+        if (visible('newsEditorContainer')) {
+            return { label: 'nav.view_post', link: editingPostId ? document.getElementById('newsViewBtn') : null, dirty: newsHasUnsavedChanges, save: savePost };
+        }
+        if (visible('eventsEditorView') && currentEventIndex !== null) {
+            return { label: 'nav.view_event', link: eventsData?.events[currentEventIndex]?.id ? document.getElementById('eventViewBtn') : null, dirty: eventHasUnsavedChanges, save: saveCurrentEvent };
+        }
+        return null;
+    }
+
+    function syncDashboardViewLink() {
+        const link = document.getElementById('topbarContentView');
+        if (!link) return;
+        const context = dashboardViewContext();
+        link.hidden = !context?.link;
+        const websiteLink = document.getElementById('topbarWebsiteView');
+        if (websiteLink) websiteLink.hidden = !!context?.link;
+        if (context?.link) {
+            link.href = context.link.href;
+            link.querySelector('span').textContent = t(context.label);
+            context.link.textContent = t(context.label);
+        } else {
+            link.removeAttribute('href');
+        }
+    }
+
+    // Visibility changes cover list/editor switches and routing; href changes cover saves.
+    // Observe only these state attributes, not the editor's large content subtree.
+    const dashboardViewObserver = new MutationObserver(syncDashboardViewLink);
+    ['contentTab', 'newsTab', 'eventsTab', 'editorContainer', 'newsEditorContainer', 'eventsEditorView',
+        'editorViewBtn', 'newsViewBtn', 'eventViewBtn'].forEach(id => {
+        const node = document.getElementById(id);
+        if (node) dashboardViewObserver.observe(node, {attributes: true, attributeFilter: ['style', 'hidden', 'href']});
+    });
+    queueMicrotask(syncDashboardViewLink);
+    document.getElementById('topbarContentView')?.addEventListener('click', event => {
+        const context = dashboardViewContext();
+        if (!context?.link) { event.preventDefault(); return; }
+        // Refresh synchronously too, including a save which just changed the destination.
+        event.currentTarget.href = context.link.href;
+        viewWithUnsavedCheck(event, context.link, context.dirty, context.save);
+    });
+
+    let dashboardConfirmedLeave = false;
+    document.getElementById('topbarWebsiteView')?.addEventListener('click', event => {
+        const context = dashboardViewContext();
+        if (context) viewWithUnsavedCheck(event, event.currentTarget, context.dirty, context.save);
+    });
+    // Returning via browser history must restore the normal leave protection.
+    window.addEventListener('pageshow', () => { dashboardConfirmedLeave = false; });
+    window.addEventListener('beforeunload', event => {
+        if (!dashboardConfirmedLeave && dashboardViewContext()?.dirty()) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
 
     // Format date without seconds
     function formatDateShort(dateStr) {
@@ -411,7 +475,7 @@
         if (!str) return '';
         const div = document.createElement('div');
         div.textContent = str;
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     // Init

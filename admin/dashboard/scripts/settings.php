@@ -258,6 +258,10 @@
             document.getElementById('settingsButtonRadiusValue').textContent = radiusValue + 'px';
         }
         var dashboardSettings = settings.dashboard || {};
+        ['pages', 'news', 'events', 'people'].forEach(kind => {
+            const checkbox = document.getElementById('settingsThumbnails-' + kind);
+            if (checkbox) checkbox.checked = dashboardSettings.thumbnails?.[kind] !== false;
+        });
         var itemsPerPageEl = document.getElementById('settingsItemsPerPage');
         if (itemsPerPageEl) itemsPerPageEl.value = clampDashboardPageSize(dashboardSettings.itemsPerPage);
         var iconItemsPerPageEl = document.getElementById('settingsIconItemsPerPage');
@@ -380,7 +384,7 @@
         // Show/hide SMTP fields based on method
         toggleSmtpFields(email.method || 'inactive');
         // Mark password field if saved
-        if (email.smtpPassword) {
+        if (email.hasSmtpPassword || email.smtpPassword) {
             document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
         }
     }
@@ -1422,7 +1426,8 @@
             settings.dashboard = Object.assign({}, settings.dashboard || {}, {
                 itemsPerPage: clampDashboardPageSize(document.getElementById('settingsItemsPerPage')?.value),
                 iconManagerItemsPerPage: clampDashboardPageSize(document.getElementById('settingsIconItemsPerPage')?.value),
-                mediaItemsPerPage: clampMediaPageSize(document.getElementById('settingsMediaItemsPerPage')?.value)
+                mediaItemsPerPage: clampMediaPageSize(document.getElementById('settingsMediaItemsPerPage')?.value),
+                thumbnails: Object.fromEntries(['pages', 'news', 'events', 'people'].map(kind => [kind, document.getElementById('settingsThumbnails-' + kind).checked]))
             });
             syncThemeFormColors(settings.theme);
             updateThemeContrastFeedback();
@@ -1438,6 +1443,9 @@
             if (result.success) {
                 currentSettings = result.data;
                 applyTheme(currentSettings.theme);
+                rerenderPageList();
+                if (newsLoaded) renderNewsList();
+                if (eventsLoaded) renderEventsList();
                 if (window.NbImageManager) {
                     NbImageManager.init({
                         itemsPerPage: clampMediaPageSize(currentSettings?.dashboard?.mediaItemsPerPage)
@@ -3249,7 +3257,7 @@
                 currentSettings = result.data;
                 showToast(t('toast.email_saved'), 'success');
                 // Update password placeholder to indicate saved
-                if (emailData.smtpPassword || currentSettings.email?.smtpPassword) {
+                if (emailData.smtpPassword || currentSettings.email?.hasSmtpPassword || currentSettings.email?.smtpPassword) {
                     document.getElementById('settingsSmtpPassword').value = '';
                     document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
                 }

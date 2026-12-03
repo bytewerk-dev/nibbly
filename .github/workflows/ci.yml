@@ -74,6 +74,13 @@ jobs:
       - run: python3 tests/visual-editor-check.py
       - run: python3 tests/list-limits-check.py
       - run: python3 tests/page-list-browser-check.py
+      - run: python3 tests/page-draft-sidebar-check.py
+      - run: python3 tests/content-editor-routes-check.py
+      - run: python3 tests/seo-toolbar-health-check.py
+      - run: python3 tests/editor-history-tools-check.py
+      - run: python3 tests/page-tools-browser-check.py
+      - run: python3 tests/seo-bulk-browser-check.py
+      - run: python3 tests/video-activation-check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

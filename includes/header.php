@@ -16,6 +16,12 @@
  * $PAGE_MAPPING     - (optional) Array of page => [lang => path]
  */
 
+// Auto-load site config before session/access checks so SESSION_LIFETIME and constants are defined
+$_configPath = __DIR__ . '/../admin/config.php';
+if ((!defined('SESSION_LIFETIME') || !defined('SITE_LANG_DEFAULT')) && file_exists($_configPath)) {
+    require_once $_configPath;
+}
+
 require_once __DIR__ . '/access-guard.php';
 require_once __DIR__ . '/page-path.php';
 if (isset($_GET['nb_agent_preview']) && is_file(__DIR__ . '/ai/agent/preview.php')) {
@@ -25,12 +31,6 @@ if (isset($_GET['nb_agent_preview']) && is_file(__DIR__ . '/ai/agent/preview.php
 nibblyAccessEnforceMaintenance();
 if (!empty($contentPage)) {
     nibblyAccessEnforceCurrentTemplatePage((string)$contentPage);
-}
-
-// Auto-load site config if not already loaded
-$_configPath = __DIR__ . '/../admin/config.php';
-if (!defined('SITE_LANG_DEFAULT') && file_exists($_configPath)) {
-    require_once $_configPath;
 }
 
 $basePath = $basePath ?? '';

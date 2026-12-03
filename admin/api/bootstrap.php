@@ -34,7 +34,9 @@ nibblySessionStart();
 header('Content-Type: application/json; charset=utf-8');
 
 function isAuthenticated() {
-    return nibblySessionValidate();
+    // A forged heartbeat must not extend an existing session.
+    $action = $_GET['action'] ?? $_POST['action'] ?? '';
+    return nibblySessionValidate(false, $action !== 'keepalive' || validateCsrfToken());
 }
 
 // CSRF token validation
@@ -428,14 +430,17 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
     if (!$forceRefresh && is_file($cachePath)) {
         $cache = json_decode((string)file_get_contents($cachePath), true);
         if (is_array($cache)
+            && ($cache['catalogVersion'] ?? 0) === 3
             && (time() - (int)($cache['fetchedAt'] ?? 0)) < 86400
             && is_array($cache['textModels'] ?? null)) {
-            return $cache;
+            return array_merge($cache, ['cached' => true]);
         }
     }
 
     $response = nibblyApiHttpGetJson('https://openrouter.ai/api/v1/models');
-    $preferredVendors = ['openai', 'anthropic', 'google', 'mistralai', 'meta-llama', 'deepseek', 'x-ai', 'qwen'];
+    if (!is_array($response['data'] ?? null) || !$response['data']) {
+        throw new RuntimeException('OpenRouter returned an empty or invalid model catalog.');
+    }
     $textModels = [];
     $imageModels = [];
     foreach ((is_array($response['data'] ?? null) ? $response['data'] : []) as $model) {
@@ -452,7 +457,9 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
         $modality = (string)($arch['modality'] ?? '');
         $outputPart = str_contains($modality, '->') ? explode('->', $modality, 2)[1] : '';
         $producesImages = in_array('image', $outputs, true) || str_contains($outputPart, 'image');
-        if ($producesImages) {
+        // Auto routers advertise image output too, but are not concrete image models.
+        $isAutoRouter = preg_match('~^openrouter/auto(?:$|[-:])~i', $id) === 1;
+        if ($producesImages && !$isAutoRouter) {
             $pricing = is_array($model['pricing'] ?? null) ? $model['pricing'] : [];
             // Prefer an explicit per-output-image price (USD). Some models
             // report a per-image-token figure here that is far below a real
@@ -477,13 +484,14 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
             $imageModels[] = [
                 'id' => $id,
                 'name' => $name,
+                'created' => (int)($model['created'] ?? 0),
                 'imageCostCents' => $perImageUsd > 0 ? round($perImageUsd * 100, 4) : null,
                 'imageCostEstimated' => $estimated
             ];
             continue;
         }
-        $vendor = strtolower((string)strtok($id, '/'));
-        if (!in_array($vendor, $preferredVendors, true)) {
+        // Text generation only; no vendor allowlist or alphabetical result limit.
+        if (!in_array('text', $outputs, true) && !str_contains($outputPart, 'text')) {
             continue;
         }
         $pricing = is_array($model['pricing'] ?? null) ? $model['pricing'] : [];
@@ -491,19 +499,25 @@ function nibblyApiOpenRouterModels(bool $forceRefresh = false): array {
         $textModels[] = [
             'id' => $id,
             'name' => $name,
+            'created' => (int)($model['created'] ?? 0),
             'promptCentsPerMillion' => (int)round(((float)($pricing['prompt'] ?? 0)) * 100000000),
             'completionCentsPerMillion' => (int)round(((float)($pricing['completion'] ?? 0)) * 100000000)
         ];
     }
-    usort($textModels, fn(array $a, array $b) => strcmp($a['id'], $b['id']));
-    usort($imageModels, fn(array $a, array $b) => strcmp($a['id'], $b['id']));
+    if (!$textModels && !$imageModels) {
+        throw new RuntimeException('OpenRouter returned no usable models.');
+    }
+    $newestFirst = fn(array $a, array $b) => ($b['created'] <=> $a['created']) ?: strnatcasecmp($a['id'], $b['id']);
+    usort($textModels, $newestFirst);
+    usort($imageModels, $newestFirst);
     $result = [
         'fetchedAt' => time(),
-        'textModels' => array_slice($textModels, 0, 150),
-        'imageModels' => array_slice($imageModels, 0, 50)
+        'catalogVersion' => 3,
+        'textModels' => $textModels,
+        'imageModels' => $imageModels
     ];
     @file_put_contents($cachePath, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
-    return $result;
+    return array_merge($result, ['cached' => false]);
 }
 
 function nibblyAuditCountMissingAlt($node): int {
@@ -1374,14 +1388,26 @@ function sanitizeDashboardSettings(array $settings): array {
         $value = is_numeric($value) ? (int)$value : 50;
         return max(10, min(500, $value));
     };
-    return array_intersect_key([
+    $sanitized = array_intersect_key([
         'itemsPerPage' => $sanitizePageSize($dashboard['itemsPerPage'] ?? 50),
         'iconManagerItemsPerPage' => $sanitizePageSize($dashboard['iconManagerItemsPerPage'] ?? 50),
         'mediaItemsPerPage' => $sanitizePageSize($dashboard['mediaItemsPerPage'] ?? 25),
     ], $dashboard);
+    if (isset($dashboard['thumbnails']) && is_array($dashboard['thumbnails'])) {
+        foreach (['pages', 'news', 'events', 'people'] as $kind) {
+            if (isset($dashboard['thumbnails'][$kind]) && is_bool($dashboard['thumbnails'][$kind])) {
+                $sanitized['thumbnails'][$kind] = $dashboard['thumbnails'][$kind];
+            }
+        }
+    }
+    return $sanitized;
 }
 
 function normalizePageVisibility(array $contentData, ?array $existingData = null): array {
+    if (array_key_exists('published', $contentData)) {
+        $published = is_string($contentData['published']) ? strtolower(trim($contentData['published'])) : $contentData['published'];
+        $contentData['published'] = !in_array($published, [false, 'false', 0, '0', ''], true);
+    }
     $visibility = $contentData['visibility'] ?? null;
     if (!is_array($visibility)) {
         unset($contentData['visibility']);
@@ -1431,8 +1457,13 @@ function normalizePageSeo(array $contentData): array {
     }
 
     $canonical = trim((string)($seo['canonical'] ?? ''));
-    if ($canonical !== '' && !filter_var($canonical, FILTER_VALIDATE_URL)) {
-        jsonResponse(false, null, 'Invalid canonical URL');
+    if ($canonical !== '') {
+        $scheme = strtolower((string)parse_url($canonical, PHP_URL_SCHEME));
+        if (preg_match('/[\x00-\x20\x7f]/', $canonical)
+            || !filter_var($canonical, FILTER_VALIDATE_URL)
+            || !in_array($scheme, ['http', 'https'], true)) {
+            jsonResponse(false, null, 'Invalid canonical URL');
+        }
     }
 
     $ogImage = normalizeOgImagePath((string)($seo['ogImage'] ?? ''));
@@ -1456,13 +1487,13 @@ function normalizePageSeo(array $contentData): array {
     }
 
     $contentData['seo'] = [
-        'title' => substr(trim((string)($seo['title'] ?? '')), 0, 120),
-        'description' => substr(trim((string)($seo['description'] ?? '')), 0, 260),
-        'answerSummary' => substr(trim((string)($seo['answerSummary'] ?? '')), 0, 500),
+        'title' => mb_substr(trim((string)($seo['title'] ?? '')), 0, 120),
+        'description' => mb_substr(trim((string)($seo['description'] ?? '')), 0, 260),
+        'answerSummary' => mb_substr(trim((string)($seo['answerSummary'] ?? '')), 0, 500),
         'canonical' => $canonical,
         'robots' => $robots,
-        'ogTitle' => substr(trim((string)($seo['ogTitle'] ?? '')), 0, 120),
-        'ogDescription' => substr(trim((string)($seo['ogDescription'] ?? '')), 0, 260),
+        'ogTitle' => mb_substr(trim((string)($seo['ogTitle'] ?? '')), 0, 120),
+        'ogDescription' => mb_substr(trim((string)($seo['ogDescription'] ?? '')), 0, 260),
         'ogImage' => $ogImage,
         'sitemap' => ($seo['sitemap'] ?? true) !== false,
     ] + $extra;
@@ -2271,6 +2302,9 @@ function nibblyPagePathFromMapping($path, string $lang, string $defaultLang): ?s
  * version has no entry in "languages"; "targetSlugs" names the path the mapping intends for it.
  */
 function buildPageList() {
+    require_once dirname(__DIR__,2).'/includes/page-directory.php';
+    $directory=nibblyPageDirectory();
+    $directoryByPage=array_column($directory,null,'page');
     global $SITE_LANGUAGES;
     $allLangs = array_keys($SITE_LANGUAGES);
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : $allLangs[0];
@@ -2299,9 +2333,11 @@ function buildPageList() {
             'lang' => $lang,
             'slug' => $slug,
             'title' => $title,
+            'image' => $data['image'] ?? '',
             'lastModified' => $lastModified,
-            'visibility' => ($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public',
+            'visibility' => ($data['published'] ?? true) === false ? 'draft' : (($data['visibility']['status'] ?? 'public') === 'private' ? 'private' : 'public'),
             'seoHealth' => buildPageSeoHealth($lang, $slug, is_array($data) ? $data : []),
+            'directory' => $directoryByPage[$basename] ?? null,
         ];
     }
 
@@ -2374,9 +2410,11 @@ function buildPageList() {
                     'exists' => true,
                     'slug' => $langData[$lang]['slug'],
                     'title' => $langData[$lang]['title'],
+                    'image' => $langData[$lang]['image'],
                     'lastModified' => $langData[$lang]['lastModified'],
                     'visibility' => $langData[$lang]['visibility'],
                     'seoHealth' => $langData[$lang]['seoHealth'],
+                    'directory' => $langData[$lang]['directory'],
                 ];
             }
         }
@@ -2413,5 +2451,8 @@ function buildPageList() {
         'pages' => $pages,
         'languages' => $SITE_LANGUAGES,
         'defaultLang' => $defaultLang,
+        'directory' => array_values($directory),
+        'contentTypes' => nibblyPageTypes(),
+        'directoryGroups' => nibblyPageDirectoryGroups(),
     ];
 }

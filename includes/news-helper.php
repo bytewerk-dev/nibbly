@@ -193,7 +193,7 @@ function nibblyNewsAllPosts(bool $fresh = false): array {
 /** Fields of the post index: enough to find, filter, sort, link and list posts, never their text. */
 const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'author', 'excerpt', 'image', 'imageAlt',
     'imageCaption', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
-    'wpId', 'lastModified', 'seo'];
+    'wpId', 'lastModified', 'seo', 'published', 'status'];
 
 /**
  * Index of all posts (hidden ones included), each with "_file": the fields of NIBBLY_NEWS_INDEX_FIELDS
@@ -213,14 +213,14 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         $maxMtime = max($maxMtime, (int)@filemtime($file));
         $bytes += (int)@filesize($file);
     }
-    $signature = count($files) . ':' . $maxMtime . ':' . $bytes;
+    $signature = sha1(implode(',', NIBBLY_NEWS_INDEX_FIELDS)) . ':' . count($files) . ':' . $maxMtime . ':' . $bytes;
 
     $cachePath = $dir . '.index-cache.json';
-    if (!$fresh && is_file($cachePath)) {
-        $stored = json_decode((string)@file_get_contents($cachePath), true);
-        if (is_array($stored) && ($stored['signature'] ?? null) === $signature && is_array($stored['posts'] ?? null)) {
-            return $cache = $stored['posts'];
-        }
+    $hasCacheFile = is_file($cachePath);
+    $stored = $hasCacheFile ? json_decode((string)@file_get_contents($cachePath), true) : null;
+    $cacheMatches = is_array($stored) && ($stored['signature'] ?? null) === $signature && is_array($stored['posts'] ?? null);
+    if (!$fresh && $cacheMatches) {
+        return $cache = $stored['posts'];
     }
     $posts = [];
     $fields = array_flip(NIBBLY_NEWS_INDEX_FIELDS);
@@ -231,11 +231,33 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         $row['_file'] = basename($file);
         $posts[] = $row;
     }
-    if (is_dir($dir) && is_writable($dir)) {
+    if (is_dir($dir) && is_writable($dir) && (!$hasCacheFile || !$cacheMatches)) {
         require_once __DIR__ . '/json-store.php';
         @nibblyJsonAtomicWrite($cachePath, ['signature' => $signature, 'posts' => $posts]);
     }
     return $cache = $posts;
+}
+
+/** Whether a post carries a noindex directive in its SEO settings. */
+function nibblyNewsPostIsNoindex(array $post): bool {
+    $robots = is_array($post['seo'] ?? null) ? (string)($post['seo']['robots'] ?? '') : '';
+    return $robots !== '' && preg_match('/\bnoindex\b/i', $robots) === 1;
+}
+
+/** Whether a post should appear in the public XML sitemap and archive counts. */
+function nibblyNewsInSitemap(array $post): bool {
+    if (!empty($post['hidden'])) return false;
+    $seo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
+    if (($seo['sitemap'] ?? true) === false) return false;
+    return !nibblyNewsPostIsNoindex($post);
+}
+
+/** Whether a post should be indexed in public site search. */
+function nibblyNewsIsSearchable(array $post): bool {
+    if (!empty($post['hidden'])) return false;
+    $seo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
+    if (($seo['searchable'] ?? true) === false) return false;
+    return !nibblyNewsPostIsNoindex($post);
 }
 
 /** The whole record of one post file of content/news/ (with "_file"), or null. */
@@ -253,12 +275,12 @@ function nibblyNewsLoadPostFile(string $file): ?array {
  * The published post with this slug in this language (hidden posts count as missing),
  * including an unapplied preview change set when one is active.
  */
-function nibblyNewsFindPost(string $slug, ?string $lang = null): ?array {
+function nibblyNewsFindPost(string $slug, ?string $lang = null, bool $includeHidden = false): ?array {
     $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
     $lang = $lang ?? $defaultLang;
     $found = null;
     foreach (nibblyNewsPostMetaIndex() as $post) {
-        if (($post['slug'] ?? '') !== $slug || !empty($post['hidden'])) continue;
+        if (($post['slug'] ?? '') !== $slug || (!$includeHidden && !empty($post['hidden']))) continue;
         if (($post['lang'] ?? $defaultLang) !== $lang) continue;
         $found = nibblyNewsLoadPostFile((string)$post['_file']);
         if ($found !== null) break;
@@ -283,13 +305,17 @@ function nibblyNewsFindPost(string $slug, ?string $lang = null): ?array {
 function nibblyNewsRoute(string $cleanUri, string $requestPath = ''): ?array {
     $match = nibblyNewsMatchUrl($cleanUri);
     if ($match === null) return null;
-    $post = nibblyNewsFindPost($match['slug'], $match['lang']);
+    if (!function_exists('nibblyAccessIsLoggedIn') && is_file(__DIR__ . '/access-guard.php')) {
+        require_once __DIR__ . '/access-guard.php';
+    }
+    $isLoggedIn = function_exists('nibblyAccessIsLoggedIn') && nibblyAccessIsLoggedIn();
+    $post = nibblyNewsFindPost($match['slug'], $match['lang'], $isLoggedIn);
     if ($post === null) {
         $aliases = nibblyNewsAliases();
         $target = $aliases[$match['slug']] ?? null;
         // Follow a short alias chain, never a loop.
         for ($hops = 0; $post === null && $target !== null && $hops < 5; $hops++) {
-            $post = nibblyNewsFindPost($target, $match['lang']);
+            $post = nibblyNewsFindPost($target, $match['lang'], $isLoggedIn);
             $target = $aliases[$target] ?? null;
         }
         if ($post === null) return null;
@@ -305,7 +331,7 @@ function nibblyNewsRoute(string $cleanUri, string $requestPath = ''): ?array {
     if ($requestPath !== '' && $requestPath !== '/' && str_ends_with($requestPath, '/')) {
         return ['redirect' => $canonical, 'lang' => $match['lang']];
     }
-    return ['post' => $post, 'lang' => $match['lang']];
+    return ['post' => $post, 'lang' => $match['lang'], 'hidden' => !empty($post['hidden'])];
 }
 
 /**
@@ -461,14 +487,14 @@ function nibblyNewsTagName(string $slug): string {
 }
 
 /**
- * Remember display names for tags typed in the editor ("HOSI Wien" → hosi-wien = "HOSI Wien").
+ * Remember display names for tags typed in the editor ("Example Topic" → example-topic = "Example Topic").
  * The typed spelling wins over a stored one; a label that only repeats the slug or the automatic
  * "Word Word" form is not stored. Returns the slugs.
  */
 function nibblyNewsRememberTagNames($typed): array {
     if (is_string($typed)) $typed = [$typed];
     if (!is_array($typed)) return [];
-    // Items may carry several names ("Jörg Haider, ÖVP"): one tag per comma, semicolon or line
+    // Items may carry several names ("Travel, Family"): one tag per comma, semicolon or line
     $labels = [];
     foreach ($typed as $item) {
         if (is_scalar($item)) $labels = array_merge($labels, preg_split('/[,\n;]+/', (string)$item) ?: []);
@@ -629,7 +655,7 @@ function nibblyNewsPaginationHeadLinks(int $total, int $page, int $perPage, stri
     return $html;
 }
 
-/** Heading of an archive page in the page language ("Rubrik: Artikel", "Thema: HOSI Wien", "Jahr 1998"). */
+/** Heading of an archive page in the page language ("Rubrik: Artikel", "Thema: Reisen", "Jahr 1998"). */
 function nibblyNewsArchiveTitle(string $type, string $value, ?string $lang = null): string {
     require_once __DIR__ . '/public-strings.php';
     switch ($type) {

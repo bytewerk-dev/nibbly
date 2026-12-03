@@ -202,41 +202,6 @@
         redoStack: []
     };
 
-    const SESSION_KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
-    const sessionKeepaliveEvents = ['pointerdown', 'keydown', 'input', 'focusin'];
-    let lastSessionKeepaliveAt = 0;
-
-    function requestSessionKeepalive(force = false) {
-        if (!EditorConfig.csrfToken || !EditorConfig.apiUrl) return;
-        const now = Date.now();
-        if (!force && now - lastSessionKeepaliveAt < SESSION_KEEPALIVE_INTERVAL_MS) return;
-        lastSessionKeepaliveAt = now;
-
-        const url = `${EditorConfig.apiUrl}?action=keepalive&csrf_token=${encodeURIComponent(EditorConfig.csrfToken)}&_=${now}`;
-        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-            .catch(error => {
-                console.warn('Session keepalive failed:', error);
-            });
-    }
-
-    function handleSessionActivity() {
-        if (!EditorConfig.editMode) return;
-        requestSessionKeepalive(false);
-    }
-
-    function startSessionKeepalive() {
-        requestSessionKeepalive(true);
-        sessionKeepaliveEvents.forEach(eventName => {
-            document.addEventListener(eventName, handleSessionActivity, true);
-        });
-    }
-
-    function stopSessionKeepalive() {
-        sessionKeepaliveEvents.forEach(eventName => {
-            document.removeEventListener(eventName, handleSessionActivity, true);
-        });
-    }
-
     // Block type registry (injected from PHP via window.BlockTypeRegistry)
     const BlockTypes = window.BlockTypeRegistry || {};
 
@@ -1048,6 +1013,7 @@
         const logoutUrl = new URL(adminBaseUrl, window.location.origin);
         logoutUrl.searchParams.set('logout', '1');
         logoutUrl.searchParams.set('redirect', window.location.pathname + window.location.search + window.location.hash);
+        if (EditorConfig.csrfToken) logoutUrl.searchParams.set('csrf_token', EditorConfig.csrfToken);
         // The guide (Settings → Modules → Guide) opens in a new tab next to the page being edited
         const handbookHtml = window.NB_HANDBOOK_ENABLED === false ? '' : `
             <span class="admin-bar-divider admin-bar-divider--handbook" aria-hidden="true"></span>
@@ -1266,7 +1232,6 @@
         // Guard against accidental navigation with unsaved changes
         window.addEventListener('beforeunload', beforeUnloadGuard);
         document.addEventListener('click', navClickGuard, true);
-        startSessionKeepalive();
     }
 
     function exitEditMode(save) {
@@ -1285,7 +1250,6 @@
         document.removeEventListener('keydown', handleEditModeKeyboard);
         window.removeEventListener('beforeunload', beforeUnloadGuard);
         document.removeEventListener('click', navClickGuard, true);
-        stopSessionKeepalive();
         cleanupActiveEditorState();
         document.body.classList.remove('edit-mode-active', 'visual-editing');
         updateAdminBarMode(false);
@@ -1402,7 +1366,9 @@
                     // Reload to ensure server-rendered HTML matches saved data
                     setTimeout(() => location.reload(), 500);
                 } else {
+                    const refreshNative = Array.from(EditorConfig.dirtyPages).some(page => EditorConfig.contentData[page]?.editorLayout === 'native');
                     markSavedStateClean();
+                    if (refreshNative) {sessionStorage.setItem('site-edit-mode','true');setTimeout(()=>location.reload(),150);}
                 }
             }
         } catch (error) {
@@ -1458,7 +1424,6 @@
         document.removeEventListener('keydown', handleEditModeKeyboard);
         window.removeEventListener('beforeunload', beforeUnloadGuard);
         document.removeEventListener('click', navClickGuard, true);
-        stopSessionKeepalive();
         cleanupActiveEditorState();
         document.body.classList.remove('edit-mode-active', 'visual-editing');
         updateAdminBarMode(false);
@@ -1608,6 +1573,7 @@
     }
 
     function refreshDomFromContentData() {
+        window.NbContentReference?.refresh(document, EditorConfig.contentData, EditorConfig.apiUrl, syncAiLabel);
         // Update all editable-field elements from contentData
         document.querySelectorAll('.editable-field').forEach(field => {
             const page = field.dataset.page;
@@ -1788,6 +1754,8 @@
         const { fid, iid } = editorFieldIds(field);
 
         switch (field.type) {
+            case 'content-reference':
+                return `<div class="editor-field" id="${fid}"><label>${escHtml(field.label)}</label><div id="${iid}"></div></div>`;
             case 'input': {
                 const hint = field.hint ? `<small>${field.hint}</small>` : '';
                 const preview = field.preview ? `<div id="editor-${field.preview}-preview" class="editor-media-preview"></div>` : '';
@@ -2237,6 +2205,8 @@
         const hint = normalized.hint ? `<small>${escHtml(normalized.hint)}</small>` : '';
 
         switch (normalized.type) {
+            case 'content-reference':
+                return `<div class="editor-field group-editor-field" id="${fieldId}"><div id="${id}"></div></div>`;
             case 'icon': {
                 const icons = getAvailableIconsForField(normalized);
                 const iconButtons = Object.entries(icons).map(([key, markup]) => `
@@ -2598,6 +2568,14 @@
         const path = groupFieldPath(groupKey, normalized);
         const value = getNestedValue(pageData, path);
 
+        if (normalized.type === 'content-reference') {
+            NbContentReference.mount(document.getElementById(groupFieldIds(index).id), {
+                value, apiUrl: EditorConfig.apiUrl, lang: pageData.lang,
+                chooseImage: (callback, src) => openImageManager(callback, null, src)
+            });
+            return;
+        }
+
         if (normalized.type === 'link') {
             const linkValue = value && typeof value === 'object' ? value : { text: '', href: (typeof value === 'string' ? value : '') };
             const textInput = document.getElementById(groupFieldIds(index, 'text').id);
@@ -2638,6 +2616,10 @@
     function readGroupEditorField(field, index, groupKey) {
         const normalized = normalizeGroupField(field);
         const path = groupFieldPath(groupKey, normalized);
+
+        if (normalized.type === 'content-reference') {
+            return {path, value: document.getElementById(groupFieldIds(index).id).nbReference.read()};
+        }
 
         if (normalized.type === 'link') {
             const text = document.getElementById(groupFieldIds(index, 'text').id)?.value || '';
@@ -2938,7 +2920,7 @@
             pageBlockPage = contentPage;
             overlay.querySelector('.overlay-btn-delete').before(...pageSectionTools(wrapper, type, contentPage));
             // gallery, divider: no fields, nothing for the dialog
-            if (!(BlockTypes[type]?.fields || []).length) overlay.querySelector('.overlay-btn-edit').remove();
+            if (!moduleFields(sectionData || {}, BlockTypes[type]).length) overlay.querySelector('.overlay-btn-edit').remove();
             wrapper.appendChild(overlay);
             keepOverlayOpenWhileCrossing(wrapper, overlay);
 
@@ -3351,7 +3333,8 @@
     }
 
     function reorderSections(fromIndex, toIndex, contentPage) {
-        pushReorderUndo('reorder-section', { contentPage, from: fromIndex, to: toIndex });
+        if (EditorConfig.contentData[contentPage]?.editorLayout === 'native') pushUndoState();
+        else pushReorderUndo('reorder-section', { contentPage, from: fromIndex, to: toIndex });
         executeSectionReorder(fromIndex, toIndex, contentPage);
     }
 
@@ -3361,7 +3344,11 @@
 
         // Update data
         const sections = pageData.sections;
+        const targetDisplay = sections[toIndex]?.display;
         const [movedItem] = sections.splice(fromIndex, 1);
+        if (pageData.editorLayout === 'native') {
+            if (targetDisplay) movedItem.display = targetDisplay; else delete movedItem.display;
+        }
         sections.splice(toIndex, 0, movedItem);
 
         EditorConfig.dirtyPages.add(contentPage);
@@ -3382,6 +3369,16 @@
             // Update indices
             disablePageBlockEditing();
             document.querySelectorAll(`.editable-section[data-content-page="${contentPage}"]`).forEach((el, i) => {
+                const oldIndex = el.dataset.sectionIndex;
+                // Rebase every nested field/list/reference hook after moving a block.
+                // Otherwise inline edits can write into the block at its former position.
+                [el, ...el.querySelectorAll('*')].forEach(node => {
+                    for (const attr of [...node.attributes]) {
+                        if (attr.name.startsWith('data-') && attr.value.includes('sections.' + oldIndex + '.')) {
+                            node.setAttribute(attr.name, attr.value.split('sections.' + oldIndex + '.').join('sections.' + i + '.'));
+                        }
+                    }
+                });
                 el.dataset.sectionIndex = i;
                 const hook = el.querySelector('[data-news-block]');
                 if (hook) hook.dataset.newsBlock = 'sections.' + i;
@@ -3433,6 +3430,10 @@
         pushUndoState();
         const newSection = createNewSection(type, pageData.sections.length);
         const insertIndex = afterIndex + 1;
+        if (pageData.editorLayout === 'native') {
+            const display = pageData.sections[Math.max(0,insertIndex-1)]?.display;
+            if (display) newSection.display = display;
+        }
         pageData.sections.splice(insertIndex, 0, newSection);
 
         saveAndInsertSection(insertIndex, contentPage, false);
@@ -3447,6 +3448,10 @@
         pushUndoState();
         const newSection = createNewSection(type, pageData.sections.length);
         const insertIndex = addAfterIndex + 1;
+        if (pageData.editorLayout === 'native') {
+            const display = pageData.sections[Math.max(0,insertIndex-1)]?.display;
+            if (display) newSection.display = display;
+        }
         pageData.sections.splice(insertIndex, 0, newSection);
 
         closeAddModal();
@@ -3491,6 +3496,14 @@
                 return;
             }
 
+            if (pageData.editorLayout === 'native') {
+                // Dynamic modules need their scripts and complete column layout initialized again.
+                EditorConfig.dirtyPages.delete(contentPage);
+                sessionStorage.setItem('site-edit-mode','true');
+                window.removeEventListener('beforeunload',beforeUnloadGuard);
+                location.reload();
+                return;
+            }
             if (result.data && result.data.sectionsHtml) {
                 replaceContentArea(result.data.sectionsHtml, contentPage, index);
                 showToast(tFallback('toast.section_added', 'Section added'), 'success');
@@ -3611,15 +3624,46 @@
     /**
      * Populates an editor field with data from the section.
      */
+    function moduleFields(section, def) {
+        if (!def?.siteModule) return def?.fields || [];
+        const fields = [...(def.fields || [])];
+        function walk(value, path, label) {
+            if (fields.some(field => field.key === path)) return;
+            if (value && typeof value === 'object') {
+                // Content references retain their universal inline picker on the card.
+                if (value.type === 'content-reference') {fields.push({key:path,type:'content-reference',label});return;}
+                Object.entries(value).forEach(([key, child]) => {
+                    if (['type','id'].includes(key) || !/^[\p{L}\p{N}_-]+$/u.test(key)) return;
+                    const title = /^\d+$/.test(key) ? String(Number(key)+1) : key.replace(/_\d+$/, '').replace(/_/g,' ');
+                    walk(child, path + '.' + key, label ? label + ' · ' + title : title);
+                });
+                return;
+            }
+            const key = path.split('.').pop();
+            const type = typeof value === 'boolean' ? 'checkbox' : typeof value === 'number' ? 'number'
+                : key === 'src' || /\.(webp|png|jpe?g|svg)(\?.*)?$/i.test(String(value)) ? 'image'
+                : /<\/?(?:p|h[1-6]|ul|ol|strong|em|a|div|br)\b/i.test(String(value)) ? 'wysiwyg'
+                : key === 'href' ? 'url' : String(value??'').length > 100 ? 'textarea' : 'input';
+            fields.push({key:path, type, label});
+        }
+        walk(section.data || {}, 'data', '');
+        return fields;
+    }
+
     function populateEditorField(field, section, defaults = {}) {
         const { fid, iid } = editorFieldIds(field);
         const fieldEl = document.getElementById(fid);
         if (!fieldEl) return;
 
         fieldEl.style.display = 'block';
-        const value = section[field.key] ?? defaults[field.key] ?? '';
+        const value = getNestedValue(section, field.key) ?? getNestedValue(defaults, field.key) ?? '';
 
         switch (field.type) {
+            case 'content-reference':
+                NbContentReference.mount(document.getElementById(iid), {value, apiUrl:EditorConfig.apiUrl,
+                    lang:EditorConfig.contentData[EditorConfig.currentContentPage]?.lang,
+                    chooseImage:(callback,src)=>openImageManager(callback,null,src)});
+                break;
             case 'input':
             case 'number':
             case 'url':
@@ -3668,6 +3712,8 @@
         const { iid } = editorFieldIds(field);
 
         switch (field.type) {
+            case 'content-reference':
+                return document.getElementById(iid)?.nbReference?.read();
             case 'input':
             case 'textarea':
             case 'number':
@@ -3705,7 +3751,7 @@
 
     function openEditor(index, section, contentPage) {
         EditorConfig.currentSectionIndex = index;
-        EditorConfig.currentSection = { ...section };
+        EditorConfig.currentSection = JSON.parse(JSON.stringify(section));
         EditorConfig.currentContentPage = contentPage;
 
         const modal = document.getElementById('editor-modal');
@@ -3729,8 +3775,18 @@
         // "Edit section" rather than "Edit Text": the dialog holds title, text and image, not one field
         modalTitle.textContent = t('edit_section_title') !== 'edit_section_title' ? t('edit_section_title') : formatEditorTitle(def.label);
 
+        modal.querySelectorAll('[data-module-field]').forEach(el => el.remove());
+        const activeFields = moduleFields(section, def);
+        if (def.siteModule) {
+            for (const field of activeFields.filter(f => f.key.startsWith('data.'))) {
+                modal.querySelector('.editor-modal-body').insertAdjacentHTML('beforeend', renderEditorField(field));
+                const el = document.getElementById(editorFieldIds(field).fid);
+                el.dataset.moduleField = 'true';
+                if (field.type === 'wysiwyg') window.NbRichEditor?.richEditor(el, 'module-' + field.key, {markDirty(){},pushUndoSnapshot(){}});
+            }
+        }
         // Show and populate fields from registry
-        for (const field of (def.fields || [])) {
+        for (const field of activeFields) {
             populateEditorField(field, section, def.defaults || {});
 
             // Special preview triggers
@@ -4342,15 +4398,21 @@
     function updateYoutubePreview() {
         const input = document.getElementById('editor-input-videoId-input');
         const preview = document.getElementById('editor-youtube-preview');
+        if (!input || !preview) return;
         const videoId = input.value.trim();
-
-        if (videoId) {
-            preview.innerHTML = `
-                <iframe src="https://www.youtube-nocookie.com/embed/${escHtml(videoId)}"
-                    frameborder="0" allowfullscreen style="width:100%;height:200px;"></iframe>
-            `;
+        preview.replaceChildren();
+        const video = /^[A-Za-z0-9_-]{11}$/.test(videoId) && window.NibblyVideo?.create(
+            'https://www.youtube-nocookie.com/embed/' + videoId,
+            'YouTube-Video',
+            { load: t('video.load_youtube'), notice: t('video.youtube_notice') }
+        );
+        if (video) {
+            preview.append(video);
         } else {
-            preview.innerHTML = '<p class="preview-placeholder">Enter video ID for preview</p>';
+            const hint = document.createElement('p');
+            hint.className = 'preview-placeholder';
+            hint.textContent = t('video.preview_hint');
+            preview.append(hint);
         }
     }
 
@@ -4494,8 +4556,8 @@
             // post block (openNewsBlockEditor): read the fields, hand the block back, no page involved
             for (const field of (BlockTypes[section.type]?.fields || [])) {
                 const value = readEditorField(field);
-                if ((field.type === 'select' && value === '') || (field.type === 'checkbox' && !value)) delete section[field.key];
-                else section[field.key] = value;
+                if ((field.type === 'select' && value === '') || (field.type === 'checkbox' && !value)) deleteNestedValue(section, field.key);
+                else setNestedValue(section, field.key, value);
             }
             if (!section.title) delete section.titleTag;
             const onSave = EditorConfig.newsEditorSave;
@@ -4513,16 +4575,17 @@
         const def = BlockTypes[type];
 
         if (def) {
-            for (const field of (def.fields || [])) {
-                const value = readEditorField(field);
+            for (const field of moduleFields(section, def)) {
+                let value = readEditorField(field);
+                if (def.siteModule && field.type === 'number' && value !== '' && Number.isFinite(Number(value))) value=Number(value);
 
                 // For select fields with empty string meaning "no value", clean up
                 if (field.type === 'select' && value === '' && field.key !== 'titleTag') {
-                    delete section[field.key];
-                } else if (field.type === 'checkbox' && !value) {
-                    delete section[field.key];
+                    deleteNestedValue(section, field.key);
+                } else if (field.type === 'checkbox' && !value && !def.siteModule) {
+                    deleteNestedValue(section, field.key);
                 } else {
-                    section[field.key] = value;
+                    setNestedValue(section, field.key, value);
                 }
             }
         }
@@ -4564,6 +4627,36 @@
             return replacement.querySelector('[data-field]') || replacement;
         };
 
+        if(type==='content-reference') window.NbContentReference?.refresh(document,EditorConfig.contentData,EditorConfig.apiUrl,syncAiLabel);
+        if (BlockTypes[type]?.siteModule) {
+            sectionEl.querySelectorAll('[data-field]').forEach(el => {
+                const path = el.dataset.field;
+                const prefix = 'sections.' + index + '.';
+                if (!path?.startsWith(prefix)) return;
+                const value = getNestedValue(section, path.slice(prefix.length));
+                if (typeof value !== 'string') return;
+                if (el.classList.contains('editable-field-html')) el.innerHTML = value;
+                else if (el.classList.contains('editable-field')) el.textContent = value;
+            });
+            sectionEl.querySelectorAll('img[data-field]').forEach(img => {
+                const prefix = 'sections.' + index + '.';
+                const value = getNestedValue(section, img.dataset.field.slice(prefix.length));
+                const split = img.dataset.imageFormat === 'split';
+                const src = split ? value : value?.src;
+                const alt = split ? getNestedValue(section, (img.dataset.altField || '').slice(prefix.length)) : value?.alt;
+                if (typeof src === 'string') { if (src) img.src=src; else img.removeAttribute('src'); }
+                if (typeof alt === 'string') img.alt=alt;
+                img.removeAttribute('srcset');img.removeAttribute('sizes');syncAiLabel(img);
+            });
+            sectionEl.querySelectorAll('[data-editable-link]').forEach(link => {
+                const value = getNestedValue(section, link.dataset.field.replace('sections.'+index+'.',''));
+                if (!value || typeof value !== 'object') return;
+                if (value.text !== undefined) link.textContent=value.text;
+                if (value.href !== undefined) link.setAttribute('href',value.href);
+                if (value.target === '_blank') {link.target='_blank';link.rel='noopener';}
+                else {link.removeAttribute('target');link.removeAttribute('rel');}
+            });
+        }
         switch (type) {
             case 'image': {
                 const img = sectionEl.querySelector('.block-image img');
@@ -5875,7 +5968,11 @@
             if (listContainer.dataset.editorReady === 'true') return;
             listContainer.dataset.editorReady = 'true';
             const page = listContainer.dataset.listPage;
-            const listKey = listContainer.dataset.listKey;
+            let listKey = listContainer.dataset.listKey;
+            // An ancestor repeater can move this list to a new field path.
+            ['pointerdown', 'click', 'dragstart', 'dragover', 'dragenter', 'drop'].forEach(type => {
+                listContainer.addEventListener(type, () => { listKey = listContainer.dataset.listKey; }, true);
+            });
             const defaults = JSON.parse(listContainer.dataset.listDefaults || '{}');
 
             // Only this list's own items: a list nested inside an item (e.g. rows
@@ -6368,7 +6465,7 @@
                     const nodes = [el, ...el.querySelectorAll('[data-page], [data-list-page], [data-nb-bind-page]')];
                     for (const node of nodes) {
                         if (node.dataset.page === page) {
-                            for (const attr of ['field', 'altField', 'group']) {
+                            for (const attr of ['field', 'altField', 'group', 'nbReferenceField']) {
                                 if (node.dataset[attr]) node.dataset[attr] = rebase(node.dataset[attr]);
                             }
                             if (node.dataset.groupSchema) {
@@ -7511,7 +7608,12 @@
         const list = newsBlockList(field);
         const target = index + direction;
         if (target < 0 || target >= list.length) return;
-        newsStructuralChange(() => { [list[index], list[target]] = [list[target], list[index]]; });
+        newsStructuralChange(() => {
+            if (pageBlockPage && EditorConfig.contentData[pageBlockPage]?.editorLayout === 'native') {
+                [list[index].display,list[target].display]=[list[target].display,list[index].display];
+            }
+            [list[index], list[target]] = [list[target], list[index]];
+        });
     }
 
     // Split a text block at the top-level element that holds the caret (the element and
@@ -8354,6 +8456,7 @@
         restoreFromHistory: restoreFromHistory,
         clearHistory: clearHistory,
         // Edit-Mode
+        hasUnsavedChanges: function() { return EditorConfig.dirtyPages.size > 0; },
         isEditMode: function() { return EditorConfig.editMode === true; },
         enterEditMode: enterEditMode,
         exitEditMode: exitEditMode,

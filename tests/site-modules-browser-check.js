@@ -1,0 +1,61 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const stored=()=>JSON.parse(fs.readFileSync(process.env.REVIEW_ROOT+'/content/pages/en_modules.json','utf8'));
+async function until(test){for(let i=0;i<60;i++){if(test())return;await new Promise(r=>setTimeout(r,100));}throw Error('Save did not persist');}
+(async()=>{
+ const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000}});const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ try{
+  await page.goto(process.env.REVIEW_URL+'/admin/index.php');
+  await page.locator('#username').fill('admin');await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
+  await Promise.all([page.waitForURL('**/admin/dashboard.php'),page.locator('button[type=submit]').click()]);
+  await page.evaluate(()=>switchTab('content'));
+  await page.waitForSelector('#pageSelect option[value="modules"]',{state:'attached'});
+  await page.evaluate(()=>openPageFromList('en','modules'));
+  const title=page.locator('[data-path="sections.0.data.title"]');await title.waitFor({state:'attached'});
+  // Expand sections through their existing header control if the writing view starts collapsed.
+  await title.evaluate(el=>{for(let p=el.parentElement;p;p=p.parentElement){if(p.classList.contains('collapsed'))p.classList.remove('collapsed');}});
+  await title.fill('Dashboard module');
+  const ref=page.locator('[data-section-reference-key="reference"]');
+  await ref.locator('select').first().waitFor();
+  await ref.evaluate(el=>{for(let p=el.parentElement;p;p=p.parentElement){if(p.classList.contains('collapsed'))p.classList.remove('collapsed');}});
+  await ref.locator('input[type=text]').first().fill('Dashboard reference');
+  await page.locator('button[onclick="saveContent()"]:visible').first().click();
+  await until(()=>stored().sections[0].data.title==='Dashboard module'&&stored().sections[1].reference.titleOverride==='Dashboard reference');
+  console.log('PASS module browser: dashboard nested data and inherited-reference override saved');
+  await page.goto(process.env.REVIEW_URL+'/modules');await page.locator('#admin-btn-edit').click();
+  await page.waitForFunction(()=>document.body.classList.contains('edit-mode-active'));
+  const blocks=page.locator('.editable-content-area > .editable-section');
+  await blocks.nth(0).hover();await blocks.nth(0).locator('.overlay-btn-edit').click();
+  const modal=page.locator('#editor-modal');
+  const input=modal.locator('input[id*="data.title"]');await input.fill('Visual module');
+  await modal.locator('input[id*="data.enabled"]').uncheck();
+  await modal.locator('input[id*="data.count"]').fill('4');
+  await modal.locator('[id*="editor-field-data.description"] .nb-page-rich-editor').fill('Edited description');
+  await modal.locator('input[id*="data.cover.alt"]').fill('Visual cover alt');
+  await modal.locator('input[id*="data.download.text"]').fill('Visual download link');
+  await modal.locator('.editor-btn-primary').last().click();
+  await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('#admin-btn-save').click()]);
+  assert.equal(stored().sections[0].data.title,'Visual module');
+  assert.equal(stored().sections[0].data.enabled,false);
+  assert.equal(stored().sections[0].data.count,4);
+  assert.match(stored().sections[0].data.description,/Edited description/);
+  assert.equal(stored().sections[0].data.cover.alt,'Visual cover alt');
+  assert.equal(await page.locator('.site-download img').getAttribute('alt'),'Visual cover alt');
+  assert.equal(await page.locator('.site-download__link').innerText(),'Visual download link');
+  await page.waitForFunction(()=>document.body.classList.contains('edit-mode-active'));
+  await blocks.nth(1).hover();await blocks.nth(1).locator('.overlay-btn-edit').click();
+  await modal.locator('.nb-reference select').first().waitFor();
+  await modal.locator('.nb-reference input[type=text]').first().fill('Visual reference');
+  fs.mkdirSync(process.env.REVIEW_SCREENSHOTS,{recursive:true});
+  await page.waitForTimeout(300);
+  await page.screenshot({path:process.env.REVIEW_SCREENSHOTS+'/module-reference-editor.png'});
+  await modal.locator('.editor-btn-primary').last().click();
+  await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('#admin-btn-save').click()]);
+  assert.equal(stored().sections[1].reference.titleOverride,'Visual reference');
+  assert.equal(await page.locator('[data-reference-title]').innerText(),'Visual reference');
+  assert.deepEqual(errors,[]);
+  console.log('PASS module browser: visual nested module dialog and reference picker, native reload, no JS errors');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

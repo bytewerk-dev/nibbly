@@ -5,18 +5,26 @@ if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 if (!function_exists('nibblyEventsBackup')) {
     /** Copy the current events file into the backup folder and drop the oldest copies. */
-    function nibblyEventsBackup(): void {
+    function nibblyEventsBackup(): bool {
         if (!is_file(EVENTS_PATH)) {
-            return;
+            return true;
         }
-        copy(EVENTS_PATH, BACKUP_PATH . 'events_' . date('Y-m-d_His') . '.json');
+        if (!is_dir(BACKUP_PATH) && !@mkdir(BACKUP_PATH, 0755, true) && !is_dir(BACKUP_PATH)) {
+            return false;
+        }
+        $backupPath = BACKUP_PATH . 'events_' . date('Y-m-d_His') . '_' . bin2hex(random_bytes(3)) . '.json';
+        if (@copy(EVENTS_PATH, $backupPath) === false) {
+            return false;
+        }
         $backups = glob(BACKUP_PATH . 'events_*.json') ?: [];
-        usort($backups, function($a, $b) {
-            return filemtime($b) - filemtime($a);
+        usort($backups, static function($a, $b) {
+            return filemtime($b) <=> filemtime($a);
         });
-        while (count($backups) > MAX_BACKUPS) {
-            unlink(array_pop($backups));
+        $keep = max(1, (int)(defined('MAX_BACKUPS') ? MAX_BACKUPS : 10));
+        while (count($backups) > $keep) {
+            @unlink(array_pop($backups));
         }
+        return true;
     }
 
     /**
@@ -35,8 +43,9 @@ if (!function_exists('nibblyEventsBackup')) {
             if ($error !== null) {
                 return false;
             }
-            if ($backup) {
-                nibblyEventsBackup();
+            if ($backup && !nibblyEventsBackup()) {
+                $error = 'Could not create backup before saving';
+                return false;
             }
             return true;
         }, ['events' => []]);
@@ -50,9 +59,14 @@ if (!function_exists('nibblyEventsBackup')) {
 switch ($action) {
     case 'load-events':
         if (!file_exists(EVENTS_PATH)) {
-            jsonResponse(true, ['events' => [], 'lastModified' => null]);
+            jsonResponse(true, ['events' => [], 'lastModified' => null, 'revision' => '']);
         }
-        $content = json_decode(file_get_contents(EVENTS_PATH), true);
+        $content = json_decode((string)file_get_contents(EVENTS_PATH), true);
+        if (!is_array($content)) {
+            $content = ['events' => []];
+        }
+        $GLOBALS['nibblyRevisionPath'] = EVENTS_PATH;
+        $content['revision'] = nibblyJsonRevision(EVENTS_PATH);
         jsonResponse(true, $content);
         break;
 
@@ -79,14 +93,35 @@ switch ($action) {
             jsonResponse(false, null, 'Date and title are required');
         }
 
-        if (empty($event['id'])) {
-            // Use default language title for ID, fallback to first available
-            $titleForId = $event['title'][$defaultLang] ?? reset($event['title']);
-            $event['id'] = $event['date'] . '-' . preg_replace('/[^a-z0-9-]/', '', strtolower(str_replace(' ', '-', $titleForId)));
-        }
-
+        $needsGeneratedId = empty($event['id']);
         $found = false;
-        $result = nibblyEventsMutate(function (array &$data) use ($event, &$found) {
+        $conflict = false;
+        $result = nibblyEventsMutate(function (array &$data) use (&$event, $needsGeneratedId, $defaultLang, &$found, &$conflict) {
+            if (array_key_exists('revision', $_POST)) {
+                $currentRevision = is_file(EVENTS_PATH) ? nibblyJsonRevision(EVENTS_PATH) : '';
+                $postedRevision = $_POST['revision'];
+                if (!is_string($postedRevision) || !hash_equals($currentRevision, $postedRevision)) {
+                    $conflict = true;
+                    return t('conflict.changed');
+                }
+            }
+            if ($needsGeneratedId) {
+                // Use default language title for ID, fallback to first available, then 'event'
+                $titleForId = (string)($event['title'][$defaultLang] ?? reset($event['title']) ?: '');
+                $slug = trim((string)preg_replace('/[^a-z0-9-]+/', '-', strtolower($titleForId)), '-');
+                if ($slug === '') {
+                    $slug = 'event';
+                }
+                $baseId = $event['date'] . '-' . $slug;
+                $existingIds = array_column($data['events'], 'id');
+                $candidate = $baseId;
+                $suffix = 2;
+                while (in_array($candidate, $existingIds, true)) {
+                    $candidate = $baseId . '-' . $suffix;
+                    $suffix++;
+                }
+                $event['id'] = $candidate;
+            }
             foreach ($data['events'] as $index => $existing) {
                 if (($existing['id'] ?? null) === $event['id']) {
                     $data['events'][$index] = $event;
@@ -101,11 +136,16 @@ switch ($action) {
             return null;
         }, true);
 
+        if ($conflict) {
+            http_response_code(409);
+            jsonResponse(false, ['conflict' => true], t('conflict.changed'));
+        }
         if ($result !== true) {
-            jsonResponse(false, null, 'Error saving');
+            jsonResponse(false, null, is_string($result) ? $result : 'Error saving');
         }
 
-        jsonResponse(true, ['id' => $event['id']], $found ? 'Event updated' : 'Event created');
+        $GLOBALS['nibblyRevisionPath'] = EVENTS_PATH;
+        jsonResponse(true, ['id' => $event['id'], 'revision' => nibblyJsonRevision(EVENTS_PATH)], $found ? 'Event updated' : 'Event created');
         break;
 
     case 'delete-event':
@@ -122,7 +162,16 @@ switch ($action) {
             jsonResponse(false, null, 'No events found');
         }
 
-        $result = nibblyEventsMutate(function (array &$data) use ($eventId) {
+        $conflict = false;
+        $result = nibblyEventsMutate(function (array &$data) use ($eventId, &$conflict) {
+            if (array_key_exists('revision', $_POST)) {
+                $currentRevision = is_file(EVENTS_PATH) ? nibblyJsonRevision(EVENTS_PATH) : '';
+                $postedRevision = $_POST['revision'];
+                if (!is_string($postedRevision) || !hash_equals($currentRevision, $postedRevision)) {
+                    $conflict = true;
+                    return t('conflict.changed');
+                }
+            }
             if (!isset($data['trash']) || !is_array($data['trash'])) {
                 $data['trash'] = [];
             }
@@ -148,18 +197,26 @@ switch ($action) {
             return null;
         }, true);
 
+        if ($conflict) {
+            http_response_code(409);
+            jsonResponse(false, ['conflict' => true], t('conflict.changed'));
+        }
         if ($result !== true) {
             jsonResponse(false, null, is_string($result) ? $result : 'Error moving event to trash');
         }
 
-        jsonResponse(true, null, 'Event moved to trash');
+        $GLOBALS['nibblyRevisionPath'] = EVENTS_PATH;
+        jsonResponse(true, ['revision' => nibblyJsonRevision(EVENTS_PATH)], 'Event moved to trash');
         break;
 
     case 'list-events-trash':
         if (!file_exists(EVENTS_PATH)) {
             jsonResponse(true, []);
         }
-        $data = json_decode(file_get_contents(EVENTS_PATH), true);
+        $data = json_decode((string)file_get_contents(EVENTS_PATH), true);
+        if (!is_array($data) || !is_array($data['events'] ?? null)) {
+            jsonResponse(false, null, 'Event not found');
+        }
         $trash = $data['trash'] ?? [];
         // Sort newest first
         usort($trash, function($a, $b) {
@@ -320,7 +377,10 @@ switch ($action) {
             jsonResponse(false, null, 'No events found');
         }
 
-        $data = json_decode(file_get_contents(EVENTS_PATH), true);
+        $data = json_decode((string)file_get_contents(EVENTS_PATH), true);
+        if (!is_array($data) || !is_array($data['events'] ?? null)) {
+            jsonResponse(false, null, 'Event not found');
+        }
 
         foreach ($data['events'] as $event) {
             if ($event['id'] === $eventId) {

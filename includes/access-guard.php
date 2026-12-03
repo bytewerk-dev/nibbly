@@ -371,7 +371,33 @@ function nibblyAccessPageIsPrivate(array $pageData): bool {
 }
 
 function nibblyAccessEnforcePage(string $contentPage, array $pageData): void {
-    if (!nibblyAccessPageIsPrivate($pageData) || nibblyAccessIsLoggedIn()) {
+    if (($pageData['published'] ?? true) === false) {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow');
+        if (nibblyAccessIsLoggedIn()) {
+            return;
+        }
+        static $renderingDraft404 = false;
+        if ($renderingDraft404) {
+            http_response_code(404);
+            exit;
+        }
+        $renderingDraft404 = true;
+        $GLOBALS['contentPage'] = null;
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        (static function (): void {
+            include dirname(__DIR__) . '/404.php';
+        })();
+        exit;
+    }
+    if (!nibblyAccessPageIsPrivate($pageData)) {
+        return;
+    }
+    if (nibblyAccessIsLoggedIn()) {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow');
         return;
     }
 
@@ -381,22 +407,44 @@ function nibblyAccessEnforcePage(string $contentPage, array $pageData): void {
     $passwordHash = (string)($visibility['passwordHash'] ?? '');
     $grant = (string)($_SESSION[$sessionKey] ?? '');
     if ($passwordHash !== '' && hash_equals(hash('sha256', $passwordHash), $grant)) {
+        header('Cache-Control: private, no-store');
+        header('X-Robots-Tag: noindex, nofollow');
         return;
     }
+    $attemptKey = 'nibbly_private_attempts_' . hash('sha256', $contentPage);
+    $now = time();
+    $attempts = array_values(array_filter(
+        is_array($_SESSION[$attemptKey] ?? null) ? $_SESSION[$attemptKey] : [],
+        static fn($ts): bool => is_int($ts) && ($now - $ts) < 300
+    ));
+    $status = 403;
     $error = '';
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['nibbly_page_password'])) {
-        $password = (string)$_POST['nibbly_page_password'];
-        $hash = (string)($visibility['passwordHash'] ?? '');
-        if ($hash !== '' && password_verify($password, $hash)) {
-            $_SESSION[$sessionKey] = hash('sha256', $hash);
-            header('Location: ' . ($_SERVER['REQUEST_URI'] ?? '/'));
-            exit;
+        if (count($attempts) >= 10) {
+            $_SESSION[$attemptKey] = $attempts;
+            $status = 429;
+            $error = nibblyPublicString('form_too_many', nibblyAccessLang($pageData));
+        } else {
+            $password = (string)$_POST['nibbly_page_password'];
+            $hash = (string)($visibility['passwordHash'] ?? '');
+            if ($hash !== '' && password_verify($password, $hash)) {
+                unset($_SESSION[$attemptKey]);
+                $_SESSION[$sessionKey] = hash('sha256', $hash);
+                $req = (string)($_SERVER['REQUEST_URI'] ?? '/');
+                $parsedPath = (string)(parse_url($req, PHP_URL_PATH) ?? '/');
+                $safePath = '/' . ltrim(str_replace(["\r", "\n", "\0", "\\"], '', $parsedPath), '/');
+                $query = str_replace(["\r", "\n", "\0"], '', (string)(parse_url($req, PHP_URL_QUERY) ?? ''));
+                header('Location: ' . $safePath . ($query !== '' ? '?' . $query : ''));
+                exit;
+            }
+            $attempts[] = $now;
+            $_SESSION[$attemptKey] = $attempts;
+            $error = nibblyPublicString('lock_wrong_password', nibblyAccessLang($pageData));
         }
-        $error = nibblyPublicString('lock_wrong_password', nibblyAccessLang($pageData));
     }
 
     nibblyAccessRenderStandalonePage([
-        'status' => 403,
+        'status' => $status,
         'mode' => 'private',
         'title' => $visibility['title'] ?? nibblyPublicString('lock_private_title', nibblyAccessLang($pageData)),
         'text' => $visibility['text'] ?? nibblyPublicString('lock_private_text', nibblyAccessLang($pageData)),

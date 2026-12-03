@@ -1,0 +1,6 @@
+/* Copy into the site's css/website.css and adapt to the existing design. */
+.site-download { display:flex; align-items:start; gap:1.5rem; padding:1.5rem; border:1px solid currentColor; border-radius:.5rem; }
+.site-download > img { width:8rem; max-width:30%; height:auto; max-height:14rem; object-fit:contain; }
+.site-download h2 { margin-top:0; }
+.site-download__link { font-weight:600; }
+.site-download__link:focus-visible { outline:2px solid currentColor; outline-offset:3px; }

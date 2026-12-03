@@ -287,5 +287,8 @@
     "news_block.to_image": "Convert to single image",
     "post_image.layout_column": "Cover image in the image column",
     "post_image.layout_full": "Cover image full width",
-    "post_image.layout_hidden": "Cover image not in the post (previews only)"
+    "post_image.layout_hidden": "Cover image not in the post (previews only)",
+    "video.load_youtube": "Load YouTube video",
+    "video.youtube_notice": "Data is sent to YouTube only when you click to load the video.",
+    "video.preview_hint": "Enter a valid YouTube video ID to preview."
 }

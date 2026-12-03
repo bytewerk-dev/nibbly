@@ -38,6 +38,11 @@ writePost('2026-01-06', 'no-excerpt', ['excerpt' => '']);
 require_once $site . '/includes/content-loader.php';
 require_once $site . '/includes/feed.php';
 
+// Cache schema changes must invalidate old metadata even when source posts did not change.
+$files = glob($site . '/content/news/*.json');
+$legacySignature = count($files) . ':' . max(array_map('filemtime', $files)) . ':' . array_sum(array_map('filesize', $files));
+file_put_contents($site . '/content/news/.index-cache.json', json_encode(['signature'=>$legacySignature, 'posts'=>[['title'=>'stale old schema']]]));
+
 // The index holds metadata only and is written to disk
 $index = nibblyNewsPostMetaIndex();
 check(count($index) === 7, 'index lists every post file');

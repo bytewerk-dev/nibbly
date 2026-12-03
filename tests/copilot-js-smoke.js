@@ -12,6 +12,7 @@ const adminApi = apiSource();
 const themeDefaults = readFileSync(resolve(root, 'includes/theme-defaults.php'), 'utf8');
 const adminTokens = readFileSync(resolve(root, 'css/nibbly-admin-tokens.css'), 'utf8');
 const inlineEditor = readFileSync(resolve(root, 'js/inline-editor.js'), 'utf8');
+const sessionActivity = readFileSync(resolve(root, 'js/session-activity.js'), 'utf8');
 
 function assertContains(haystack, needle, message) {
     if (!haystack.includes(needle)) {
@@ -182,10 +183,15 @@ assertContains(source, "quality: ['auto', 'low', 'medium', 'high']", 'Copilot JS
 assertContains(source, 'function fieldSelector(fieldPath)', 'Copilot JS should keep data-field selector construction centralized.');
 assertContains(source, "document.querySelectorAll('[data-page]')", 'Copilot JS should infer the content page from editable field data when page metadata is missing.');
 assertContains(inlineEditor, 'isEditMode: function() { return EditorConfig.editMode === true; }', 'Inline editor should expose read-only edit-mode state for Copilot gating.');
-assertContains(inlineEditor, 'SESSION_KEEPALIVE_INTERVAL_MS', 'Inline editor should define a session keepalive interval.');
-assertContains(inlineEditor, "action=keepalive&csrf_token=", 'Inline editor should call the keepalive API with a CSRF token.');
-assertContains(inlineEditor, 'startSessionKeepalive();', 'Inline editor should start session keepalive when edit mode begins.');
-assertContains(inlineEditor, 'stopSessionKeepalive();', 'Inline editor should stop session keepalive when edit mode ends.');
+assertContains(sessionActivity, 'window.NibblySessionActivity = true;', 'Session activity helper should guard against duplicate initialization.');
+assertContains(sessionActivity, 'const interval = Math.max(1000, Math.min(30000, lifetime * 250));', 'Session activity helper should compute a bounded keepalive interval.');
+assertContains(sessionActivity, "body: new URLSearchParams({action: 'keepalive', csrf_token: csrf})", 'Session activity helper should call the keepalive API with a CSRF token.');
+assertContains(sessionActivity, "if (!event.isTrusted || stopped || document.visibilityState !== 'visible') return;", 'Session activity helper should only refresh on trusted visible user activity.');
+assertContains(footer, "js/session-activity.js", 'Footer should load the shared session activity helper for visual editing.');
+assertContains(footer, 'data-lifetime="<?php echo defined(\'SESSION_LIFETIME\') ? (int)SESSION_LIFETIME : 3600; ?>"', 'Footer should pass SESSION_LIFETIME to the session activity helper.');
+assertContains(dashboard, '../js/session-activity.js', 'Dashboard should load the shared session activity helper.');
+assertContains(inlineEditor, 'enterEditMode: enterEditMode,', 'Inline editor should expose edit mode entry.');
+assertContains(inlineEditor, 'exitEditMode: exitEditMode,', 'Inline editor should expose edit mode exit.');
 
 if (source.includes('window.confirm(') || source.includes('window.prompt(')) {
     throw new Error('Copilot should not use native browser confirm/prompt dialogs.');

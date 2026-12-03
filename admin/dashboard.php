@@ -25,6 +25,12 @@ if (!nibblySessionValidate()) {
 
 // Logout
 if (isset($_GET['logout'])) {
+    $logoutToken = $_GET['csrf_token'] ?? $_POST['csrf_token'] ?? '';
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    if (!is_string($logoutToken) || !is_string($sessionToken) || $sessionToken === '' || !hash_equals($sessionToken, $logoutToken)) {
+        header('Location: dashboard.php');
+        exit;
+    }
     session_destroy();
     header('Location: index.php');
     exit;
@@ -112,7 +118,7 @@ function nbDashboardIconPaths(): array {
         'handbook' => 'book-open', 'image' => 'image', 'comment' => 'message-square',
         'bookmark' => 'bookmark', 'logout' => 'log-out', 'user' => 'user',
         'users' => 'users', 'clock' => 'clock', 'archive' => 'archive',
-        'news' => 'file-text', 'newsletter' => 'send', 'collapse' => 'sidebar',
+        'file' => 'file-text', 'news' => 'file-text', 'newsletter' => 'send', 'collapse' => 'sidebar',
         'icons' => 'grid', 'back' => 'arrow-left', 'duplicate' => 'copy',
         'download' => 'download', 'upload' => 'upload', 'refresh' => 'refresh',
     ];
@@ -225,7 +231,11 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <button class="btn btn-primary btn-sm" onclick="loadContent()"><?php echo t('btn.load'); ?></button>
         </div>
         <div class="topbar-actions">
-            <a href=".." class="topbar-viewsite">
+            <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" rel="noopener" hidden>
+                <?php echo nbIcon('eye'); ?>
+                <span></span>
+            </a>
+            <a href=".." class="topbar-viewsite" id="topbarWebsiteView">
                 <?php echo nbIcon('eye'); ?>
                 <span><?php echo t('nav.view_site'); ?></span>
             </a>
@@ -313,7 +323,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </button>
                 <button class="sidebar-nav-item" data-tab="system" onclick="switchTab('system')"><?php echo nbIcon('alert'); ?><span><?php echo t('system.title'); ?></span><span class="mail-badge mail-badge--hidden system-badge" id="systemBadge"></span></button>
             <?php endif; ?>
-            <a href="?logout=1" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
+            <a href="?logout=1&csrf_token=<?php echo htmlspecialchars(urlencode($csrfToken), ENT_QUOTES, 'UTF-8'); ?>" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
                 <?php echo nbIcon('logout'); ?>
                 <span><?php echo t('nav.logout'); ?></span>
             </a>
@@ -591,7 +601,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         <button class="btn btn-secondary btn-sm" id="redoBtn" onclick="editorRedo()" title="<?php echo t('editor.redo'); ?>" disabled><?php echo nbIcon('redo', 14); ?></button>
                     </div>
                     <button class="btn btn-primary btn-sm" onclick="saveContent()"><?php echo t('btn.save'); ?></button>
-                    <a class="btn btn-secondary btn-sm" id="editorViewBtn" href="#" target="_blank" rel="noopener"><?php echo t('pages.view'); ?></a>
+                    <a class="btn btn-secondary btn-sm" id="editorViewBtn" href="#" rel="noopener"><?php echo t('nav.view_page'); ?></a>
                     <button class="btn btn-secondary btn-sm editor-trash-btn" id="editorTrashBtn" onclick="trashCurrentPage()"><?php echo nbIcon('trash', 14); ?> <span><?php echo t('editor.move_to_trash'); ?></span></button>
                 </div>
             </div>
@@ -699,6 +709,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </button>
                     <button class="btn btn-secondary btn-sm" onclick="closeEventEditor()"><?php echo t('btn.cancel'); ?></button>
                     <button class="btn btn-primary btn-sm" onclick="saveCurrentEvent()"><?php echo t('btn.save'); ?></button>
+                    <a class="btn btn-secondary btn-sm" id="eventViewBtn" href="#" rel="noopener" style="display:none"><?php echo t('nav.view_event'); ?></a>
                 </div>
             </div>
             <div id="eventEditorBody">
@@ -803,7 +814,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 <div class="editor-header-right">
                     <span class="last-modified" id="newsLastModified"></span>
                     <button class="btn btn-primary btn-sm" onclick="savePost()"><?php echo t('btn.save'); ?></button>
-                    <a class="btn btn-secondary btn-sm" id="newsViewBtn" href="#" target="_blank" rel="noopener" style="display:none;"><?php echo t('news.view'); ?></a>
+                    <a class="btn btn-secondary btn-sm" id="newsViewBtn" href="#" rel="noopener" style="display:none;"><?php echo t('nav.view_post'); ?></a>
                     <button class="btn btn-secondary btn-sm editor-trash-btn" id="newsTrashBtn" onclick="trashCurrentPost()" style="display:none;"><?php echo nbIcon('trash', 14); ?> <span><?php echo t('editor.move_to_trash'); ?></span></button>
                 </div>
             </div>
@@ -1199,12 +1210,6 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             <button type="button" class="dashboard-range-tab active" data-analytics-period="days" data-analytics-count="30" onclick="setDashboardAnalyticsRange('days', 30)"><?php echo t('dashboard_home.range_days'); ?></button>
                             <button type="button" class="dashboard-range-tab" data-analytics-period="months" data-analytics-count="12" onclick="setDashboardAnalyticsRange('months', 12)"><?php echo t('dashboard_home.range_months'); ?></button>
                             <button type="button" class="dashboard-range-tab" data-analytics-period="years" data-analytics-count="0" onclick="setDashboardAnalyticsRange('years', 0)"><?php echo t('dashboard_home.range_years'); ?></button>
-                        </div>
-                        <div class="dashboard-content-pills" aria-label="<?php echo htmlspecialchars(t('dashboard_home.content_overview'), ENT_QUOTES, 'UTF-8'); ?>">
-                            <span><?php echo t('dashboard_home.pages'); ?> <strong id="dashboardPageCount">0</strong></span>
-                            <?php if (!empty($dashboardModules['news'])): ?>
-                            <span><?php echo t('dashboard_home.news'); ?> <strong id="dashboardNewsCount">0</strong></span>
-                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -1761,6 +1766,18 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 <input type="number" id="settingsMediaItemsPerPage" min="10" max="500" step="5" value="25" inputmode="numeric">
                                 <small class="form-hint"><?php echo t('settings.media_items_per_page_hint'); ?></small>
                             </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="settings-section settings-section--compact">
+                        <legend><?php echo t('settings.list_thumbnails'); ?></legend>
+                        <p class="settings-description settings-description--compact"><?php echo t('settings.list_thumbnails_desc'); ?></p>
+                        <div class="nb-list-thumbnail-settings">
+                            <?php foreach (['pages', 'news', 'events', 'people'] as $_thumbnailKind): ?>
+                            <label class="toggle-label">
+                                <span><?php echo t('settings.list_thumbnails_' . $_thumbnailKind); ?></span>
+                                <div class="toggle-switch"><input type="checkbox" id="settingsThumbnails-<?php echo $_thumbnailKind; ?>" checked><span class="toggle-slider"></span></div>
+                            </label>
+                            <?php endforeach; ?>
                         </div>
                     </fieldset>
                     <div class="settings-actions theme-form-actions">
@@ -2441,6 +2458,13 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.models'); ?></legend>
+                        <div class="ai-model-toolbar" id="aiModelToolbar" hidden>
+                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadOpenRouterModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
+                            <label class="checkbox-label" title="Anthropic, OpenAI, Google, Mistral">
+                                <input type="checkbox" id="aiImportantVendorsOnly" checked onchange="aiModelComboboxes.forEach(function(box) { box.refresh(); })">
+                                <span><?php echo t('ai.important_vendors_only'); ?></span>
+                            </label>
+                        </div>
                         <p class="form-hint ai-section-hint" id="aiModelsHint" aria-live="polite"></p>
                         <div class="ai-model-columns">
                             <div class="ai-model-col" id="aiModelCol_chat">
@@ -3469,8 +3493,12 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
     <?php endif; ?>
 
+    <script src="../js/session-activity.js?v=<?php echo filemtime(__DIR__ . '/../js/session-activity.js'); ?>" data-api="api.php" data-lifetime="<?php echo (int)SESSION_LIFETIME; ?>"></script>
     <link rel="stylesheet" href="../css/revision-client.css?v=<?php echo filemtime(__DIR__ . '/../css/revision-client.css'); ?>">
     <script src="../js/revision-client.js?v=<?php echo filemtime(__DIR__ . '/../js/revision-client.js'); ?>"></script>
+    <script>window.NB_REFERENCE_STRINGS = <?php echo json_encode(array_filter(tAll(), static fn($key) => str_starts_with($key, 'reference.'), ARRAY_FILTER_USE_KEY), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;</script>
+    <link rel="stylesheet" href="../css/content-reference-picker.css?v=<?php echo filemtime(__DIR__ . '/../css/content-reference-picker.css'); ?>">
+    <script src="../js/content-reference-picker.js?v=<?php echo filemtime(__DIR__ . '/../js/content-reference-picker.js'); ?>"></script>
     <link rel="stylesheet" href="../css/icon-motion.css?v=<?php echo filemtime(__DIR__ . '/../css/icon-motion.css'); ?>">
     <script type="module" src="../js/useanimations.js?v=<?php echo filemtime(__DIR__ . '/../js/useanimations.js'); ?>"></script>
     <script src="../js/icon-placement.js?v=<?php echo filemtime(__DIR__ . '/../js/icon-placement.js'); ?>"></script>
@@ -3479,8 +3507,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
     <script>
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/list-thumbnails.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-writing.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/pages.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/page-directory.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/media.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-actions.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/navigation.php'; ?>
@@ -3528,6 +3558,23 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php if ($_aiDashboardAgentConfig !== null && is_file(__DIR__ . '/../js/ai-agent.js')): ?>
     <script src="../js/ai-agent.js?v=<?php echo @filemtime(__DIR__ . '/../js/ai-agent.js') ?: time(); ?>"></script>
     <?php endif; ?>
+    <?php endif; ?>
+    <link rel="stylesheet" href="../css/page-tools.css?v=<?php echo filemtime(__DIR__ . '/../css/page-tools.css'); ?>">
+    <script>
+    window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($aiFeaturesEnabled && !empty($_aiDashboardPublicSettings['enabled']) && !empty($_aiDashboardPublicSettings['hasApiKey']) && !empty($_aiDashboardPublicSettings['features']['seoTextGeneration'])); ?>;
+    window.NB_PAGE_TOOLS_HOST = {
+        csrf: CSRF_TOKEN, api: 'api.php',
+        target(kind) {
+            if (kind === 'news') return {key: editingPostId ? 'news:' + editingPostId : null, dirty: newsHasUnsavedChanges(), url: document.getElementById('newsViewBtn')?.href, reload: () => editPost(editingPostId)};
+            return {key: currentPage, dirty: isDirty, url: document.getElementById('editorViewBtn')?.href, reload: async () => { await loadPageList(); await loadContent(false); }};
+        }
+    };
+    </script>
+    <script src="../js/page-tools.js?v=<?php echo filemtime(__DIR__ . '/../js/page-tools.js'); ?>"></script>
+    <?php if ($aiFeaturesEnabled && $isAdminUser): ?>
+    <script>window.NB_SEO_BULK_QUERY = <?php echo json_encode(array_intersect_key($_GET, array_flip(['seoBulk','seoKind','seoMode','seoType','seoLang','seoStatus'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
+    <link rel="stylesheet" href="../css/seo-bulk.css?v=<?php echo filemtime(__DIR__ . '/../css/seo-bulk.css'); ?>">
+    <script src="../js/seo-bulk.js?v=<?php echo filemtime(__DIR__ . '/../js/seo-bulk.js'); ?>"></script>
     <?php endif; ?>
 </body>
 </html>

@@ -127,6 +127,16 @@ function getBlockTypes() {
     static $blockTypes = null;
     if ($blockTypes === null) {
         $blockTypes = require __DIR__ . '/block-types.php';
+        // Trusted, site-owned module definitions; content JSON cannot select PHP files.
+        $siteFile = __DIR__ . '/site-block-types.php';
+        if (is_file($siteFile)) {
+            foreach ((array)(require $siteFile) as $key => $definition) {
+                if (preg_match('/^site-[a-z0-9-]+$/', $key) && is_array($definition)) {
+                    $definition['siteModule'] = true;
+                    $blockTypes[$key] = $definition;
+                }
+            }
+        }
         $icons = require __DIR__ . '/block-icons.php';
         foreach ($blockTypes as &$definition) $definition['iconSvg'] = $icons[$definition['icon'] ?? 'text'] ?? $icons['text'];
         unset($definition);
@@ -195,6 +205,9 @@ function renderSection($section, $index = 0, $editable = false, $page = '') {
     // Look up renderer file from registry
     $blockTypes = getBlockTypes();
     $rendererFile = __DIR__ . '/block-renderers/' . $type . '.php';
+    if (!empty($blockTypes[$type]['siteModule'])) {
+        $rendererFile = dirname(__DIR__) . '/templates/blocks/' . $type . '.php';
+    }
 
     if (isset($blockTypes[$type]) && file_exists($rendererFile)) {
         $innerHtml = (function() use ($section, $editable, $rendererFile, $page, $index) {
@@ -233,6 +246,11 @@ function renderSection($section, $index = 0, $editable = false, $page = '') {
  */
 function renderAllSections($page, $staggerCards = false) {
     $content = loadContent($page);
+    $siteRenderer = __DIR__ . '/site-sections.php';
+    if (is_file($siteRenderer)) {
+        $rendered = (static function() use ($siteRenderer,$page,$content) { return require $siteRenderer; })();
+        if (is_string($rendered)) return $rendered;
+    }
     $html = '';
     $isEditable = isAdminLoggedIn();
 
@@ -714,7 +732,7 @@ function nibblyGroupSchemaNeedsModal($schema): bool {
 
         $fieldCount++;
         $type = strtolower((string)($field['type'] ?? 'text'));
-        if (in_array($type, ['image', 'link', 'icon', 'date', 'datetime', 'select', 'checkbox', 'number'], true)) {
+        if (in_array($type, ['content-reference', 'image', 'link', 'icon', 'date', 'datetime', 'select', 'checkbox', 'number'], true)) {
             $hasSpecial = true;
         }
         if (preg_match('/^(image|imagesrc|src|photo|portrait|logo|avatar|cover|thumbnail|link|href|url|cta|button|buttonlink|icon|iconid|symbol)$/', $key)) {
@@ -783,7 +801,9 @@ function nibblyInferGroupSchemaFromDefaults($defaults, $label = 'Item') {
         if (is_array($value)) {
             $valueKeys = array_keys($value);
             $localized = !empty($languageCodes) && !empty(array_intersect($languageCodes, $valueKeys));
-            if (array_key_exists('src', $value) || array_key_exists('alt', $value)) {
+            if (($value['type'] ?? '') === 'content-reference') {
+                $type = 'content-reference';
+            } elseif (array_key_exists('src', $value) || array_key_exists('alt', $value)) {
                 $type = 'image';
             } elseif (array_key_exists('href', $value) || array_key_exists('text', $value)) {
                 $type = 'link';
@@ -803,7 +823,7 @@ function nibblyInferGroupSchemaFromDefaults($defaults, $label = 'Item') {
 
     $hasSpecialField = false;
     foreach ($fields as $field) {
-        if (in_array($field['type'], ['image', 'link', 'icon'], true)) {
+        if (in_array($field['type'], ['content-reference', 'image', 'link', 'icon'], true)) {
             $hasSpecialField = true;
             break;
         }
@@ -2321,7 +2341,7 @@ function nibblyPublicPageShowing(string $lang, string $templateCall = '', ?calla
     if ($sectionMatches) {
         foreach (glob($root . '/content/pages/' . $lang . '_*.json') ?: [] as $file) {
             $page = json_decode((string)file_get_contents($file), true);
-            if (!is_array($page) || ($page['visibility']['status'] ?? 'public') === 'private') continue;
+            if (!is_array($page) || ($page['published'] ?? true) === false || ($page['visibility']['status'] ?? 'public') === 'private') continue;
             foreach (is_array($page['sections'] ?? null) ? $page['sections'] : [] as $section) {
                 if (is_array($section) && $sectionMatches($section)) return $url((string)($page['path'] ?? substr(basename($file, '.json'), strlen($lang) + 1)));
             }

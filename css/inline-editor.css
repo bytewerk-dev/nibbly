@@ -890,14 +890,14 @@ body.edit-mode-active .section-add-buttons:has(.section-add-btn-toggle[aria-expa
    CLICK BLOCKER FOR IFRAMES (important for Drag & Drop!)
    ============================================================ */
 
-.editable-section .audio-embed,
-.editable-section .video-container {
+body.edit-mode-active .editable-section .audio-embed,
+body.edit-mode-active .editable-section .video-container {
     position: relative;
     pointer-events: none; /* Verhindert dass iframes Drag abfangen */
 }
 
-.editable-section .audio-embed::after,
-.editable-section .video-container::after {
+body.edit-mode-active .editable-section .audio-embed::after,
+body.edit-mode-active .editable-section .video-container::after {
     content: '';
     position: absolute;
     top: 0;
