@@ -47,7 +47,7 @@ function nibblyContentReferenceCatalog(?string $lang = null): array {
     $names = json_decode((string)@file_get_contents($root . '/content/news-categories.json'), true)['categories'] ?? [];
     $names = array_column($names, 'name', 'slug');
     foreach (nibblyNewsPostMetaIndex() as $post) {
-        if (($post['lang'] ?? $lang) !== $lang || !empty($post['hidden']) || ($post['published'] ?? true) === false || ($post['status'] ?? '') === 'draft') continue;
+        if (($post['lang'] ?? $lang) !== $lang || !nibblyNewsIsPublic($post) || ($post['published'] ?? true) === false || ($post['status'] ?? '') === 'draft') continue;
         $ids = [];
         foreach ((array)($post['categories'] ?? []) as $category) {
             if (!is_string($category)) continue;

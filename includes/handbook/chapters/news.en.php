@@ -1,6 +1,6 @@
 <?php defined('NIBBLY_HANDBOOK') || exit; ?>
 <div class="hb-prose">
-  <p>News are dated posts, like posts in WordPress. Under <?php echo $hb->nav('News', 'news'); ?> you see all posts; at the top you filter by <?php echo $hb->ui('Published'); ?>, <?php echo $hb->ui('Draft'); ?> and <?php echo $hb->ui('Trash'); ?>.</p>
+  <p>News are dated posts, like posts in WordPress. Under <?php echo $hb->nav('News', 'news'); ?> you see all posts; at the top you filter by <?php echo $hb->ui('Published'); ?>, <?php echo $hb->ui('Scheduled'); ?>, <?php echo $hb->ui('Draft'); ?> and <?php echo $hb->ui('Trash'); ?>.</p>
 </div>
 <?php echo $hb->shot('news.webp', 'News list with title, date and status of the posts', '<b>News list.</b> Move over a row and Edit, View, Publish or Unpublish and Trash appear.'); ?>
 
@@ -12,6 +12,7 @@
   <li><span>Below the excerpt is the <b>photo credit for the whole post</b>: it applies to the title image and every gallery image without a credit of its own and appears at the end of the post as “Photo:” or “Photos:”, depending on how many images the post shows. In the Visual Editor you edit it right there.</span></li>
   <li><span>The <b>sidebar</b> sits next to the text: a cover with a label, the short description and blocks of its own. Comments can be switched off for a single post.</span></li>
   <li><span>As long as <b>Draft</b> is ticked, visitors don't see the post. To publish, untick it and click <?php echo $hb->btn('Save post', 'primary'); ?>.</span></li>
+  <li><span>Use <b>Schedule</b> to publish at the selected date and time. <b>Save as draft</b> keeps a future draft private. The time zone is set in <b>Settings → News</b>. In the Visual Editor, open <b>Page Tools → Post</b> to change the date, time, slug, author, categories, tags and internal flags.</span></li>
 </ol>
 <div class="hb-prose">
   <p>In the list you can also put a post online directly with <?php echo $hb->ui('Publish'); ?> or take it down again with <?php echo $hb->ui('Unpublish'); ?>. You can also change existing posts on the website in the Visual Editor: kicker, title, short description, author, cover and every block. There a text block gets its style from the toolbar, an image can be turned into a gallery, and blocks can be split, merged and moved.</p>

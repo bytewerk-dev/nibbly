@@ -3,6 +3,10 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Unreleased changes since 2.15.0
+
+News with a future publication date become public when their scheduled local minute arrives. Set **Settings → News → Publication time zone** for your website (default UTC). An existing date without a time means local midnight. Undated imports retain their existing visibility and drafts require an explicit publication or scheduling action. A time zone change reinterprets the stored local times. No content migration or cron job is required.
+
 ## Upgrading from 2.14.0 to 2.15.0
 
 Backwards-compatible feature and UI release. Existing content and backups remain unchanged without manual migration.

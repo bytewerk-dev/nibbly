@@ -269,6 +269,17 @@ async function mainFlow(browser, user) {
         assert(await page.locator('#aiAssistantEmbed .nb-agent-mode button[data-arg="agent"]').getAttribute('aria-pressed') === 'true', 'the agent is selected first');
         assert(!(await page.locator('#aiChatForm').isVisible()), 'the old classic form gives way to the embedded chat');
         await page.locator('#aiAssistantEmbed .nb-agent-mode button[data-arg="classic"]').click();
+        const panel = page.locator('#aiAssistantEmbed #nb-copilot-panel');
+        await panel.locator('.nb-copilot-msg__bubble').first().waitFor();
+        const radii = await panel.evaluate(el => {
+            el.style.setProperty('--nb-radius-lg', '64px');
+            el.style.setProperty('--nb-radius-md', '48px');
+            const radius = selector => parseFloat(getComputedStyle(el.querySelector(selector)).borderTopLeftRadius);
+            return [radius('.nb-copilot-msg__bubble'), radius('.nb-copilot-input')];
+        });
+        assert(radii[0] <= 10 && radii[1] <= 8, 'large theme radii are capped in the conversation and composer');
+        assert(await panel.locator('.nb-copilot-send.btn-primary.btn-sm').isVisible(), 'Send uses the dashboard primary button');
+        assert(await panel.locator('.nb-copilot-content.btn-secondary.btn-sm').isVisible(), 'Draft content uses the secondary button');
         await send(page, 'Please switch the dashboard to dark mode');
         await page.locator('.nb-copilot-dash', { hasText: 'Change dashboard theme' }).waitFor({ state: 'visible', timeout: 30000 });
         assert((await page.locator('.nb-copilot-dash').first().textContent()).includes('Light → Dark'), 'the card says what changes');

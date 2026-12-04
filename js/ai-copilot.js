@@ -884,6 +884,8 @@
     }
 
     function renderShell() {
+        const primaryButton = copilotMode === 'dashboard' ? 'btn btn-sm btn-primary' : 'editor-btn editor-btn-primary';
+        const secondaryButton = copilotMode === 'dashboard' ? 'btn btn-sm btn-secondary' : 'editor-btn editor-btn-secondary';
         const root = document.createElement('div');
         root.className = 'nb-copilot';
         root.innerHTML = '' +
@@ -907,10 +909,10 @@
                 '<form class="nb-copilot-form" data-copilot-form>' +
                     '<textarea class="nb-copilot-input" rows="2" placeholder="' + escHtml(label('copilot.placeholder', 'Ask how to change this page...')) + '" aria-label="' + escHtml(label('copilot.ask', 'Ask AI Assistant')) + '"></textarea>' +
                     '<div class="nb-copilot-actions">' +
-                        '<button class="nb-copilot-draft" type="button" disabled title="' + escHtml(label('copilot.draft_changes_hint', 'Open a guided dialog to prepare a reviewed page change.')) + '">' + escHtml(label('copilot.draft_changes', 'Draft changes')) + '</button>' +
-                        '<button class="nb-copilot-content" type="button" disabled title="' + escHtml(label('copilot.draft_content_hint', 'Open a guided dialog to prepare a new page, news post, event, or appointment.')) + '">' + escHtml(label('copilot.draft_content', 'Draft content')) + '</button>' +
-                        '<button class="nb-copilot-image" type="button" disabled hidden title="' + escHtml(label('copilot.draft_image_hint', 'Open image options and enter or refine the image prompt.')) + '">' + escHtml(label('copilot.draft_image', 'Image')) + '</button>' +
-                        '<button class="nb-copilot-send" type="submit">' + escHtml(label('copilot.send', 'Send')) + '</button>' +
+                        '<button class="nb-copilot-draft ' + secondaryButton + '" type="button" disabled title="' + escHtml(label('copilot.draft_changes_hint', 'Open a guided dialog to prepare a reviewed page change.')) + '">' + escHtml(label('copilot.draft_changes', 'Draft changes')) + '</button>' +
+                        '<button class="nb-copilot-content ' + secondaryButton + '" type="button" disabled title="' + escHtml(label('copilot.draft_content_hint', 'Open a guided dialog to prepare a new page, news post, event, or appointment.')) + '">' + escHtml(label('copilot.draft_content', 'Draft content')) + '</button>' +
+                        '<button class="nb-copilot-image ' + secondaryButton + '" type="button" disabled hidden title="' + escHtml(label('copilot.draft_image_hint', 'Open image options and enter or refine the image prompt.')) + '">' + escHtml(label('copilot.draft_image', 'Image')) + '</button>' +
+                        '<button class="nb-copilot-send ' + primaryButton + '" type="submit">' + escHtml(label('copilot.send', 'Send')) + '</button>' +
                     '</div>' +
                 '</form>' +
         '</section>' +

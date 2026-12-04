@@ -118,7 +118,9 @@
     const MAX_UNDO = 50;
     let undoStack = [], redoStack = [], historyPresent = null;
     let historyQueued = false, historyRestoring = false, historyGroup = null, historyTime = 0;
-    const historyFields = () => [...document.querySelectorAll('#editorContainer input, #editorContainer textarea, #editorContainer select, #editorContainer [contenteditable="true"]')];
+    let historyEditorId = 'editorContainer';
+    const historyRoot = () => document.getElementById(historyEditorId);
+    const historyFields = () => [...historyRoot().querySelectorAll('input, textarea, select, [contenteditable="true"]')];
     function historyFocus() {
         const el = document.activeElement, index = historyFields().indexOf(el);
         if (index < 0) return null;
@@ -144,14 +146,20 @@
         getSelection().removeAllRanges(); getSelection().addRange(range);
     }
     function historyState() {
-        collectAllContent();
-        const data = {...currentContent}; delete data.lastModified;
+        let data;
+        if (historyEditorId === 'newsEditorContainer') {
+            data = collectNewsPost(true);
+        } else {
+            collectAllContent();
+            data = {...currentContent};
+            delete data.lastModified;
+        }
         return {data:JSON.stringify(data), focus:historyFocus(),
-            modes:[...document.querySelectorAll('#editorContainer .nb-page-modes input:checked')].map(el=>el.value),
-            sections:[...document.querySelectorAll('#editorContainer .section-item')].map(el=>el.classList.contains('is-open'))};
+            modes:[...historyRoot().querySelectorAll('.nb-page-modes input:checked')].map(el=>el.value),
+            sections:[...historyRoot().querySelectorAll('.section-item')].map(el=>el.classList.contains('is-open'))};
     }
     function recordEditorHistory() {
-        if (historyRestoring || !historyPresent || !currentContent) return;
+        if (historyRestoring || !historyPresent || (historyEditorId === 'editorContainer' && !currentContent)) return;
         const next = historyState();
         if (next.data === historyPresent.data) return;
         const el = document.activeElement;
@@ -165,7 +173,7 @@
         redoStack = []; updateUndoRedoButtons();
     }
     function markDirty() {
-        isDirty = true;
+        if (historyEditorId === 'editorContainer') isDirty = true;
         if (historyRestoring || historyQueued) return;
         historyQueued = true;
         queueMicrotask(() => { historyQueued = false; recordEditorHistory(); });
@@ -180,39 +188,46 @@
         const from = redo ? redoStack : undoStack, to = redo ? undoStack : redoStack;
         if (!from.length) return;
         to.push(historyPresent);
-        const snapshot = from.pop(), openPaths = getOpenGroupPaths(), scroll = window.scrollY;
-        const modified = currentContent.lastModified;
+        const snapshot = from.pop(), scroll = window.scrollY;
         historyRestoring = true;
         try {
-            currentContent = JSON.parse(snapshot.data);
-            if (modified !== undefined) currentContent.lastModified = modified;
-            renderEditor(); restoreOpenGroupPaths(openPaths);
-            document.querySelectorAll('#editorContainer .section-item').forEach((el,i) => { if (snapshot.sections?.[i]) el.classList.add('is-open'); });
-            document.querySelectorAll('#editorContainer .nb-page-modes').forEach((el,i) => {
+            if (historyEditorId === 'newsEditorContainer') {
+                showPostEditor(JSON.parse(snapshot.data), true);
+            } else {
+                const modified = currentContent.lastModified, openPaths = getOpenGroupPaths();
+                currentContent = JSON.parse(snapshot.data);
+                if (modified !== undefined) currentContent.lastModified = modified;
+                renderEditor(); restoreOpenGroupPaths(openPaths);
+                historyRoot().querySelectorAll('.section-item').forEach((el,i) => { if (snapshot.sections?.[i]) el.classList.add('is-open'); });
+                isDirty = true;
+            }
+            historyRoot().querySelectorAll('.nb-page-modes').forEach((el,i) => {
                 const mode = [...el.querySelectorAll('input')].find(input=>input.value===snapshot.modes?.[i]);
                 if (mode && !mode.checked) { mode.checked = true; mode.dispatchEvent(new Event('change',{bubbles:true})); }
             });
             restoreHistoryFocus(snapshot.focus);
             window.scrollTo({top:scroll,behavior:'instant'});
-            historyPresent = historyState(); isDirty = true; historyGroup = null;
+            historyPresent = historyState(); historyGroup = null;
         } finally { historyRestoring = false; }
         updateUndoRedoButtons();
     }
     function editorUndo() { applyEditorHistory(); }
     function editorRedo() { applyEditorHistory(true); }
     function updateUndoRedoButtons() {
-        const undo = document.getElementById('undoBtn'), redo = document.getElementById('redoBtn');
+        const news = historyEditorId === 'newsEditorContainer';
+        const undo = document.getElementById(news ? 'newsUndoBtn' : 'undoBtn'), redo = document.getElementById(news ? 'newsRedoBtn' : 'redoBtn');
         const mac = /Mac|iPhone|iPad/.test(navigator.platform);
         if (undo) { undo.disabled = !undoStack.length; undo.title = t('editor.undo') + (mac ? ' (⌘Z)' : ' (Ctrl+Z)'); }
         if (redo) { redo.disabled = !redoStack.length; redo.title = t('editor.redo') + (mac ? ' (⇧⌘Z)' : ' (Ctrl+Shift+Z / Ctrl+Y)'); }
     }
-    function clearUndoHistory() {
+    function clearUndoHistory(editorId = 'editorContainer') {
+        historyEditorId = editorId;
         undoStack = []; redoStack = []; historyPresent = null; historyGroup = null;
         updateUndoRedoButtons();
     }
     function historyEnsurePresent() { if (!historyPresent && typeof historyState === 'function') historyPresent = historyState(); }
     document.addEventListener('beforeinput', event => {
-        if (!event.target.closest('#editorContainer') || event.target.closest('.nb-page-link-panel') || historyRestoring) return;
+        if (!historyRoot()?.contains(event.target) || event.target.closest('.nb-page-link-panel') || historyRestoring) return;
         if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
             event.preventDefault(); event.inputType === 'historyUndo' ? editorUndo() : editorRedo(); return;
         }
@@ -222,7 +237,7 @@
     }, true);
     // Keep the text selection when using a toolbar button with the mouse.
     document.addEventListener('mousedown', event => {
-        if (event.target.closest('#undoBtn,#redoBtn')) event.preventDefault();
+        if (event.target.closest('#undoBtn,#redoBtn,#newsUndoBtn,#newsRedoBtn')) event.preventDefault();
     });
 
     function isDashboardElementVisible(el) {
@@ -295,8 +310,8 @@
             return;
         }
         if ((e.metaKey || e.ctrlKey) && ['z','y'].includes(e.key.toLowerCase())) {
-            const root = document.getElementById('editorContainer');
-            if (!currentContent || !isDashboardElementVisible(root) || root.inert || document.querySelector('.nb-page-tools')) return;
+            const root = historyRoot();
+            if (!historyPresent || !isDashboardElementVisible(root) || root.inert || document.querySelector('.nb-page-tools')) return;
             if (isTyping && (!root.contains(document.activeElement) || document.activeElement.closest('.nb-page-link-panel'))) return;
             e.preventDefault();
             if (e.shiftKey || e.key.toLowerCase() === 'y') editorRedo(); else editorUndo();

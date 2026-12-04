@@ -52,7 +52,19 @@ if ($action === 'load-page-tools' || $isWrite) {
     $ai = nibblyAiLoadSettings(true);
     $contentType = is_string($data['contentType'] ?? null) && $data['contentType'] !== '' ? $data['contentType'] : 'page';
     $typeDef = nibblyPageTypes()[$contentType] ?? [];
-    jsonResponse(true, ['contentPage'=>$key,'revision'=>$revision,'title'=>$data['title'] ?? $key,'lang'=>$lang,'isNews'=>$isNews,'metadata'=>nibblyPageToolsMetadata($data),'effectiveSeo'=>array_intersect_key($seoContext,array_flip(['title','description','ogTitle','ogDescription'])),'health'=>$health,'seoNotes'=>nibblyPageToolsSeoNotes($key),'segmentCount'=>count($segments),'imageSupported'=>!isset($data['image']) || is_string($data['image']),
+    $newsSettings = null;
+    if ($isNews && !empty($_POST['withNewsSettings'])) {
+        $pattern = nibblyNewsSettings()['urlPattern'];
+        $newsSettings = [
+            'recordKey' => basename($file, '.json'), 'timezone' => nibblyNewsSettings()['timezone'],
+            'slug' => $data['slug'] ?? '', 'date' => $data['date'] ?? '', 'publishTime' => $data['publishTime'] ?? '',
+            'author' => $data['author'] ?? '', 'hidden' => !empty($data['hidden']),
+            'categories' => nibblyNewsSlugList($data['categories'] ?? []), 'tags' => array_map('nibblyNewsTagName', nibblyNewsSlugList($data['tags'] ?? [])),
+            'flags' => nibblyNewsSlugList($data['flags'] ?? [], 20), 'choices' => nibblyNewsCategories(),
+            'pattern' => ($lang === SITE_LANG_DEFAULT ? '' : '/' . $lang) . $pattern,
+        ];
+    }
+    jsonResponse(true, ['newsSettings'=>$newsSettings,'contentPage'=>$key,'revision'=>$revision,'title'=>$data['title'] ?? $key,'lang'=>$lang,'isNews'=>$isNews,'metadata'=>nibblyPageToolsMetadata($data),'effectiveSeo'=>array_intersect_key($seoContext,array_flip(['title','description','ogTitle','ogDescription'])),'health'=>$health,'seoNotes'=>nibblyPageToolsSeoNotes($key),'segmentCount'=>count($segments),'imageSupported'=>!isset($data['image']) || is_string($data['image']),
         'suggestImage'=>$isNews || (isset($typeDef['suggestImage']) ? (bool)$typeDef['suggestImage'] : (array_key_exists('image', $data) || $contentType !== 'section')),
         'ai'=>dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['hasApiKey']) && !empty($ai['features']['seoTextGeneration']) && nibblyCopilotCan('suggestField'),
         'canApply'=>nibblyCopilotCan('applyField'), 'canGenerateImage'=>isAdmin() && dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['features']['imageGeneration']) && !empty($ai['imageServiceStatus']['active']['usable'])]);

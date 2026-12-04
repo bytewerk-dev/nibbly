@@ -51,11 +51,15 @@ function nibblyNewsApiListItem(array $post): array {
         $excerpt = rtrim(mb_substr($excerpt, 0, 159)) . '…';
     }
     $item = [];
-    foreach (['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'author', 'image', 'categories', 'tags', 'flags', 'url', 'wpId', 'lastModified'] as $key) {
+    foreach (['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'publishTime', 'author', 'image', 'categories', 'tags', 'flags', 'url', 'wpId', 'lastModified'] as $key) {
         if (array_key_exists($key, $post)) $item[$key] = $post[$key];
     }
     $item['excerpt'] = $excerpt;
     $item['hidden'] = !empty($post['hidden']);
+    $release = nibblyNewsPublicationTime(substr((string)($post['date'] ?? ''), 0, 10), (string)($post['publishTime'] ?? ''));
+    if ($release && $release->getTimestamp() > time()) {
+        $item['scheduledAt'] = $release->getTimestamp();
+    }
     return $item;
 }
 
@@ -113,9 +117,7 @@ switch ($action) {
         }
 
         // Sort by date descending
-        usort($posts, function($a, $b) {
-            return strcmp($b['date'] ?? '', $a['date'] ?? '');
-        });
+        usort($posts, 'nibblyNewsNewestFirst');
 
         jsonResponse(true, $posts);
         break;
@@ -152,6 +154,7 @@ switch ($action) {
         }
         $GLOBALS['nibblyRevisionPath'] = $filepath;
         $out = nibblyNewsApiNormalize($post);
+        if (empty($out['lastModified'])) $out['lastModified'] = date('c', filemtime($filepath));
         $out['revision'] = nibblyJsonRevision($filepath);
         jsonResponse(true, $out);
         break;
@@ -172,6 +175,29 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid news ID');
         }
 
+        // A visual-editor settings change shares the normal rename, backup and revision transaction.
+        $settingsPatch = null;
+        if (isset($_POST['settingsPatch'])) {
+            $settingsPatch = json_decode((string)$_POST['settingsPatch'], true);
+            $fields = $settingsPatch['news'] ?? null;
+            if ($oldId === '' || !is_array($fields) || !$fields || !is_array($settingsPatch['metadata'] ?? [])) {
+                jsonResponse(false, null, 'Invalid settings patch');
+            }
+            if (empty($_POST['revision'])) { http_response_code(428); jsonResponse(false, null, t('conflict.reload_required')); }
+            foreach ($fields as $field => $value) {
+                $valid = match ($field) {
+                    'slug', 'date', 'publishTime', 'author' => is_string($value),
+                    'categories', 'tags', 'flags' => is_array($value) && array_is_list($value) && count(array_filter($value, 'is_string')) === count($value),
+                    'hidden' => is_bool($value),
+                    default => false,
+                };
+                if (!$valid) jsonResponse(false, null, 'Invalid news setting');
+            }
+            $original = nibblyNewsLoadPostFile($oldId . '.json');
+            if (!$original) { http_response_code(409); jsonResponse(false, null, t('conflict.changed')); }
+            $post = array_replace(['date' => ''], $original, $fields);
+        }
+
         $title = trim((string)($post['title'] ?? ''));
         $date = trim((string)($post['date'] ?? ''));
         if ($title === '' || ($date === '' && $oldId === '')) {
@@ -189,8 +215,10 @@ switch ($action) {
         }
 
         // Validate date format when non-empty
-        if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-            jsonResponse(false, null, 'Invalid date format');
+        $publishTime = $post['publishTime'] ?? '';
+        if (!is_string($publishTime) || ($date === '' && $publishTime !== '')
+            || ($date !== '' && !nibblyNewsPublicationTime($date, $publishTime))) {
+            jsonResponse(false, null, t('news.invalid_schedule'));
         }
 
         // Validate language
@@ -209,6 +237,9 @@ switch ($action) {
             }
         }
 
+        if ($settingsPatch !== null && $date === ($original['date'] ?? '') && $slug === ($original['slug'] ?? '')) {
+            $postId = $oldId;
+        }
         $newsDir = dirname(CONTENT_PATH) . '/news/';
         if (!is_dir($newsDir)) {
             mkdir($newsDir, 0755, true);
@@ -217,6 +248,8 @@ switch ($action) {
         $filepath = $newsDir . $postId . '.json';
 
         $lockPaths = array_values(array_unique(array_filter([$existingPath, $filepath])));
+        // Different dates can still produce the same public slug. Serialize new slug assignments.
+        if ($oldId !== $postId || $date === '') $lockPaths[] = $newsDir . '.slug-changes';
         sort($lockPaths);
         $locks = [];
         $unlock = static function () use (&$locks): void {
@@ -271,83 +304,126 @@ switch ($action) {
             }
         }
 
+        if ($settingsPatch !== null && !$existingPost) {
+            $unlock();
+            http_response_code(409);
+            jsonResponse(false, null, t('conflict.changed'));
+        }
+        if (!$existingPost || $slug !== ($existingPost['slug'] ?? '')) {
+            foreach (nibblyNewsPostMetaIndex(true) as $row) {
+                if ($row['_file'] !== $oldId . '.json' && ($row['slug'] ?? '') === $slug && ($row['lang'] ?? $defaultLang) === $lang) {
+                    $unlock();
+                    jsonResponse(false, null, t('news.slug_in_use'));
+                }
+            }
+        }
+        $savedTime = $post['publishTime'] ?? $existingPost['publishTime'] ?? '';
+        if (!is_string($savedTime) || ($savedTime !== '' && !nibblyNewsPublicationTime($date, $savedTime))) {
+            $unlock();
+            jsonResponse(false, null, t('news.invalid_schedule'));
+        }
+
         if ($oldId !== $postId && is_file($filepath)) {
             $unlock();
             jsonResponse(false, null, 'A news post with this date and slug already exists.');
         }
 
-        // Sanitize content
-        $sanitized = [
-            'id' => $postId,
-            'lang' => $lang,
-            'title' => $title,
-            'subtitle' => trim(strip_tags((string)($post['subtitle'] ?? ''))),
-            'slug' => $slug,
-            'date' => $date,
-            'author' => trim((string)($post['author'] ?? '')),
-            'excerpt' => trim((string)($post['excerpt'] ?? '')),
-            'image' => trim((string)($post['image'] ?? '')),
-            // Photo credit for every image of the post without a credit of its own (plain text)
-            'photoCredit' => trim(strip_tags((string)($post['photoCredit'] ?? ''))),
-            // Title image inside the post: column (image column), full (full width), hidden (previews only)
-            'imageLayout' => in_array($post['imageLayout'] ?? '', ['full', 'hidden'], true) ? $post['imageLayout'] : 'column',
-            'content' => sanitizeHtml((string)($post['content'] ?? '')),
-            // Categories are slugs of content/news-categories.json; tags are free (typed names become
-            // slugs, their spelling is kept in content/news-tags.json); flags filter specially configured post lists
-            'categories' => nibblyNewsSlugList($post['categories'] ?? []),
-            'tags' => nibblyNewsRememberTagNames($post['tags'] ?? []),
-            'flags' => nibblyNewsSlugList($post['flags'] ?? [], 20),
-            'hidden' => !empty($post['hidden']),
-            'lastModified' => date('c'),
-        ];
-        // Cover image (shown in the sidebar, e.g. the issue of a magazine) and the sidebar switch
-        $cover = is_array($post['cover'] ?? null) ? $post['cover'] : [];
-        $coverSrc = trim((string)($cover['src'] ?? ''));
-        if ($coverSrc !== '' && preg_match('#^/?assets/[^\s"<>]+$#', $coverSrc)) {
-            $sanitized['cover'] = [
-                'src' => '/' . ltrim($coverSrc, '/'),
-                'alt' => trim(strip_tags((string)($cover['alt'] ?? ''))),
-                'label' => trim(strip_tags((string)($cover['label'] ?? ''))),
+        if ($settingsPatch !== null) {
+            // Patch the locked record. Imported HTML, blocks and site-specific fields keep their original values.
+            require_once dirname(__DIR__, 2) . '/includes/page-tools.php';
+            try {
+                $sanitized = nibblyPageToolsMergeMetadata($existingPost, $settingsPatch['metadata'] ?? []);
+                if (isset($settingsPatch['metadata']['seo'])) $sanitized = normalizePageSeo($sanitized);
+            } catch (Throwable $e) { $unlock(); jsonResponse(false, null, $e->getMessage()); }
+            foreach ($fields as $field => $value) {
+                $sanitized[$field] = match ($field) {
+                    'slug' => $slug, 'date' => $date, 'author' => trim(strip_tags($value)),
+                    'categories' => nibblyNewsSlugList($value), 'flags' => nibblyNewsSlugList($value, 20),
+                    'tags' => nibblyNewsRememberTagNames($value), default => $value,
+                };
+            }
+            // Imported records may have a separate filename and editorial ID.
+            if ($postId !== $oldId) $sanitized['id'] = $postId;
+            $sanitized['lastModified'] = date('c');
+        } else {
+            // Sanitize content
+            $sanitized = [
+                'id' => $postId,
+                'lang' => $lang,
+                'title' => $title,
+                'subtitle' => trim(strip_tags((string)($post['subtitle'] ?? ''))),
+                'slug' => $slug,
+                'date' => $date,
+                'author' => trim((string)($post['author'] ?? '')),
+                'excerpt' => trim((string)($post['excerpt'] ?? '')),
+                'image' => trim((string)($post['image'] ?? '')),
+                // Photo credit for every image of the post without a credit of its own (plain text)
+                'photoCredit' => trim(strip_tags((string)($post['photoCredit'] ?? ''))),
+                // Title image inside the post: column (image column), full (full width), hidden (previews only)
+                'imageLayout' => in_array($post['imageLayout'] ?? '', ['full', 'hidden'], true) ? $post['imageLayout'] : 'column',
+                'content' => sanitizeHtml((string)($post['content'] ?? '')),
+                // Categories are slugs of content/news-categories.json; tags are free (typed names become
+                // slugs, their spelling is kept in content/news-tags.json); flags filter specially configured post lists
+                'categories' => nibblyNewsSlugList($post['categories'] ?? []),
+                'tags' => nibblyNewsRememberTagNames($post['tags'] ?? []),
+                'flags' => nibblyNewsSlugList($post['flags'] ?? [], 20),
+                'hidden' => !empty($post['hidden']),
+                'lastModified' => date('c'),
             ];
-        }
-        if (!empty($post['sidebar'])) {
-            $sanitized['sidebar'] = true;
-        }
-        // Comments are open by default; "comments": false closes them for this post
-        if (array_key_exists('comments', $post) && ($post['comments'] === false || $post['comments'] === 'false' || $post['comments'] === 0 || $post['comments'] === '0')) {
-            $sanitized['comments'] = false;
-        }
-        // Block lists: "sections" is the body of a post built from blocks (it replaces the "content"
-        // string, in its place), "aside" the sidebar below cover and excerpt
-        if (is_array($post['sections'] ?? null)) {
-            $ordered = [];
-            foreach ($sanitized as $key => $value) {
-                if ($key === 'content') $ordered['sections'] = nibblyNewsSanitizeBlocks($post['sections']);
-                else $ordered[$key] = $value;
+            // Cover image (shown in the sidebar, e.g. the issue of a magazine) and the sidebar switch
+            $cover = is_array($post['cover'] ?? null) ? $post['cover'] : [];
+            $coverSrc = trim((string)($cover['src'] ?? ''));
+            if ($coverSrc !== '' && preg_match('#^/?assets/[^\s"<>]+$#', $coverSrc)) {
+                $sanitized['cover'] = [
+                    'src' => '/' . ltrim($coverSrc, '/'),
+                    'alt' => trim(strip_tags((string)($cover['alt'] ?? ''))),
+                    'label' => trim(strip_tags((string)($cover['label'] ?? ''))),
+                ];
             }
-            $sanitized = $ordered;
-        }
-        $aside = nibblyNewsSanitizeBlocks($post['aside'] ?? null);
-        if ($aside) {
-            $sanitized['aside'] = $aside;
-        }
-        // Preserve existing SEO overrides on disk; only accept explicitly allowlisted metadata keys.
-        if (is_array($existingPost) && array_key_exists('seo', $existingPost) && is_array($existingPost['seo'])) {
-            $sanitized['seo'] = $existingPost['seo'];
-        } elseif (array_key_exists('seo', $post) && is_array($post['seo'])) {
-            $sanitized['seo'] = $post['seo'];
-        }
-        foreach (['imageAlt', 'imageCaption', 'gallery', 'wpId', 'migration', 'published', 'status', 'source'] as $metaKey) {
-            if (array_key_exists($metaKey, $post)) {
-                $sanitized[$metaKey] = $post[$metaKey];
-            } elseif (is_array($existingPost) && array_key_exists($metaKey, $existingPost)) {
-                $sanitized[$metaKey] = $existingPost[$metaKey];
+            if (!empty($post['sidebar'])) {
+                $sanitized['sidebar'] = true;
+            }
+            // Comments are open by default; "comments": false closes them for this post
+            if (array_key_exists('comments', $post) && ($post['comments'] === false || $post['comments'] === 'false' || $post['comments'] === 0 || $post['comments'] === '0')) {
+                $sanitized['comments'] = false;
+            }
+            // Block lists: "sections" is the body of a post built from blocks (it replaces the "content"
+            // string, in its place), "aside" the sidebar below cover and excerpt
+            if (is_array($post['sections'] ?? null)) {
+                $ordered = [];
+                foreach ($sanitized as $key => $value) {
+                    if ($key === 'content') $ordered['sections'] = nibblyNewsSanitizeBlocks($post['sections']);
+                    else $ordered[$key] = $value;
+                }
+                $sanitized = $ordered;
+            }
+            $aside = nibblyNewsSanitizeBlocks($post['aside'] ?? null);
+            if ($aside) {
+                $sanitized['aside'] = $aside;
+            }
+            // Preserve existing SEO overrides on disk; only accept explicitly allowlisted metadata keys.
+            if (is_array($existingPost) && array_key_exists('seo', $existingPost) && is_array($existingPost['seo'])) {
+                $sanitized['seo'] = $existingPost['seo'];
+            } elseif (array_key_exists('seo', $post) && is_array($post['seo'])) {
+                $sanitized['seo'] = $post['seo'];
+            }
+            foreach (['imageAlt', 'imageCaption', 'gallery', 'wpId', 'migration', 'published', 'status', 'source'] as $metaKey) {
+                if (array_key_exists($metaKey, $post)) {
+                    $sanitized[$metaKey] = $post[$metaKey];
+                } elseif (is_array($existingPost) && array_key_exists($metaKey, $existingPost)) {
+                    $sanitized[$metaKey] = $existingPost[$metaKey];
+                }
             }
         }
+        // Older full-post clients preserve the existing time.
+        if ($savedTime !== '') $sanitized['publishTime'] = $savedTime;
+        else unset($sanitized['publishTime']);
 
         // Previous state of the post (under its old id when the id changes) → backups/
         $backupSource = $existingPath !== '' ? $existingPath : $filepath;
-        if (is_file($backupSource) && !nibblyNewsBackupCreate($backupSource, $postId)) {
+        $backupId = $settingsPatch !== null && $postId === $oldId ? ($sanitized['id'] ?? $postId) : $postId;
+        if (!is_string($backupId) || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $backupId)) $backupId = $postId;
+        if (is_file($backupSource) && !nibblyNewsBackupCreate($backupSource, $backupId)) {
             $unlock();
             jsonResponse(false, null, 'Could not create a backup before saving');
         }
@@ -358,10 +434,18 @@ switch ($action) {
             jsonResponse(false, null, 'Error saving post');
         }
 
-        if ($oldId !== '' && $oldId !== $postId) {
-            @unlink($existingPath);
+        if ($oldId !== '' && $oldId !== $postId && is_file($existingPath) && !@unlink($existingPath)) {
+            @unlink($filepath);
+            $unlock();
+            jsonResponse(false, null, 'Could not move the saved post');
         }
 
+        // A schedule change can keep the same file size and modification second.
+        if ($existingPost && (($existingPost['date'] ?? '') !== $date || ($existingPost['publishTime'] ?? '') !== $savedTime
+            || (bool)($existingPost['hidden'] ?? false) !== (bool)($sanitized['hidden'] ?? false) || $oldId !== $postId)) {
+            @unlink($newsDir . '.index-cache.json');
+            @unlink(nibblySearchIndexPath());
+        }
         $savedRevision = nibblyJsonRevision($filepath);
         $GLOBALS['nibblyRevisionPath'] = $filepath;
         $unlock();

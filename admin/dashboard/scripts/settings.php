@@ -3003,6 +3003,7 @@
 
     function newsSettingsValues() {
         return {
+            timezone: document.getElementById('newsTimezone').value,
             urlPattern: (document.getElementById('newsUrlPattern').value || '').trim() || '/news/{slug}',
             perPage: parseInt(document.getElementById('newsPerPage').value, 10) || 12,
             pageParam: (document.getElementById('newsPageParam').value || '').trim() || 'page',
@@ -3074,6 +3075,7 @@
         if (!newsSettingsForm || !config) return;
         var news = config.settings || {};
         var archive = news.archive || {};
+        document.getElementById('newsTimezone').value = news.timezone || 'UTC';
         document.getElementById('newsUrlPattern').value = news.urlPattern || '/news/{slug}';
         document.getElementById('newsPerPage').value = news.perPage || 12;
         document.getElementById('newsPageParam').value = news.pageParam || 'page';
@@ -3131,7 +3133,8 @@
                 if (!catResult.success) { showToast(catResult.message, 'error'); return; }
                 showToast(t('toast.news_settings_saved'), 'success');
                 await loadNewsSettings();
-                if (typeof loadNewsConfig === 'function') loadNewsConfig();
+                if (newsLoaded) await loadNews();
+                else await loadNewsConfig();
             } catch (error) {
                 showToast(t('toast.error_generic', {message: error.message}), 'error');
             } finally {

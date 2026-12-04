@@ -402,8 +402,8 @@ switch ($action) {
             $system = nibblyCopilotSystemPrompt($context);
             $isDashboard = ($_POST['mode'] ?? '') === 'dashboard';
             $withActions = $isDashboard && nibblyDashboardActionsAvailable();
-            if ($isDashboard) $system .= nibblyDashboardKnowledgePrompt(isAdmin(), $withActions);
             if ($withActions) $system .= nibblyDashboardActionPrompt(isAdmin());
+            if ($isDashboard) $system .= nibblyDashboardKnowledgePrompt(isAdmin(), $withActions);
             array_unshift($cleanMessages, ['role' => 'system', 'content' => $system]);
             $actions = [];
             if ($withActions) {

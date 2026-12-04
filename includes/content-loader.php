@@ -1966,7 +1966,7 @@ function loadNewsPosts($limit = 0, $lang = '', array $options = []) {
     // Filter, sort and page on the post index; only the posts returned are read in full
     $posts = [];
     foreach (nibblyNewsPostMetaIndex() as $post) {
-        if (!empty($post['hidden'])) continue;
+        if (!nibblyNewsIsPublic($post)) continue;
 
         // Posts without lang field default to primary language
         $postLang = $post['lang'] ?? $defaultLang;
@@ -1994,9 +1994,7 @@ function loadNewsPosts($limit = 0, $lang = '', array $options = []) {
         $posts = array_values(array_filter($posts, static fn($post) => nibblyNewsPostMatchesFilters($post, $filters)));
     }
 
-    usort($posts, function($a, $b) {
-        return strcmp($b['date'] ?? '', $a['date'] ?? '');
-    });
+    usort($posts, 'nibblyNewsNewestFirst');
 
     $total = count($posts);
     $offset = max(0, (int)($options['offset'] ?? 0));

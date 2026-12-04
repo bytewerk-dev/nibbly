@@ -41,6 +41,27 @@ with tempfile.TemporaryDirectory(prefix='nibbly-page-tools-') as folder:
   assert list((site.root/'backups').glob('news__test_*.json'))
   assert not json.loads((site.root/'content/news/imported-test.json').read_text()).get('seo'), 'Reading automatic values must not pin them as overrides'
   _,_,backup_body=client.request('/admin/api.php?action=list-news-backups&id=test');backups=json.loads(backup_body);assert backups['success'] and backups['data'],backups
+  # Imported posts can have a storage filename different from the editorial ID.
+  _, loaded = client.api('load-page-tools', contentPage='news:test', withNewsSettings='1')
+  article = loaded['data']
+  key = article['newsSettings']['recordKey']
+  assert key == 'imported-test'
+  def save_settings(value, revision):
+   return client.api('save-news', post=json.dumps({'id': key}), revision=revision,
+                     settingsPatch=json.dumps({'news': value}))
+  _, invalid = save_settings({'publishTime': '25:01'}, article['revision'])
+  assert not invalid['success']
+  status, result = save_settings({'publishTime': '10:24'}, article['revision'])
+  assert status == 200 and result['success'], result
+  saved = json.loads((site.root/'content/news/imported-test.json').read_text())
+  assert saved['id'] == 'test' and saved['publishTime'] == '10:24'
+  assert saved['content'] == '<p>A news story.</p>' and saved['photoCredit'] == 'Author'
+  status, stale = save_settings({'publishTime': '11:25'}, article['revision'])
+  assert status == 409 and not stale['success']
+  _, planned = save_settings({'date': '2099-01-07', 'slug': 'scheduled-article'}, result['data']['revision'])
+  assert planned['success'] and planned['data']['publishTime'] == '10:24', planned
+  assert not (site.root/'content/news/imported-test.json').exists()
+  assert Client(site).request(planned['data']['url'])[0] == 404
   editor=Client(site).login('editor');_,r=editor.api('load-page-tools',contentPage='en_home');assert r['success'];assert not r['data']['canGenerateImage']
   _,r=editor.api('page-tools-save',contentPage='en_home',revision=r['data']['revision'],patch=json.dumps({'metadata':{'imageAlt':'Editor alt'}}));assert r['success'],r
   status,_,_=client.request('/admin/api.php',{'action':'page-tools-save','contentPage':'en_home','revision':r['data']['revision'],'patch':'{}','csrf_token':'bad'});assert status==403
