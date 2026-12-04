@@ -430,8 +430,9 @@
         // Collect page settings (title, description, nav, breadcrumb)
         collectPageSettings();
 
-        // Collect generic fields
-        document.querySelectorAll('input[data-path], select[data-path], textarea[data-path]').forEach(el => {
+        // The dashboard keeps other editors mounted while the page editor is open.
+        const editor = document.getElementById('editorContainer');
+        editor.querySelectorAll('input[data-path], select[data-path], textarea[data-path]').forEach(el => {
             const path = el.dataset.path;
             let value;
             if (el.dataset.type === 'boolean') {
@@ -443,7 +444,7 @@
             }
             setNestedValue(currentContent, path, value);
         });
-        document.querySelectorAll('[data-icon-playback-path]').forEach(el => {
+        editor.querySelectorAll('[data-icon-playback-path]').forEach(el => {
             const path = el.dataset.iconPlaybackPath.split('.');
             const key = path.pop();
             const owner = path.length ? getNestedValue(currentContent, path.join('.')) : currentContent;
@@ -452,7 +453,7 @@
             else delete owner[key];
         });
 
-        document.querySelectorAll('[data-content-reference-path]').forEach(el => {
+        editor.querySelectorAll('[data-content-reference-path]').forEach(el => {
             if(el.nbReference)setNestedValue(currentContent,el.dataset.contentReferencePath,el.nbReference.read());
         });
 
@@ -662,9 +663,8 @@
 
     // Collect form data (registry-driven)
     function collectSectionData() {
-        const sectionElements = document.querySelectorAll('.section-item');
-
-        sectionElements.forEach((el, index) => {
+        if (!Array.isArray(currentContent.sections)) return;
+        getSectionItems().forEach((el, index) => {
             const section = currentContent.sections[index];
             if (!section) return;
 
