@@ -4,7 +4,7 @@
     const t = key => (window.NB_LANG || {})['page_tools.' + key] || key;
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     let active = null;
-    const toolsLabel = () => window.NB_PAGE_TOOLS_AI_AVAILABLE === false ? t('seo') : t('open_tools');
+    const toolsLabel = () => t('open_tools');
     const token = () => window.NB_PAGE_TOOLS_HOST?.csrf || document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiUrl = () => window.NB_ADMIN_API_URL || window.NB_PAGE_TOOLS_HOST?.api || 'api.php';
     async function request(action, params = {}, read = false) {
@@ -33,7 +33,7 @@
             if (url.origin !== location.origin) return '';
             let doc = document;
             if (window.NB_PAGE_TOOLS_HOST) {
-                const response = await fetch(url.href, {cache:'no-store'});
+                const response = await fetch(url.href, {cache:'no-store', headers:{'X-Nibbly-Readonly':'1'}});
                 if (!response.ok || new URL(response.url).pathname.includes('/admin/')) return '';
                 doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             }
@@ -42,8 +42,27 @@
                 headings:[...main.querySelectorAll('h1,h2,h3')].slice(0,40).map(el=>el.tagName+': '+el.textContent.trim().slice(0,160))}) : '';
         } catch (_) { return ''; }
     }
-    function syncVisualHealth(h) {
-        if (window.NB_PAGE_TOOLS_HOST) return;
+    let dashboardHealthRequest = 0;
+    async function refreshDashboardHealth(kind = 'page') {
+        const host = window.NB_PAGE_TOOLS_HOST;
+        const dest = target(kind);
+        if (!host || !dest?.key) return;
+        const requestId = ++dashboardHealthRequest;
+        try {
+            const rendered = await renderedFacts(dest);
+            const data = await request('load-page-tools', {contentPage:dest.key, rendered});
+            // A slower request for another page or an older saved revision must not win.
+            if (requestId === dashboardHealthRequest && target(kind)?.key === dest.key) {
+                host.updateHealth?.(dest.key, data.health);
+            }
+        } catch (_) { /* Keep the stored assessment if the rendered page is unavailable. */ }
+    }
+    function syncVisualHealth(h, dest) {
+        if (window.NB_PAGE_TOOLS_HOST) {
+            ++dashboardHealthRequest;
+            window.NB_PAGE_TOOLS_HOST.updateHealth?.(dest?.key, h);
+            return;
+        }
         window.NB_SEO_HEALTH = h;
         const badge = document.querySelector('#admin-bar .admin-bar-seo');
         if (!badge) return;
@@ -105,7 +124,7 @@
     function syncSaveButtons(state) {
         automaticSeoHints(state);
         const dirty = hasMetadataChanges(state);
-        state.root.querySelector('[data-action=save]').hidden = state.root.querySelector('[data-tab=proofread]').getAttribute('aria-selected') === 'true' && !dirty;
+        state.root.querySelector('[data-action=save]').hidden = ['proofread','formatting'].includes(state.root.querySelector('[aria-selected=true][data-tab]')?.dataset.tab) && !dirty;
         state.root.querySelectorAll('[data-action=save],[data-action=save-seo]').forEach(button => {
             button.disabled = state.busy || !hasMetadataChanges(state);
         });
@@ -121,8 +140,10 @@
         else state.opener?.focus();
     }
     function choosePanel(state, name) {
+        if (state.target.dirty && name !== 'formatting') return;
+        if (!window.NbFormatReview && name === 'formatting') name = state.data?.ai === false ? 'seo' : 'proofread';
         if (state.data?.ai === false && name === 'proofread') name = 'seo';
-        if (!['proofread', 'seo', 'image'].includes(name)) name = state.data?.ai === false ? 'seo' : 'proofread';
+        if (!['proofread', 'seo', 'image', 'formatting'].includes(name)) name = state.data?.ai === false ? 'seo' : 'proofread';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
@@ -133,7 +154,7 @@
     }
     function health(state) {
         const h = state.data.health;
-        syncVisualHealth(h);
+        syncVisualHealth(h, state.target);
         const status = ['green','yellow','red'].includes(h.status) ? h.status : 'yellow';
         state.root.querySelector('.nb-pt-health').innerHTML = `<h3>${esc(t('health_title'))}</h3><span class="nb-pt-score nb-pt-score--${status}"><span class="nb-pt-score-dot" aria-hidden="true"></span><strong>${esc(h.label)}</strong><span>${Number(h.score)}/100</span></span><h4>${esc(t('health_checks'))}</h4><ul>${(h.issues || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     }
@@ -327,9 +348,10 @@
         if (active) return;
         const dest = target(kind);
         if (!dest?.key) { window.alert(t('save_first')); return; }
-        if (dest.dirty) { window.alert(t('unsaved')); return; }
+        if (dest.dirty && panel !== 'formatting') { window.alert(t('unsaved')); return; }
         const root = document.createElement('div'); root.className = 'nb-page-tools';
-        const state = {root,target:dest,opener:document.activeElement,changed:false,busy:false,writing:false,changes:[],background:[],overflow:document.body.style.overflow};
+        const scope = window.NB_PAGE_TOOLS_HOST ? document.getElementById(kind === 'news' ? 'newsEditorContainer' : 'editorContainer') : document.querySelector('main') || document.body;
+        const state = {scope,root,target:dest,opener:document.activeElement,changed:false,busy:false,writing:false,changes:[],background:[],overflow:document.body.style.overflow};
         active = state;
         // On the website, dashboard theme tokens are scoped to the admin bar.
         const themeSource = document.getElementById('admin-bar');
@@ -337,13 +359,13 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image','formatting'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${(name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false)||(name==='formatting'&&!window.NbFormatReview)?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
         root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
         root.querySelector('[role=tablist]').addEventListener('keydown',event=>{
-            const tabs=[...root.querySelectorAll('[data-tab]')].filter(el=>!el.hidden);
+            const tabs=[...root.querySelectorAll('[data-tab]')].filter(el=>!el.hidden&&!el.disabled);
             const current=tabs.indexOf(document.activeElement);
             if(current < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
             event.preventDefault();
@@ -375,16 +397,37 @@
             root.querySelector('#nb-pt-title').textContent = t('title');
             root.querySelector('[role=tablist]').hidden = false;
             root.querySelector('[data-tab="proofread"]').hidden = !d.ai;
+            if (dest.dirty) root.querySelectorAll('[data-tab]:not([data-tab=formatting])').forEach(b=>b.disabled=true);
             root.querySelector('.nb-pt-page').textContent=d.title;
             root.querySelector('.nb-pt-body').innerHTML = `<section data-panel="proofread"><h3>${esc(t('proofread'))}</h3><p>${esc(t('proofread_hint'))}</p><div class="nb-pt-box nb-pt-proofread-notes"></div>${d.ai?button('proofread','start_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-review"></div>${button('apply-review','apply_selected','hidden')}</section>
                 <section data-panel="seo" hidden>
                     <div class="nb-pt-seo-overview"><div class="nb-pt-health"></div><div class="nb-pt-seo-start"><h3>${esc(t('seo_assistant'))}</h3><p>${esc(t('seo_assistant_hint'))}</p>${d.ai?button('seo','seo_review'):`<p>${esc(t('ai_unavailable'))}</p>`}<div class="nb-pt-seo-progress" role="status" hidden><span class="nb-pt-spinner" aria-hidden="true"></span><span>${esc(t('working'))}</span></div></div></div>
                     <div class="nb-pt-seo-proposal"></div>
-                    <div class="nb-pt-settings-grid"><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true)}</div>
+                    <div class="nb-pt-settings-grid"><div class="nb-pt-box nb-pt-seo-settings"><h3>${esc(t('settings'))}</h3>${field('seo.title','seo_title',s.title)}${field('seo.description','seo_description',s.description,true)}${field('seo.answerSummary','seo_answerSummary',s.answerSummary,true,'aria-describedby="nb-pt-summary-help"')}<p id="nb-pt-summary-help" class="nb-pt-field-help">${esc(t('seo_answerSummary_hint'))}</p></div>
                     <div class="nb-pt-box nb-pt-sharing"><h3>${esc(t('sharing_title'))}</h3>${field('seo.ogTitle','seo_ogTitle',s.ogTitle)}${field('seo.ogDescription','seo_ogDescription',s.ogDescription,true)}${field('seo.ogImage','seo_ogImage',s.ogImage)}${button('pick-og','pick_image')}<p>${esc(t('og_hint'))}</p></div></div>
                     <div class="nb-pt-box nb-pt-seo-notes"></div><div class="nb-pt-box"><h3>${esc(t('technical_settings'))}</h3>${field('seo.canonical','canonical',s.canonical)}<p id="nb-pt-canonical-help" class="nb-pt-field-help">${esc(t('canonical_hint'))}</p><label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></div>
                 </section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai">${summary('image_ai')}<p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
+            if (window.NbFormatReview) {
+                const formatPanel = document.createElement('section'); formatPanel.dataset.panel = 'formatting'; formatPanel.hidden = true;
+                const heading = document.createElement('h3'); heading.textContent = window.NbFormatReview.t('check');
+                const hint = document.createElement('p'); hint.textContent = window.NbFormatReview.t(window.NB_PAGE_TOOLS_HOST ? 'hint' : 'page_hint');
+                const results = document.createElement('div'); results.className = 'nb-format-results'; results.setAttribute('aria-live','polite');
+                const scan = window.NbFormatReview.button('scan', () => {
+                    results.replaceChildren();
+                    if (!window.NB_PAGE_TOOLS_HOST) window.InlineEditor?.prepareFormatReview?.();
+                    const entries = window.NbFormatReview.scan(state.scope || document);
+                    const title = document.createElement('p'); title.textContent = entries.length ? window.NbFormatReview.t('result') + ': ' + entries.length : window.NbFormatReview.t('clear'); results.append(title);
+                    const list = document.createElement('ul'); results.append(list);
+                    entries.forEach((entry,index) => {
+                        const li = document.createElement('li'), label = document.createElement('span'); label.textContent = (index+1) + '. ' + entry.label();
+                        const go = window.NbFormatReview.button('goto', () => { close(state); if (!state.root.isConnected && !state.changed) entry.focus(); }); li.append(label,go); list.append(li);
+                    });
+                }, true);
+                formatPanel.append(heading,hint,scan,results); root.querySelector('.nb-pt-body').append(formatPanel); scan.click();
+            } else {
+                root.querySelector('[data-tab="formatting"]')?.setAttribute('hidden', '');
+            }
             root.querySelectorAll('[data-panel]').forEach(el=>{el.id='nb-pt-panel-'+el.dataset.panel;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','nb-pt-tab-'+el.dataset.panel);});
             root.querySelectorAll('[data-meta]').forEach(input=>{input.value=metadataValue(state,input.dataset.meta);});
             root.querySelector('[data-meta="seo.canonical"]').setAttribute('aria-describedby','nb-pt-canonical-help');
@@ -410,8 +453,22 @@
             }
         }
     }
+    function installFormatButtons() {
+        if (!window.NbFormatReview) return;
+        document.querySelectorAll('[data-format-page]').forEach(b=>{ if (!b._tools?.isConnected) b.remove(); });
+        document.querySelectorAll('[data-page-tools]').forEach(tools => {
+            let b = tools._formatButton;
+            if (!b) {
+                b = window.NbFormatReview.button('check', () => open(tools.dataset.pageTools,'formatting'), true);
+                tools._formatButton = b; b._tools = tools;
+                b.dataset.formatPage = tools.dataset.pageTools; b.className = tools.className;
+                b.title = window.NbFormatReview.t('scan'); b.setAttribute('aria-label',b.title); b.lastChild.remove();
+            }
+            if (tools.nextElementSibling !== b) tools.after(b);
+        });
+    }
     let scheduled=false;
-    new MutationObserver(()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;install();});}).observe(document.body,{childList:true,subtree:true});
-    install();
-    window.NbPageTools={open};
+    new MutationObserver(()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;install();installFormatButtons();});}).observe(document.body,{childList:true,subtree:true});
+    install(); installFormatButtons();
+    window.NbPageTools={open,refreshHealth:refreshDashboardHealth};
 })();

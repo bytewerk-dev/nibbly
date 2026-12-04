@@ -65,7 +65,7 @@ window.NbNewsletter = (() => {
                 <div class="page-list-header-actions">${actions || ''}</div>
             </div>
             <div class="nl-tabs" role="tablist">${tabs.map(tab => `<button type="button" role="tab" class="nl-tab${view === tab ? ' is-active' : ''}" aria-selected="${view === tab}" data-nl="tab" data-view="${tab}">${esc(tr('tab_' + tab))}${tab === 'subscribers' ? ` <span class="nl-count">${data.counts.subscribed}</span>` : ''}</button>`).join('')}</div>
-            ${notReady}${content}</div>`;
+            <div class="nl-tab-panel">${notReady}${content}</div></div>`;
     }
 
     function render() {

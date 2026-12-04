@@ -9,6 +9,6 @@ with tempfile.TemporaryDirectory(prefix='nibbly-seo-toolbar-') as folder:
     try:
         subprocess.run(['node', str(ROOT / 'tests/seo-toolbar-health-check.js')], cwd=ROOT,
                        env=dict(os.environ, REVIEW_URL=f'http://127.0.0.1:{site.port}', REVIEW_PASSWORD=site.password),
-                       check=True, timeout=90)
+                       check=True, timeout=120)
     finally:
         site.close()

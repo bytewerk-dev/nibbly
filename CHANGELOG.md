@@ -9,6 +9,22 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.15.0] — 2026-12-04
+
+### Added
+
+- Optional HTML formatting review (`js/format-review.js`, `css/rich-editor.css`, `includes/handbook/chapters/texts.*.php`) in rich-text fields and the Visual Editor: document/magnifier action, non-blocking cleanup/keep notice, repeat checks, and undoable cleanup preserving semantic formatting (`<strong>`, `<em>`, links) and custom classes. Page tools list affected fields, including collapsed dashboard blocks; no AI or automatic saves.
+- Help hint (`editor.seo_answer_summary_hint` / `page_tools.seo_answerSummary_hint`) beneath the `seo.answerSummary` field in both the page editor and Page Tools, plus complete translations across all 9 dashboard and editor languages (`en`, `de`, `cs`, `es`, `fr`, `it`, `pl`, `pt`, `tr`).
+
+### Changed
+
+- Newsletter dashboard module (`admin/dashboard/scripts/newsletter.php`, `admin/style.css`): aligned tabs with the Page Tools tab bar appearance and wrapped tab content in `.nl-tab-panel`.
+
+### Fixed
+
+- Dashboard editor SEO badges now include template-rendered `H1` headings on load and after saving, and stay synchronized with Page Tools. Late async responses cannot overwrite another page’s assessment.
+- Background dashboard SEO heading probes (`X-Nibbly-Readonly: 1`) now run in read-only content mode (`nibblyContentReadonly()`), preventing `autoGenerateContentField()` from rewriting page JSON files behind the editor and causing false `409 Conflict` errors on save.
+
 ## [2.14.0] — 2026-12-03
 
 ### Added

@@ -116,3 +116,33 @@
 .nb-code-toolbar[hidden],.nb-code-link-panel[hidden]{display:none}
 .nb-code-link-panel{border-top:0}
 .nb-page-link-panel label.nb-code-link-tab{flex:none;min-width:0;display:flex;align-items:center;gap:var(--nb-space-2);padding-bottom:var(--nb-space-2)}
+
+/* Shared, non-blocking imported-formatting review in dashboard and Visual Editor. */
+.nb-format-notice {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+    margin:6px 0 0; padding:8px 10px; border:1px solid var(--nb-border, #c3c4c7);
+    border-radius:var(--nb-radius-md, 4px); background:var(--nb-bg-elevated, #fff);
+    color:var(--nb-text, #1d2327); font:normal 13px/1.4 system-ui,sans-serif;
+}
+.nb-format-notice[hidden], .nb-format-actions[hidden] {display:none!important}
+.nb-format-message {flex:1 1 260px}
+.nb-format-actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+button.nb-format-button {appearance:none;border:0;background:transparent;color:var(--nb-primary, #830047);font:inherit;font-weight:600;cursor:pointer;padding:3px 0;display:inline-flex;align-items:center;gap:6px}
+button.nb-format-button:hover {text-decoration:underline;background:transparent;color:var(--nb-primary, #830047)}
+button.nb-format-check {display:inline-flex;align-items:center;justify-content:center}
+.nb-format-check svg, .nb-page-rich-toolbar button.nb-format-check svg {width:16px;height:20px;flex-shrink:0}
+.floating-toolbar button svg.nb-format-icon {width:14px;height:16px;flex:none}
+.nb-format-host:has(> [hidden]) {display:none}
+.nb-format-results li {margin:8px 0;display:flex;gap:16px;justify-content:space-between;align-items:center}
+.nb-format-results li span {overflow-wrap:anywhere}
+.nb-format-results button {flex-shrink:0}
+
+.nb-format-host {position:relative;z-index:31}
+
+svg.nb-format-icon, svg.nb-format-icon * {fill:none!important}
+
+.nb-page-tools-row [data-format-page] {width:var(--nb-control-h-sm,32px);min-width:var(--nb-control-h-sm,32px);padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+#admin-bar .admin-bar-btn[data-format-page] {width:var(--ab-control-h,32px);min-width:var(--ab-control-h,32px);padding:0;gap:0;justify-content:center;flex:none}
+
+/* Match the adjacent admin-bar symbols without shrinking inside text-button padding. */
+#admin-bar .admin-bar-btn[data-format-page] svg.nb-format-icon {width:14px;height:16px;max-width:none;flex:none}

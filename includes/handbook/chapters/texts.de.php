@@ -22,10 +22,13 @@
 <h3>Tipps</h3>
 <div class="hb-prose">
   <ul>
-    <li><b>Text aus Word oder einer E-Mail einfügen:</b> nibbly übernimmt nur einfache Auszeichnungen wie Fett, Kursiv und Links. Schriftarten, Farben und Größen der Vorlage fallen weg, damit die Seite einheitlich bleibt.</li>
+    <li><b>Text aus Word oder einer E-Mail einfügen:</b> nibbly prüft eingefügten HTML-Code auf unsichere Bestandteile. Für verbleibende fremde Formatierungen kannst du den Bereinigungshinweis oder die Lupe nutzen.</li>
     <li><b>Abbrechen für ein einzelnes Feld:</b> Mit <?php echo $hb->key('Esc'); ?> verwirfst du die Änderung in dem Feld, in dem du gerade schreibst.</li>
     <li><b>Mehrsprachige Websites:</b> Jede Sprache hat ihre eigene Fassung der Seite. Wechsle auf der Website die Sprache und bearbeite dort die Übersetzung.</li>
     <li><b>Bild im Textblock:</b> Über <?php echo $hb->icon('edit', 'Bearbeiten'); ?> in der Werkzeugleiste des Blocks bekommt ein Textblock ein Bild, das der Text umfließt: Bild, Alternativtext, Position (rechts, links, rechts unten), Größe und Rahmen. Der Papierkorb neben dem Bildpfad entfernt das Bild wieder.</li>
     <li><b>Felder, die du nicht siehst:</b> Manche Texte erscheinen erst in einem bestimmten Zustand, etwa auf dem Handy. Die findest du über <?php echo $hb->icon('edit', 'Bearbeiten'); ?> in der Werkzeugleiste des Abschnitts oder im Inhaltseditor.</li>
   </ul>
 </div>
+
+<h3>Mitgebrachte Formatierungen prüfen</h3>
+<div class="hb-prose"><p>Das Dokument-mit-Lupe-Symbol prüft das gesamte HTML-Feld. Bei auffälligen Schrift-, Farb- oder Größenangaben erscheint darunter ein Hinweis mit <b>Bereinigen</b> und <b>Beibehalten</b>. Bereinigen erhält Fett, Kursiv, Links, Überschriften, Listen und die Absatzstruktur. Eigene Textbox-Klassen bleiben erhalten. Die Änderung lässt sich rückgängig machen und wird erst mit <b>Speichern</b> übernommen.</p><p><b>Beibehalten</b> blendet den Hinweis für diesen unveränderten Inhalt aus. Über die Lupe kannst du jederzeit erneut prüfen, auch bei älteren Texten. In den <b>Seitenwerkzeugen → Formatierungen</b> findest du eine Übersicht betroffener HTML-Felder mit <b>Zum Feld</b>. Die Lupe neben den Seitenwerkzeugen öffnet diese Prüfung auch bei ungespeicherten Änderungen. Im Visual Editor erscheint der Hinweis beim Bearbeiten des Textfelds. Die Prüfung benötigt keine KI und keinen API-Key.</p></div>

@@ -3504,6 +3504,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script src="../js/icon-placement.js?v=<?php echo filemtime(__DIR__ . '/../js/icon-placement.js'); ?>"></script>
     <script src="../js/nb-select.js?v=<?php echo @filemtime(__DIR__ . '/../js/nb-select.js') ?: time(); ?>"></script>
     <script src="../js/image-manager.js?v=<?php echo @filemtime(__DIR__ . '/../js/image-manager.js') ?: time(); ?>"></script>
+    <script src="../js/format-review.js?v=<?php echo filemtime(__DIR__ . '/../js/format-review.js'); ?>"></script>
     <script src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
     <script>
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
@@ -3564,6 +3565,12 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($aiFeaturesEnabled && !empty($_aiDashboardPublicSettings['enabled']) && !empty($_aiDashboardPublicSettings['hasApiKey']) && !empty($_aiDashboardPublicSettings['features']['seoTextGeneration'])); ?>;
     window.NB_PAGE_TOOLS_HOST = {
         csrf: CSRF_TOKEN, api: 'api.php',
+        updateHealth(key, health) {
+            if (!key || key !== currentPage || !health) return;
+            currentSeoHealth = health;
+            setPageSeoHealth(document.getElementById('langSelect').value, document.getElementById('pageSelect').value, health);
+            updateEditorSeoHealth(health);
+        },
         target(kind) {
             if (kind === 'news') return {key: editingPostId ? 'news:' + editingPostId : null, dirty: newsHasUnsavedChanges(), url: document.getElementById('newsViewBtn')?.href, reload: () => editPost(editingPostId)};
             return {key: currentPage, dirty: isDirty, url: document.getElementById('editorViewBtn')?.href, reload: async () => { await loadPageList(); await loadContent(false); }};
