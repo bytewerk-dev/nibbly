@@ -13,11 +13,16 @@ with tempfile.TemporaryDirectory(prefix='nibbly-news-publication-') as folder:
         admin = Client(site).login()
         guest = Client(site)
         zone = 'America/New_York'
-        _, settings = admin.api('save-settings', revision=admin.api('load-settings')[1]['revision'], settings=json.dumps({'news': {'timezone': zone}}))
+        def save_zone(value):
+            _, current = admin.api('load-settings')
+            return admin.api('save-settings', revision=current['revision'],
+                             settings=json.dumps({'news': {'timezone': value}}))[1]
+
+        settings = save_zone(zone)
         assert settings['success'] and settings['data']['news']['timezone'] == zone, settings
         _, config = admin.api('load-news-config')
         assert config['data']['settings']['timezone'] == zone
-        _, invalid = admin.api('save-settings', revision=admin.api('load-settings')[1]['revision'], settings=json.dumps({'news': {'timezone': 'Unknown/Place'}}))
+        invalid = save_zone('Unknown/Place')
         assert invalid['data']['news']['timezone'] == zone
         # The repeated autumn hour uses its later occurrence. The spring gap has no instant.
         times = subprocess.check_output(['php', '-r', """
@@ -57,7 +62,15 @@ with tempfile.TemporaryDirectory(prefix='nibbly-news-publication-') as folder:
             assert result['success'], result
             return result['data']['id']
 
-        ident = update('release', {'date': (release - timedelta(days=4)).date().isoformat()})
+        def publication_fields(instant):
+            local = instant.astimezone(ZoneInfo(zone))
+            return {'date': local.date().isoformat(), 'publishTime': local.strftime('%H:%M')}
+
+        # Exercise the guest routes on either side of the current minute with an already-built index.
+        now = datetime.now(ZoneInfo('UTC'))
+        ident = update('release', publication_fields(now + timedelta(minutes=3)))
+        visibility(False)
+        ident = update(ident, publication_fields(now - timedelta(hours=2)))
         visibility(True)
         update(ident, {'hidden': True})
         visibility(False)

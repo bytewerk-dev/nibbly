@@ -29,6 +29,7 @@ jobs:
         with:
           node-version: '22'
       - run: python3 tests/run-smoke.py
+      - run: python3 tests/page-tools-check.py
   apache:
     name: Apache routing / PHP-FPM
     runs-on: ubuntu-24.04
@@ -80,6 +81,7 @@ jobs:
       - run: python3 tests/editor-history-tools-check.py
       - run: python3 tests/page-tools-browser-check.py
       - run: python3 tests/news-publication-browser-check.py
+      - run: python3 tests/news-categories-ui-check.py
       - run: python3 tests/seo-bulk-browser-check.py
       - run: python3 tests/video-activation-check.py
       - run: python3 tests/format-review-browser-check.py
