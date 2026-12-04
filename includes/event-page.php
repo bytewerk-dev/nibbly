@@ -89,7 +89,7 @@ include $_includeBase . 'includes/header.php';
                     <p class="event-page__admission"><strong><?php echo htmlspecialchars(nibblyPublicString('event_admission', $currentLang)); ?>:</strong> <?php echo htmlspecialchars($_admission); ?></p>
                     <?php endif; ?>
                     <?php if ($_url !== ''): ?>
-                    <p><a href="<?php echo htmlspecialchars(nibblySanitizeHref($_url)); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars(nibblyPublicString('event_website', $currentLang)); ?> &rarr;</a></p>
+                    <p><a href="<?php echo htmlspecialchars(nibblySanitizeHref($_url)); ?>" target="_blank" rel="noopener noreferrer"><?php echo htmlspecialchars(nibblyPublicString('event_website', $currentLang)); ?> &rarr;</a></p>
                     <?php endif; ?>
                 </div>
 

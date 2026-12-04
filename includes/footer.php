@@ -90,7 +90,7 @@ if (trim($_footerSummaryHtml) === '') {
                 <a href="<?php echo $basePath; ?>." class="footer-wordmark" aria-label="Home"><?php echo htmlspecialchars($siteName ?: 'nibbly'); ?></a>
                 <p class="footer-copyright<?php echo $isAdminLoggedIn ? ' editable-footer-field' : ''; ?>"<?php if ($isAdminLoggedIn): ?> data-field="copyright"<?php endif; ?>><?php echo $copyrightHtml; ?></p>
                 <p class="footer-credit">
-                    by <a href="https://bytewerk.dev" target="_blank" rel="noopener">bytewerk</a>
+                    by <a href="https://bytewerk.dev" target="_blank" rel="noopener noreferrer">bytewerk</a>
                 </p>
             </div>
 

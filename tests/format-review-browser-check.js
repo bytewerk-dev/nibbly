@@ -104,6 +104,7 @@ const assert=require('node:assert/strict');
  await paste(source, pasted, 'text/plain');
  await review.getByText('Pasted formatting detected.',{exact:false}).waitFor();
  await review.getByRole('button',{name:'Remove imported formatting',exact:true}).click();
+ assert.equal(await review.isVisible(),false);
  let cleaned = await source.inputValue();
  assert(cleaned.startsWith(prefix) && cleaned.endsWith(suffix));
  assert.match(cleaned, /<figure><img[^>]+><figcaption>A caption<\/figcaption><\/figure>/);

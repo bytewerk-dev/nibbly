@@ -498,7 +498,7 @@ function editableHtml($page, $fieldKey, $default = '') {
  * @param string $defaultText Fallback link text — becomes initial JSON value
  * @param string $defaultHref Fallback URL — becomes initial JSON value
  * @param string $class       CSS classes for the <a> tag
- * @param string $attrs       Extra HTML attributes (e.g. 'target="_blank" rel="noopener"')
+ * @param string $attrs       Extra HTML attributes (e.g. 'target="_blank" rel="noopener noreferrer"')
  * @return string HTML output
  */
 function editableLink($page, $fieldKey, $defaultText = '', $defaultHref = '#', $class = '', $attrs = '') {
@@ -2597,7 +2597,7 @@ function renderEvent($event, $lang = 'de', $showImage = true, $editable = false)
     if (!empty($url)) {
         $linkLabels = ['de' => 'Zur Website', 'en' => 'Visit website', 'es' => 'Visitar web'];
         $linkLabel = $linkLabels[$lang] ?? 'Visit website';
-        $html .= '<a href="' . htmlspecialchars(nibblySanitizeHref((string)$url)) . '" target="_blank" rel="noopener" class="event-card__link">' . $linkLabel . ' &rarr;</a>';
+        $html .= '<a href="' . htmlspecialchars(nibblySanitizeHref((string)$url)) . '" target="_blank" rel="noopener noreferrer" class="event-card__link">' . $linkLabel . ' &rarr;</a>';
     }
     $html .= '</div>';
 

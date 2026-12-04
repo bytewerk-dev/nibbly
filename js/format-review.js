@@ -84,9 +84,12 @@
         const warning = document.createElement('p'), code = document.createElement('pre');
         function apply(all) {
             if (get() !== previous) { update(); return; }
-            const result = paste ? paste.result(all) : clean(get(), all);
+            const scoped = !!paste;
+            const result = scoped ? paste.result(all) : clean(get(), all);
             paste = null; forced = false; accepted = null; preview.hidden = true;
-            set(result); update();
+            set(result);
+            if (scoped) accepted = get();
+            update();
         }
         const cleanup = button('clean', () => apply(false));
         const strict = button('strip', () => {

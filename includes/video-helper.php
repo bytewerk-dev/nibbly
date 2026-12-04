@@ -30,6 +30,6 @@ function nibblyVideoPlaceholder(string $url, string $title = '', ?string $lang =
         . '<p class="nb-video-title">' . $esc($title) . '</p>'
         . '<button type="button" class="nb-video-load" data-nb-video-load>' . $esc($button) . '</button>'
         . '<p class="nb-video-notice">' . $esc($notice) . '</p>'
-        . '<noscript><p><a href="' . $esc($video['link']) . '" rel="noreferrer">' . $esc($fallback) . '</a></p></noscript>'
+        . '<noscript><p><a href="' . $esc($video['link']) . '" target="_blank" rel="noopener noreferrer">' . $esc($fallback) . '</a></p></noscript>'
         . '</div></div>';
 }
