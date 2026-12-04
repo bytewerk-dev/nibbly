@@ -1307,6 +1307,9 @@ function sanitizeNewsSettings(array $settings, array $existing = []): array {
     $defaults = nibblyNewsSettingsDefaults();
     $current = array_replace_recursive($defaults, is_array($existing['news'] ?? null) ? $existing['news'] : []);
     $patch = [];
+    if (isset($input['timezone']) && in_array($input['timezone'], DateTimeZone::listIdentifiers(), true)) {
+        $patch['timezone'] = $input['timezone'];
+    }
     if (array_key_exists('urlPattern', $input)) {
         $patch['urlPattern'] = nibblyNewsNormalizeUrlPattern((string)$input['urlPattern']) ?? $current['urlPattern'];
     }

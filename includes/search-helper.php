@@ -221,6 +221,7 @@ function nibblySearchIndexBuild(): array {
             'excerpt' => nibblySearchPlainText((string)($post['excerpt'] ?? '')),
             'text' => mb_substr(nibblySearchPlainText($body . ' ' . implode(' ', $galleryText)), 0, 20000),
             'date' => substr((string)($post['date'] ?? ''), 0, 10),
+            'publishTime' => $post['publishTime'] ?? '',
             'image' => (string)($post['image'] ?? ''),
             'categories' => $categories,
             'tags' => $tags,
@@ -249,6 +250,7 @@ function nibblySearchIndexRebuild() {
     $documents = nibblySearchIndexBuild();
     require_once __DIR__ . '/json-store.php';
     $ok = nibblyJsonAtomicWrite(nibblySearchIndexPath(), [
+        'version' => 2,
         'generatedAt' => date('c'),
         'contentMtime' => nibblySearchContentMtime(),
         'count' => count($documents),
@@ -268,7 +270,7 @@ function nibblySearchIndex(bool $fresh = false): array {
     }
     $path = nibblySearchIndexPath();
     $index = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
-    $stale = !is_array($index) || !is_array($index['documents'] ?? null) || (int)($index['contentMtime'] ?? 0) < $mtime;
+    $stale = ($index['version'] ?? 0) !== 2 || !is_array($index['documents'] ?? null) || (int)($index['contentMtime'] ?? 0) < $mtime;
     if ($stale) {
         $count = nibblySearchIndexRebuild();
         if ($count === false) {
@@ -373,6 +375,7 @@ function nibblySearchQuery(string $query, array $options = []): array {
     $phrase = nibblySearchNormalize($query);
     $matches = [];
     foreach (nibblySearchIndex() as $document) {
+        if (($document['type'] ?? '') === 'post' && !nibblyNewsIsPublic($document)) continue;
         if ($lang !== '' && ($document['lang'] ?? $defaultLang) !== $lang) continue;
         if ($type !== '' && ($document['type'] ?? '') !== $type) continue;
         $score = nibblySearchScore($document, $terms, $phrase);

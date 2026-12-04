@@ -93,7 +93,10 @@ function nibblyNewsFeedXml(?string $lang = null): string {
         $xml .= '    <title>' . $x((string)($post['title'] ?? '')) . "</title>\n";
         $xml .= '    <link>' . $x($url) . "</link>\n";
         $xml .= '    <guid isPermaLink="true">' . $x($url) . "</guid>\n";
-        if (!empty($post['date'])) $xml .= '    <pubDate>' . $x(date(DATE_RSS, strtotime((string)$post['date'] . ' 12:00:00') ?: time())) . "</pubDate>\n";
+        if (!empty($post['date'])) {
+            $published = nibblyNewsPublicationTime((string)$post['date'], (string)($post['publishTime'] ?? ''));
+            if ($published) $xml .= '    <pubDate>' . $x($published->format(DATE_RSS)) . "</pubDate>\n";
+        }
         if ($description !== '') $xml .= '    <description>' . $x($description) . "</description>\n";
         foreach (nibblyNewsSlugList($post['categories'] ?? []) as $category) {
             $xml .= '    <category>' . $x(nibblyNewsCategoryName($category)) . "</category>\n";

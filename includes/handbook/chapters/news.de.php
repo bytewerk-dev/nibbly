@@ -1,6 +1,6 @@
 <?php defined('NIBBLY_HANDBOOK') || exit; ?>
 <div class="hb-prose">
-  <p>News sind datierte Beiträge, wie Beiträge in WordPress. Unter <?php echo $hb->nav('News', 'news'); ?> siehst du alle Beiträge; oben filterst du nach <?php echo $hb->ui('Veröffentlicht'); ?>, <?php echo $hb->ui('Entwurf'); ?> und <?php echo $hb->ui('Papierkorb'); ?>.</p>
+  <p>News sind datierte Beiträge, wie Beiträge in WordPress. Unter <?php echo $hb->nav('News', 'news'); ?> siehst du alle Beiträge; oben filterst du nach <?php echo $hb->ui('Veröffentlicht'); ?>, <?php echo $hb->ui('Geplant'); ?>, <?php echo $hb->ui('Entwurf'); ?> und <?php echo $hb->ui('Papierkorb'); ?>.</p>
 </div>
 <?php echo $hb->shot('news.webp', 'News-Liste mit Titel, Datum und Status der Beiträge', '<b>News-Liste.</b> Beim Darüberfahren erscheinen Bearbeiten, Ansehen, Veröffentlichen oder Zurückziehen und Papierkorb.'); ?>
 
@@ -12,6 +12,7 @@
   <li><span>Unter der Kurzbeschreibung steht der <b>Fotonachweis für den ganzen Beitrag</b>: Er gilt für das Titelbild und alle Galeriebilder ohne eigenen Nachweis und erscheint am Ende des Beitrags als „Foto:“ oder „Fotos:“, je nachdem, wie viele Bilder der Beitrag zeigt. Im Visuellen Editor bearbeitest du ihn direkt dort.</span></li>
   <li><span>Die <b>Seitenleiste</b> steht neben dem Text: ein Cover mit Bezeichnung, die Kurzbeschreibung und eigene Blöcke. Kommentare lassen sich für den einzelnen Beitrag ausschalten.</span></li>
   <li><span>Solange das Häkchen <b>Entwurf</b> gesetzt ist, sehen Besucher den Beitrag nicht. Zum Veröffentlichen das Häkchen entfernen und <?php echo $hb->btn('Beitrag speichern', 'primary'); ?>.</span></li>
+  <li><span>Mit <b>Planen</b> geht der Beitrag zum gewählten Datum und zur gewählten Uhrzeit online. <b>Als Entwurf speichern</b> hält einen zukünftigen Entwurf privat. Die Zeitzone stellst du unter <b>Einstellungen → News</b> ein. Im visuellen Editor findest du Datum, Uhrzeit, Slug, Autor, Rubriken, Schlagwörter und interne Kennzeichen unter <b>Seitenwerkzeuge → Beitrag</b>.</span></li>
 </ol>
 <div class="hb-prose">
   <p>In der Liste stellst du einen Beitrag auch direkt mit <?php echo $hb->ui('Veröffentlichen'); ?> online oder nimmst ihn mit <?php echo $hb->ui('Zurückziehen'); ?> wieder herunter. Bestehende Beiträge kannst du außerdem auf der Website im Visuellen Editor ändern: Dachzeile, Titel, Kurzbeschreibung, Autor, Cover und alle Blöcke. Ein Textblock bekommt dort über die Werkzeugleiste einen Stil, ein Bild lässt sich in eine Galerie umwandeln, Blöcke lassen sich teilen, zusammenführen und verschieben.</p>

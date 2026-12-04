@@ -730,8 +730,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     <button class="btn btn-primary btn-sm" onclick="addNewPost()"><?php echo t('news.new_post'); ?></button>
                 </div>
             </div>
-            <div class="nb-filter-bar">
+            <div class="nb-filter-bar nb-news-filters">
                 <div class="nb-filter-bar__links" id="newsFilterLinks"></div>
+                <div class="nb-filter-bar__links" id="newsCategoryLinks"></div>
                 <div class="nb-filter-bar__actions">
                     <label class="page-list-search" for="newsListSearch">
                         <span class="sr-only"><?php echo t('news.search'); ?></span>
@@ -813,7 +814,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 </div>
                 <div class="editor-header-right">
                     <span class="last-modified" id="newsLastModified"></span>
-                    <button class="btn btn-primary btn-sm" onclick="savePost()"><?php echo t('btn.save'); ?></button>
+                    <button class="btn btn-primary btn-sm" id="newsSaveBtn" onclick="savePost(true)"><?php echo t('btn.save'); ?></button>
+                    <small class="form-hint" id="newsScheduleHint" aria-live="polite" hidden></small>
+                    <button class="btn btn-secondary btn-sm" id="newsSaveDraftBtn" onclick="savePost()" hidden><?php echo t('news.save_draft'); ?></button>
                     <a class="btn btn-secondary btn-sm" id="newsViewBtn" href="#" rel="noopener" style="display:none;"><?php echo t('nav.view_post'); ?></a>
                     <button class="btn btn-secondary btn-sm editor-trash-btn" id="newsTrashBtn" onclick="trashCurrentPost()" style="display:none;"><?php echo nbIcon('trash', 14); ?> <span><?php echo t('editor.move_to_trash'); ?></span></button>
                 </div>
@@ -2354,6 +2357,14 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </fieldset>
                     <fieldset class="settings-section">
                         <legend><?php echo t('settings.news_lists'); ?></legend>
+                        <div class="form-group">
+                            <label for="newsTimezone"><?php echo t('settings.news_timezone'); ?></label>
+                            <select id="newsTimezone">
+                                <?php foreach (DateTimeZone::listIdentifiers() as $zone): ?>
+                                <option value="<?php echo htmlspecialchars($zone); ?>"><?php echo htmlspecialchars($zone); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <div class="form-row-inline">
                             <div class="form-group">
                                 <label for="newsPerPage"><?php echo t('settings.news_per_page'); ?></label>

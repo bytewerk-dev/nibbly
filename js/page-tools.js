@@ -19,6 +19,109 @@
     }
     const button = (action, label, extra = '') => `<button type="button" class="nb-btn nb-btn--${['seo','save','save-seo','use-seo','apply-review'].includes(action) ? 'primary' : 'secondary'}" data-action="${action}" ${extra}>${esc(t(label))}</button>`;
     const summary = key => `<summary><svg class="nb-pt-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(t(key))}</summary>`;
+    const newsLabel = key => (window.NB_LANG || {})['news.' + key] || key;
+    const clocks = new Map();
+    function publicationInstant(date, time, zone) {
+        const wall = date + 'T' + (time || '00:00') + ':00Z';
+        const target = Date.parse(wall);
+        if (!Number.isFinite(target)) return NaN;
+        if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('sv-SE', {
+            timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+        }));
+        const asLocal = instant => {
+            const parts = Object.fromEntries(clocks.get(zone).formatToParts(instant).map(p => [p.type, p.value]));
+            return Date.parse(parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute + ':00Z');
+        };
+        // Try the offsets on both sides of the selected date. A skipped minute has no
+        // match; in a repeated hour the later instant matches the server's policy.
+        const day = 86400000;
+        const candidates = [target - day, target + day].map(sample => target - (asLocal(sample) - sample));
+        const matches = candidates.filter(instant => asLocal(instant) === target);
+        return matches.length ? Math.max(...matches) : NaN;
+    }
+    function updatePublication(date, time, draft, saveButton, hint, saveLabel, draftButton, zone) {
+        clearTimeout(hint.releaseTimer);
+        time.disabled = !date.value || !!time.closest('.nb-page-tools.is-busy');
+        const instant = publicationInstant(date.value, time.value, zone);
+        const invalid = date.value && !Number.isFinite(instant);
+        time.setCustomValidity(invalid ? newsLabel('invalid_schedule') : '');
+        const delay = instant - Date.now();
+        const scheduled = delay > 0;
+        draftButton.hidden = !scheduled || !draft.checked;
+        const label = scheduled ? newsLabel('schedule') : saveLabel;
+        if (saveButton.textContent !== label) saveButton.textContent = label;
+        let notice = '';
+        if (scheduled) {
+            const day = new Intl.DateTimeFormat(document.documentElement.lang || 'de', {
+                timeZone:zone, day:'2-digit', month:'2-digit', year:'numeric'
+            }).format(instant);
+            notice = newsLabel(draft.checked ? 'schedule_draft' : 'schedule_notice').replace('{date}', day).replace('{time}', time.value || '00:00').replace('{zone}', zone);
+        }
+        if (hint.textContent !== notice) hint.textContent = notice;
+        hint.hidden = !notice;
+        if (scheduled) hint.releaseTimer = setTimeout(() => {
+            if (!date.isConnected || !hint.isConnected) return;
+            if (active?.root.contains(hint)) syncSaveButtons(active);
+            else updatePublication(date, time, draft, saveButton, hint, saveLabel, draftButton, zone);
+        }, Math.min(delay + 1, 2147483647));
+    }
+    const isFuture = (date, time, zone) => publicationInstant(date, time, zone) > Date.now();
+    window.NbNewsPublication = {update: updatePublication, isFuture};
+    window.updateNewsSchedule?.();
+
+    function articlePanel(data) {
+        const input = (name, label, type='text', attrs='') => `<label class="nb-pt-field"><span>${esc(newsLabel(label).replace('{zone}', data.timezone))}</span><input data-news-setting="${name}" type="${type}" value="${esc(data[name])}" ${attrs}></label>`;
+        const choices = new Map(data.choices.map(row => [row.slug, row.name]));
+        data.categories.forEach(slug => { if (!choices.has(slug)) choices.set(slug, slug); });
+        return `<section data-panel="article" hidden><div class="nb-pt-settings-grid"><div class="nb-pt-box"><h3>${esc(newsLabel('writing_settings'))}</h3>
+            ${input('slug','post_slug','text','required pattern="[a-z0-9]+(-[a-z0-9]+)*"')}
+            ${input('date','post_date','date',data.date ? 'required' : '')}
+            ${input('publishTime','publish_time','time','step="60"')}
+            <p class="nb-pt-field-help" data-news-schedule aria-live="polite" hidden></p>${input('author','post_author')}
+            <label class="nb-pt-field"><span>${esc(newsLabel('url'))}</span><output data-news-url></output></label>
+            <label class="nb-pt-article-draft"><input type="checkbox" data-news-setting="hidden" ${data.hidden ? 'checked' : ''}>${esc(newsLabel('draft'))}</label></div>
+            <div class="nb-pt-box"><h3>${esc(newsLabel('taxonomy_title'))}</h3><fieldset><legend>${esc(newsLabel('post_categories'))}</legend>
+            <div class="nb-pt-article-options">${[...choices].map(([slug, name]) => `<label><input type="checkbox" data-news-category value="${esc(slug)}" ${data.categories.includes(slug) ? 'checked' : ''}>${esc(name)}</label>`).join('')}</div></fieldset>
+            ${input('tags','post_tags')}<p class="nb-pt-field-help">${esc(newsLabel('post_tags_hint'))}</p>
+            ${input('flags','post_flags')}<p class="nb-pt-field-help">${esc(newsLabel('post_flags_hint'))}</p></div></div></section>`;
+    }
+    function articleValues(state) {
+        const values = {};
+        for (const input of state.root.querySelectorAll('[data-news-setting]')) {
+            const key = input.dataset.newsSetting;
+            values[key] = input.type === 'checkbox' ? input.checked : ['tags','flags'].includes(key)
+                ? input.value.split(',').map(s => s.trim()).filter(Boolean) : input.value;
+        }
+        const checked = [...state.root.querySelectorAll('[data-news-category]:checked')].map(el => el.value);
+        // The first category drives the article navigation. Keep existing selections in their saved order.
+        values.categories = [...new Set([...state.data.newsSettings.categories.filter(slug => checked.includes(slug)), ...checked])];
+        return values;
+    }
+    function articlePatch(state) {
+        if (!state.articleBaseline) return {};
+        return Object.fromEntries(Object.entries(articleValues(state)).filter(([key,value]) =>
+            JSON.stringify(value) !== JSON.stringify(state.articleBaseline[key])));
+    }
+    function syncArticle(state) {
+        const panel = state.root.querySelector('[data-panel="article"]');
+        if (!panel) return;
+        const field = name => panel.querySelector(`[data-news-setting="${name}"]`);
+        const date = field('date'), time = field('publishTime');
+        const [year='0000',month='00',day='00'] = date.value ? date.value.split('-') : [];
+        const path = state.data.newsSettings.pattern.replace('{yyyy}', year).replace('{mm}', month)
+            .replace('{dd}', day).replace('{slug}', field('slug').value || '…');
+        panel.querySelector('[data-news-url]').textContent = path;
+        const save = state.root.querySelector('[data-action=save]'), draftSave = state.root.querySelector('[data-action=save-draft]');
+        const hint = panel.querySelector('[data-news-schedule]');
+        if (panel.hidden) {
+            clearTimeout(hint.releaseTimer);
+            draftSave.hidden = true;
+            if (save.textContent !== t('save')) save.textContent = t('save');
+            return false;
+        }
+        updatePublication(date, time, field('hidden'), save, hint, t('save'), draftSave, state.data.newsSettings.timezone);
+        return !draftSave.hidden;
+    }
     function target(kind) {
         if (window.NB_PAGE_TOOLS_HOST) return window.NB_PAGE_TOOLS_HOST.target(kind);
         const news = window.__cmsNewsPost && document.querySelector('[data-news-post]')?.getAttribute('data-news-post');
@@ -120,13 +223,16 @@
         });
         return patch;
     }
-    function hasMetadataChanges(state) { return Object.keys(metadataPatch(state)).length > 0; }
+    function hasMetadataChanges(state) {
+        return Object.keys(metadataPatch(state)).length > 0 || Object.keys(articlePatch(state)).length > 0;
+    }
     function syncSaveButtons(state) {
         automaticSeoHints(state);
+        const offerPlan = syncArticle(state);
         const dirty = hasMetadataChanges(state);
         state.root.querySelector('[data-action=save]').hidden = ['proofread','formatting'].includes(state.root.querySelector('[aria-selected=true][data-tab]')?.dataset.tab) && !dirty;
-        state.root.querySelectorAll('[data-action=save],[data-action=save-seo]').forEach(button => {
-            button.disabled = state.busy || !hasMetadataChanges(state);
+        state.root.querySelectorAll('[data-action=save],[data-action=save-draft],[data-action=save-seo]').forEach(button => {
+            button.disabled = state.busy || !(dirty || (offerPlan && button.dataset.action === 'save'));
         });
     }
     function close(state) {
@@ -143,7 +249,7 @@
         if (state.target.dirty && name !== 'formatting') return;
         if (!window.NbFormatReview && name === 'formatting') name = state.data?.ai === false ? 'seo' : 'proofread';
         if (state.data?.ai === false && name === 'proofread') name = 'seo';
-        if (!['proofread', 'seo', 'image', 'formatting'].includes(name)) name = state.data?.ai === false ? 'seo' : 'proofread';
+        if (!['proofread', 'seo', 'image', 'formatting', 'article'].includes(name) || (name === 'article' && !state.data?.newsSettings)) name = state.data?.ai === false ? 'seo' : 'proofread';
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
@@ -187,10 +293,20 @@
         const hint = state.root.querySelector('.nb-pt-missing-image');
         hint.hidden = !!path || !state.data.suggestImage;
     }
-    async function save(state, patch) {
+    async function save(state, patch, releaseDraft = false) {
         state.writing = true;
         try {
-            const data = await request('page-tools-save', {contentPage:state.target.key, revision:state.data.revision, rendered:state.rendered||'', patch:JSON.stringify(patch)});
+            const news = articlePatch(state);
+            if (releaseDraft) news.hidden = false;
+            if (Object.keys(news).length) {
+                const saved = await request('save-news', {post:JSON.stringify({id:state.data.newsSettings.recordKey}),
+                    revision:state.data.revision, settingsPatch:JSON.stringify({news, metadata:patch.metadata || {}})});
+                const destination = new URL(saved.url, location.href);
+                if (destination.pathname === location.pathname) location.reload();
+                else location.assign(destination.href);
+                return;
+            }
+            const data = await request('page-tools-save', {contentPage:state.target.key, withNewsSettings:state.data.newsSettings ? '1' : '', revision:state.data.revision, rendered:state.rendered||'', patch:JSON.stringify(patch)});
             state.data = data; state.changed = true;
             // Keep the form aligned with the actual normalized values returned by the server.
             state.root.querySelectorAll('[data-meta]').forEach(input => { input.value = metadataValue(state,input.dataset.meta); });
@@ -279,14 +395,22 @@
     }
     async function action(state, name) {
         if (state.busy) return;
+        if (['save','save-seo','save-draft'].includes(name) && state.articleBaseline) {
+            const invalid = [...state.root.querySelectorAll('[data-news-setting]')].find(input => !input.validity.valid);
+            if (invalid) { choosePanel(state,'article'); invalid.reportValidity(); return; }
+        }
         state.busy = true;
         state.root.classList.add('is-busy');
         const controls = [...state.root.querySelectorAll('[data-action],input,textarea,select')];
         controls.forEach(b => b.disabled = true);
         state.root.querySelector('.nb-pt-body').setAttribute('aria-busy','true');
         try {
-            if (name === 'save' || name === 'save-seo') {
-                const patch = metadataPatch(state); if (Object.keys(patch).length) await save(state,{metadata:patch});
+            if (['save','save-seo','save-draft'].includes(name)) {
+                const values = state.articleBaseline ? articleValues(state) : null;
+                const releaseDraft = name === 'save' && values?.hidden && isFuture(values.date, values.publishTime, state.data.newsSettings.timezone)
+                    && state.root.querySelector('[data-tab=article]')?.getAttribute('aria-selected') === 'true';
+                const patch = metadataPatch(state);
+                if (releaseDraft || hasMetadataChanges(state)) await save(state,{metadata:patch},releaseDraft);
                 else message(state,t('unchanged'));
             } else if (name === 'proofread') await proofread(state);
             else if (name === 'apply-review') {
@@ -349,6 +473,8 @@
         const dest = target(kind);
         if (!dest?.key) { window.alert(t('save_first')); return; }
         if (dest.dirty && panel !== 'formatting') { window.alert(t('unsaved')); return; }
+        const visualNews = kind === 'visual' && dest.key.startsWith('news:');
+        if (visualNews && arguments.length < 2) panel = 'article';
         const root = document.createElement('div'); root.className = 'nb-page-tools';
         const scope = window.NB_PAGE_TOOLS_HOST ? document.getElementById(kind === 'news' ? 'newsEditorContainer' : 'editorContainer') : document.querySelector('main') || document.body;
         const state = {scope,root,target:dest,opener:document.activeElement,changed:false,busy:false,writing:false,changes:[],background:[],overflow:document.body.style.overflow};
@@ -359,7 +485,7 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${['proofread','seo','image','formatting'].map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${(name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false)||(name==='formatting'&&!window.NbFormatReview)?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${button('save','save')}</footer></section>`;
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${(visualNews ? ['article','proofread','seo','image','formatting'] : ['proofread','seo','image','formatting']).map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${(name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false)||(name==='formatting'&&!window.NbFormatReview)?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${visualNews ? `<div class="nb-pt-actions"><button type="button" class="nb-btn nb-btn--secondary" data-action="save-draft" hidden>${esc(newsLabel('save_draft'))}</button>${button('save','save')}</div>` : button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
@@ -372,7 +498,11 @@
             const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
             choosePanel(state,tabs[next].dataset.tab);tabs[next].focus();
         });
-        root.addEventListener('input',event=>{ if (state.seoStage === 'saved' && event.target.dataset.meta?.startsWith('seo.')) seoProposal(state,'fields'); syncSaveButtons(state); });
+        root.addEventListener('input', event => {
+            if (event.target.matches('[data-news-setting],[data-news-category]') && root.querySelector('.nb-pt-status.is-error')) message(state, '');
+            if (state.seoStage === 'saved' && event.target.dataset.meta?.startsWith('seo.')) seoProposal(state,'fields');
+            syncSaveButtons(state);
+        });
         root.addEventListener('change',()=>syncSaveButtons(state));
         root.addEventListener('click',event=>{ const b=event.target.closest('[data-action]'); if(b) action(state,b.dataset.action); });
         state.keydown = event => {
@@ -389,7 +519,7 @@
         document.addEventListener('keydown',state.keydown,true); root.querySelector('.nb-pt-close').focus();
         try {
             state.rendered = await renderedFacts(dest);
-            state.data = await request('load-page-tools',{contentPage:dest.key,rendered:state.rendered||''});
+            state.data = await request('load-page-tools',{contentPage:dest.key,withNewsSettings:visualNews?'1':'',rendered:state.rendered||''});
             if (!root.isConnected) return;
             const d=state.data,m=d.metadata,s=m.seo;
             window.NB_PAGE_TOOLS_AI_AVAILABLE = !!d.ai;
@@ -408,6 +538,12 @@
                     <div class="nb-pt-box nb-pt-seo-notes"></div><div class="nb-pt-box"><h3>${esc(t('technical_settings'))}</h3>${field('seo.canonical','canonical',s.canonical)}<p id="nb-pt-canonical-help" class="nb-pt-field-help">${esc(t('canonical_hint'))}</p><label class="nb-pt-field"><span>${esc(t('robots'))}</span><select data-meta="seo.robots">${['','index, follow','noindex, follow','noindex, nofollow'].map(v=>`<option value="${v}" ${v===(s.robots||'')?'selected':''}>${esc(v||t('default'))}</option>`).join('')}</select></label><p>${esc(t('robots_hint'))}</p></div>
                 </section>
                 <section data-panel="image" hidden><h3>${esc(t('image'))}</h3><p>${esc(t('image_hint'))}</p><p class="nb-pt-missing-image" hidden>${esc(t('missing_image'))}</p>${d.imageSupported?`<div class="nb-pt-image"></div>${field('image','image_path',m.image,false,'readonly')}<div class="nb-pt-actions">${button('pick-image','pick_image')}${button('remove-image','remove_image')}</div>${field('imageAlt','alt',m.imageAlt)}${d.isNews?field('photoCredit','credit',m.photoCredit)+`<label class="nb-pt-field"><span>${esc(t('image_layout'))}</span><select data-meta="imageLayout">${['','column','full','hidden'].map(v=>`<option value="${v}" ${v===(m.imageLayout||'')?'selected':''}>${esc(t(v?'layout_'+v:'default'))}</option>`).join('')}</select></label>`:''}`:`<p>${esc(t('image_unsupported'))}</p>`}${(d.ai||d.canGenerateImage)&&d.imageSupported?`<details class="nb-pt-image-ai">${summary('image_ai')}<p>${esc(t('generation_hint'))}</p>${d.ai?button('image-prompt','draft_prompt'):''}<label class="nb-pt-field"><span>${esc(t('prompt'))}</span><textarea id="nb-pt-prompt" rows="6"></textarea></label><div class="nb-pt-image-notes"></div>${d.canGenerateImage?button('generate','generate'):`<p>${esc(t('generation_unavailable'))}</p>`}<div class="nb-pt-generated"></div></details>`:''}</section>`;
+            if (visualNews && d.newsSettings) {
+                const article = d.newsSettings;
+                root.querySelector('.nb-pt-body').insertAdjacentHTML('afterbegin', articlePanel({...article,
+                    publishTime: article.publishTime || '00:00', tags:article.tags.join(', '), flags:article.flags.join(', ')}));
+                state.articleBaseline = articleValues(state);
+            }
             if (window.NbFormatReview) {
                 const formatPanel = document.createElement('section'); formatPanel.dataset.panel = 'formatting'; formatPanel.hidden = true;
                 const heading = document.createElement('h3'); heading.textContent = window.NbFormatReview.t('check');

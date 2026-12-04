@@ -49,8 +49,9 @@ if (empty($slug) || !preg_match('/^[a-z0-9-]+$/', $slug)) {
 // Found by the "slug" field (never the file name); an unapplied preview change set overlays the stored post.
 $_isAdmin = isAdminLoggedIn();
 $post = $post ?? nibblyNewsFindPost($slug, $currentLang, $_isAdmin);
+$_postIsPublic = $post && nibblyNewsIsPublic($post);
 
-if (!$post || (!empty($post['hidden']) && !$_isAdmin)) {
+if (!$post || (!$_postIsPublic && !$_isAdmin)) {
     http_response_code(404);
     $pageTitle = 'Not Found';
     $pageDescription = '';
@@ -60,7 +61,7 @@ if (!$post || (!empty($post['hidden']) && !$_isAdmin)) {
     exit;
 }
 
-if (!empty($post['hidden'])) {
+if (!$_postIsPublic) {
     header('Cache-Control: private, no-store');
     header('X-Robots-Tag: noindex, nofollow');
 }
@@ -70,7 +71,7 @@ $pageDescription = trim(strip_tags((string)($post['excerpt'] ?? '')));
 // SEO context of the post: canonical at its pattern URL (the date part is tolerant, so every variant
 // names the same address), optional "seo" overrides from the record (title, description, ogImage)
 $_postSeo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
-if (!empty($post['hidden'])) {
+if (!$_postIsPublic) {
     $_postSeo['robots'] = 'noindex, nofollow';
 }
 require_once __DIR__ . '/seo-helper.php';

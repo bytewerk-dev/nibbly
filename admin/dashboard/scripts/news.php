@@ -11,6 +11,7 @@
     let editingPostHadDate = true;
     let lastLoadedNewsRevision = '';
     let newsStatusFilter = 'all';
+    let newsReleaseTimer;
     // Search field above the list: "title" filters in the browser, "content" asks the server
     // (list-news-matches, debounced) which posts contain the words
     let newsSearchRaw = '';
@@ -23,7 +24,7 @@
     let newsViewLang = '<?php echo SITE_LANG_DEFAULT; ?>';
     let newsTrashCount = 0;
     // URL pattern, archive paths, categories and tag names (api load-news-config); shared with the settings panel
-    let newsConfig = { settings: { urlPattern: '/news/{slug}', perPage: 12, pageParam: 'page', archive: { base: '/news', tag: 'tag', year: 'year', decade: 'decade' } }, categories: [], tagNames: {}, tagCounts: {} };
+    let newsConfig = { settings: { timezone: 'UTC', urlPattern: '/news/{slug}', perPage: 12, pageParam: 'page', archive: { base: '/news', tag: 'tag', year: 'year', decade: 'decade' } }, categories: [], tagNames: {}, tagCounts: {} };
 
     async function loadNewsConfig() {
         try {
@@ -117,7 +118,27 @@
         return nbNewsFold((post.title || '') + ' ' + (post.subtitle || '')).includes(newsSearchQuery);
     }
 
+    function newsPublicationStatus(post, now) {
+        if (post.hidden) return 'draft';
+        return post.scheduledAt > now ? 'scheduled' : 'published';
+    }
+
     function renderNewsList() {
+        const now = Date.now() / 1000;
+        // Refresh the open overview at the next release, including date-only records at midnight.
+        clearTimeout(newsReleaseTimer);
+        let nextRelease = Infinity;
+        for (const post of newsData) {
+            if (post.scheduledAt > now) nextRelease = Math.min(nextRelease, post.scheduledAt);
+        }
+        if (Number.isFinite(nextRelease)) {
+            newsReleaseTimer = setTimeout(() => {
+                renderNewsList();
+                if (document.getElementById('newsTrashView').style.display !== 'none') {
+                    renderNewsFilterLinks(document.getElementById('newsTrashFilterLinks'), true);
+                }
+            }, Math.min(Math.ceil((nextRelease - now) * 1000), 2147483647));
+        }
         window.NB_SEO_LISTS ||= {}; window.NB_SEO_LISTS.news = [];
         const tbody = document.getElementById('newsListBody');
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
@@ -126,7 +147,7 @@
         document.querySelector('#newsListTable thead tr').innerHTML = NbListThumbnails.header('news') + `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
             + otherLangs.map(lang => `<th class="page-list-col-lang">${escapeHtml(SITE_LANGUAGES[lang])}</th>`).join('');
 
-        renderNewsFilterLinks(document.getElementById('newsFilterLinks'), false);
+        renderNewsFilterLinks(document.getElementById('newsFilterLinks'), false, now);
         if (newsData.length === 0) {
             tbody.innerHTML = '';
             nbRenderEmptyRow(tbody, colCount, t('news.no_posts'), { label: t('news.new_post'), onClick: addNewPost });
@@ -144,13 +165,17 @@
             slugGroups[slug][lang] = post;
         });
 
-        // Sort groups by date descending (use primary lang post date, or any available)
+        // Filter and sort by the publication settings of the selected language version.
         const primaryPost = slug => slugGroups[slug][newsViewLang];
         const inCategory = post => newsCategoryFilter === 'all' || (post.categories || []).includes(newsCategoryFilter);
-        const sortedSlugs = Object.keys(slugGroups).filter(slug => primaryPost(slug) && inCategory(primaryPost(slug)) && newsMatchesSearch(primaryPost(slug)) && (newsStatusFilter === 'all' || !!primaryPost(slug).hidden === (newsStatusFilter === 'draft'))).sort((a, b) => {
-            const aPost = primaryPost(a);
-            const bPost = primaryPost(b);
-            return (bPost.date || '').localeCompare(aPost.date || '');
+        const sortedSlugs = Object.keys(slugGroups).filter(slug => {
+            const post = primaryPost(slug);
+            return post && inCategory(post) && newsMatchesSearch(post)
+                && (newsStatusFilter === 'all' || newsPublicationStatus(post, now) === newsStatusFilter);
+        }).sort((a, b) => {
+            const first = primaryPost(a), second = primaryPost(b);
+            return (second.date || '').localeCompare(first.date || '')
+                || (second.publishTime || '00:00').localeCompare(first.publishTime || '00:00');
         });
 
         tbody.innerHTML = '';
@@ -159,7 +184,8 @@
         const paged = pageSlice(sortedSlugs, 'news', pageSize);
         renderAdminListFooter('newsListFooter', 'news', sortedSlugs.length, pageSize, renderNewsList, 'newsListFooterTop');
         if (sortedSlugs.length === 0) {
-            nbRenderEmptyRow(tbody, colCount, newsSearchQuery ? t(newsSearchScope === 'content' ? 'news.search_none_content' : 'news.search_none_title') : t('news.no_posts'));
+            const emptyLabel = newsStatusFilter === 'scheduled' ? 'news.no_scheduled' : 'news.no_posts';
+            nbRenderEmptyRow(tbody, colCount, newsSearchQuery ? t(newsSearchScope === 'content' ? 'news.search_none_content' : 'news.search_none_title') : t(emptyLabel));
         }
 
         paged.items.forEach(slug => {
@@ -193,10 +219,11 @@
             tdTitle.appendChild(titleRow);
 
             // Status badge
-            if (post.hidden) {
+            const status = newsPublicationStatus(post, now);
+            if (status !== 'published') {
                 const badge = document.createElement('span');
-                badge.className = 'news-status news-draft';
-                badge.textContent = t('news.draft');
+                badge.className = 'news-status news-' + status;
+                badge.textContent = t('news.' + status);
                 tdTitle.appendChild(badge);
             }
 
@@ -232,7 +259,7 @@
             toggleLink.href = '#';
             toggleLink.className = 'page-list-row-action';
             toggleLink.innerHTML = post.hidden
-                ? icon('eye', 12, '2') + ' ' + t('news.publish')
+                ? icon('eye', 12, '2') + ' ' + t(post.scheduledAt > now ? 'news.schedule' : 'news.publish')
                 : icon('eye-off', 12, '2') + ' ' + t('news.unpublish');
             toggleLink.onclick = (e) => { e.preventDefault(); toggleNewsStatus(post.id); };
             actions.appendChild(toggleLink);
@@ -256,7 +283,12 @@
             const tdDate = document.createElement('td');
             tdDate.className = 'page-list-cell-date';
             if (post.date) {
-                tdDate.textContent = nbFormatDate(post.date, 'date');
+                const time = document.createElement('time');
+                const hour = post.publishTime || (status === 'scheduled' ? '00:00' : '');
+                time.dateTime = hour ? post.date + 'T' + hour : post.date;
+                time.textContent = nbFormatDate(post.date, 'date') + (hour ? ', ' + hour : '');
+                if (hour) time.title = t('news.publish_time', {zone:newsConfig.settings.timezone});
+                tdDate.appendChild(time);
             } else {
                 tdDate.textContent = '—';
             }
@@ -310,7 +342,7 @@
             lang: lang,
             title: '',
             slug: '',
-            date: new Date().toISOString().split('T')[0],
+            date: new Intl.DateTimeFormat('sv-SE', {timeZone:newsConfig.settings.timezone}).format(new Date()),
             author: '',
             excerpt: '',
             image: '',
@@ -358,7 +390,8 @@
         return true;
     }
 
-    function showPostEditor(post) {
+    function showPostEditor(post, keepHistory = false) {
+        if (!keepHistory) clearUndoHistory('newsEditorContainer');
         const isNew = !editingPostId;
         updateDashboardHash('news', isNew ? 'new' : encodeURIComponent(editingPostId));
 
@@ -378,6 +411,9 @@
         const cover = post.cover && typeof post.cover === 'object' ? post.cover : {};
         const coverSrc = cover.src ? (cover.src.startsWith('/') ? '..' + escapeHtml(cover.src) : escapeHtml(cover.src)) : '';
         const container = document.getElementById('newsEditorForm');
+        const toolsButton = editorRoot.querySelector('[data-page-tools]');
+        const previousBackups = keepHistory && container.querySelector('#newsBackupsPanel');
+        const asideOpen = keepHistory && container.querySelector('#newsAsidePanel')?.open;
         // Bring the header actions back before the form is rebuilt (they live in its sidebar)
         const headerActions = editorRoot.querySelector('.editor-header-right');
         if (headerActions) editorRoot.querySelector('.editor-header').append(headerActions);
@@ -409,7 +445,7 @@
                             <small class="field-hint">${t('news.photo_credit_hint')}</small>
                         </div>
                     </div>
-                    <details class="nb-news-aside-panel" id="newsAsidePanel" ${(post.aside || []).length ? 'open' : ''}>
+                    <details class="nb-news-aside-panel" id="newsAsidePanel" ${(keepHistory ? asideOpen : (post.aside || []).length) ? 'open' : ''}>
                         <summary><strong>${escapeHtml(t('news.aside_blocks'))}</strong> <span class="nb-news-aside-count"></span></summary>
                         <p class="form-hint">${escapeHtml(t('news.aside_blocks_hint'))}</p>
                         <div class="nb-news-blocks nb-news-blocks--aside" id="newsBlocks-aside" data-field="aside" aria-label="${escapeHtml(t('news.aside_blocks'))}"></div>
@@ -417,17 +453,25 @@
                     </details>
                 </div>
                 <aside class="nb-page-sidebar" aria-label="${escapeHtml(t('news.writing_actions'))}">
+                    <div class="nb-page-tools-row" role="group" aria-label="${escapeHtml(t('news.writing_actions'))}">
+                        <div class="editor-undo-redo">
+                            <button type="button" class="btn btn-secondary btn-sm" id="newsUndoBtn" onclick="editorUndo()" aria-label="${escapeHtml(t('editor.undo'))}" disabled>${icon('undo', 14)}</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="newsRedoBtn" onclick="editorRedo()" aria-label="${escapeHtml(t('editor.redo'))}" disabled>${icon('redo', 14)}</button>
+                        </div>
+                    </div>
                     <section class="nb-page-save">
                         <h3>${escapeHtml(t('news.writing_save'))}</h3>
                         <div class="nb-page-save-controls"></div>
-                        <label class="editor-checkbox-label nb-news-draft">
-                            <input type="checkbox" id="newsHidden" ${post.hidden ? 'checked' : ''}>
-                            ${t('news.draft')}
-                        </label>
-                        <label class="editor-checkbox-label nb-news-comments">
-                            <input type="checkbox" id="newsComments" ${post.comments === false ? '' : 'checked'}>
-                            ${t('news.post_comments')}
-                        </label>
+                        <div class="nb-page-publication-options">
+                            <label class="editor-checkbox-label nb-news-draft">
+                                <input type="checkbox" id="newsHidden" ${post.hidden ? 'checked' : ''}>
+                                ${t('news.draft')}
+                            </label>
+                            <label class="editor-checkbox-label nb-news-comments">
+                                <input type="checkbox" id="newsComments" ${post.comments === false ? '' : 'checked'}>
+                                ${t('news.post_comments')}
+                            </label>
+                        </div>
                     </section>
                     <section class="nb-page-panel" aria-labelledby="newsSettingsTitle">
                         <h3 id="newsSettingsTitle">${escapeHtml(t('news.writing_settings'))}</h3>
@@ -438,6 +482,10 @@
                         <div class="editor-form-row">
                             <label for="newsDate">${t('news.post_date')}</label>
                             <input type="date" id="newsDate" class="editor-input" value="${escapeHtml(post.date)}">
+                        </div>
+                        <div class="editor-form-row">
+                            <label for="newsPublishTime">${escapeHtml(t('news.publish_time', {zone:newsConfig.settings.timezone}))}</label>
+                            <input type="time" id="newsPublishTime" class="editor-input" value="${escapeHtml(post.publishTime || '00:00')}" step="60">
                         </div>
                         <div class="editor-form-row">
                             <label for="newsAuthor">${t('news.post_author')}</label>
@@ -460,13 +508,13 @@
                         </div>
                         <div class="editor-form-row">
                             <label for="newsTags">${t('news.post_tags')}</label>
-                            <input type="text" id="newsTags" class="editor-input" list="newsTagSuggestions" value="${escapeHtml((post.tags || []).map(nbNewsTagLabel).join(', '))}" placeholder="${escapeHtml(t('news.post_tags_hint'))}" autocomplete="off">
+                            <input type="text" id="newsTags" class="editor-input" list="newsTagSuggestions" value="${escapeHtml(typeof post.tags === 'string' ? post.tags : (post.tags || []).map(nbNewsTagLabel).join(', '))}" placeholder="${escapeHtml(t('news.post_tags_hint'))}" autocomplete="off">
                             <datalist id="newsTagSuggestions">${Object.keys(newsConfig.tagCounts || {}).map(slug => `<option value="${escapeHtml(nbNewsTagLabel(slug))}"></option>`).join('')}</datalist>
                             <small class="form-hint">${escapeHtml(t('news.post_tags_hint'))}</small>
                         </div>
                         <div class="editor-form-row">
                             <label for="newsFlags">${t('news.post_flags')}</label>
-                            <input type="text" id="newsFlags" class="editor-input" value="${escapeHtml((post.flags || []).join(', '))}" autocomplete="off">
+                            <input type="text" id="newsFlags" class="editor-input" value="${escapeHtml(typeof post.flags === 'string' ? post.flags : (post.flags || []).join(', '))}" autocomplete="off">
                             <small class="form-hint">${escapeHtml(t('news.post_flags_hint'))}</small>
                         </div>
                     </section>
@@ -515,19 +563,26 @@
 
         // Save, view and trash move from the header into the sidebar, as on pages
         if (headerActions) container.querySelector('.nb-page-save-controls').append(headerActions);
+        if (toolsButton) container.querySelector('.nb-page-tools-row').prepend(toolsButton);
 
         // Body and sidebar as block lists (a post still stored as HTML string becomes one text block)
         initNewsBlocks(post);
         renderNewsBlocks('sections');
-        window.NbPageEditor?.inlineEditor(document.getElementById('newsExcerpt'), 'news-excerpt', { markDirty() {}, pushUndoSnapshot() {} });
+        window.NbPageEditor?.inlineEditor(document.getElementById('newsExcerpt'), 'news-excerpt', { markDirty, pushUndoSnapshot });
         renderNewsBlocks('aside');
 
         mountNewsLanguageSwitch(post);
-        if (editingPostId) loadNewsBackups();
+        if (previousBackups) container.querySelector('#newsBackupsPanel').replaceWith(previousBackups);
+        else if (editingPostId) loadNewsBackups();
 
         // Update view + trash buttons (after form is built, so newsSlug/newsLang exist)
         updateNewsEditorButtons();
-        newsSavedState = JSON.stringify(collectNewsPost());
+        updateNewsSavedTime();
+        if (!keepHistory) {
+            newsSavedState = JSON.stringify(collectNewsPost());
+            historyEnsurePresent();
+        }
+        updateUndoRedoButtons();
 
         // Auto-generate slug from title for new posts
         document.getElementById('newsTitle').addEventListener('input', function() {
@@ -539,6 +594,11 @@
                 updateNewsUrlPreview();
             }
         });
+        for (const id of ['newsDate', 'newsPublishTime', 'newsHidden']) {
+            document.getElementById(id).addEventListener('input', updateNewsSchedule);
+            document.getElementById(id).addEventListener('change', updateNewsSchedule);
+        }
+        updateNewsSchedule();
         ['newsSlug', 'newsDate'].forEach(id => document.getElementById(id).addEventListener('input', updateNewsUrlPreview));
     }
 
@@ -637,6 +697,19 @@
             lang: document.getElementById('newsLang')?.value || DEFAULT_LANG
         });
         updateNewsEditorButtons();
+    }
+
+    function updateNewsSchedule() {
+        const date = document.getElementById('newsDate');
+        if (!date || !window.NbNewsPublication) return;
+        window.NbNewsPublication.update(date, document.getElementById('newsPublishTime'), document.getElementById('newsHidden'),
+            document.getElementById('newsSaveBtn'), document.getElementById('newsScheduleHint'), t('btn.save'), document.getElementById('newsSaveDraftBtn'), newsConfig.settings.timezone);
+    }
+
+    function updateNewsSavedTime() {
+        const saved = editingPost?.lastModified;
+        document.getElementById('newsLastModified').textContent = saved
+            ? t('editor.last_saved', {date: formatDateShort(saved)}) : t('editor.not_saved_yet');
     }
 
     function updateNewsEditorButtons() {
@@ -801,15 +874,19 @@
                     </div>
                 </div>
                 <div class="section-fields">${fields}</div>`;
-            mountSectionReferences(item,block,()=>{});
+            mountSectionReferences(item, block, markDirty);
             container.appendChild(item);
         });
-        container.querySelectorAll('.html-editor').forEach((el, i) => window.NbPageEditor.richEditor(el, `news-${field}-${i}`, { markDirty() {}, pushUndoSnapshot() {} }));
+        container.querySelectorAll('.html-editor').forEach((el, i) => window.NbPageEditor.richEditor(el, `news-${field}-${i}`, { markDirty, pushUndoSnapshot }));
         adder.innerHTML = `<span class="nb-news-blocks-add-label">${escapeHtml(t('news.add_block'))}:</span>` + NEWS_BLOCK_TYPES[field]
             .filter(type => window.BlockTypeRegistry?.[type])
             .map(type => `<button type="button" class="btn btn-secondary btn-sm" onclick="addNewsBlock('${field}', '${type}')">${window.BlockTypeRegistry[type].iconSvg || ''} <span>${escapeHtml(window.BlockTypeRegistry[type].label)}</span></button>`).join('');
         const count = document.querySelector('#newsAsidePanel .nb-news-aside-count');
         if (count && field === 'aside') count.textContent = blocks.length ? `(${blocks.length})` : '';
+        if (historyPresent && !historyRestoring) {
+            historyGroup = null;
+            markDirty();
+        }
     }
 
     // Gallery block: one row per image (thumbnail, path, alt, caption, credit) plus an add button.
@@ -853,12 +930,12 @@
         </div>`;
     }
 
-    function newsGalleryImages(itemEl) {
+    function newsGalleryImages(itemEl, forHistory = false) {
         return Array.from(itemEl.querySelectorAll('[data-gallery-item]')).map(row => {
             const img = {};
-            row.querySelectorAll('[data-gallery-key]').forEach(input => { img[input.dataset.galleryKey] = input.value.trim(); });
+            row.querySelectorAll('[data-gallery-key]').forEach(input => { img[input.dataset.galleryKey] = forHistory ? input.value : input.value.trim(); });
             return img;
-        }).filter(img => img.src);
+        }).filter(img => forHistory || img.src);
     }
 
     function browseNewsGalleryImage(button) {
@@ -867,6 +944,7 @@
         if (!input) return;
         NbImageManager.open(function(path) {
             input.value = path;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
             const thumb = row.querySelector('.nb-news-gallery-thumb');
             if (thumb) thumb.innerHTML = `<img src="${escapeHtml(path.startsWith('/') ? '..' + path : path)}" alt="">`;
         }, input.value || null, { types: ['image'], type: 'image' });
@@ -948,18 +1026,18 @@
     }
 
     // The blocks as they stand in the form (checkboxes stay booleans: lightbox off must survive)
-    function collectNewsBlocks(field) {
+    function collectNewsBlocks(field, forHistory = false) {
         const container = document.getElementById('newsBlocks-' + field);
-        const blocks = newsBlocks[field] || [];
+        const blocks = forHistory ? JSON.parse(JSON.stringify(newsBlocks[field] || [])) : (newsBlocks[field] || []);
         if (!container) return blocks;
         container.querySelectorAll(':scope > .section-item').forEach((el, index) => {
             const block = blocks[index];
             if (!block) return;
             if (block.type === 'gallery') {
                 // every row is collected (empty paths dropped), so a cleared row disappears on save
-                block.images = newsGalleryImages(el);
+                block.images = newsGalleryImages(el, forHistory);
                 const layoutValue = el.querySelector('.nb-news-gallery-layout-select')?.value;
-                block.layout = ['grid', 'full'].includes(layoutValue) ? layoutValue : 'column';
+                block.layout = ['grid', 'natural', 'full'].includes(layoutValue) ? layoutValue : 'column';
                 return;
             }
             el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)block[host.dataset.sectionReferenceKey]=host.nbReference.read();});
@@ -1109,42 +1187,53 @@
 
     // The post as it stands in the editor; also compared with newsSavedState to spot unsaved changes
     // Keys the form edits; everything else of the loaded record (imageAlt, wpId, ...) is passed through
-    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision'];
+    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision'];
 
-    function collectNewsPost() {
+    // A history snapshot also keeps unfinished input, e.g. a trailing comma in the tag field.
+    function collectNewsPost(forHistory = false) {
+        const text = id => {
+            const value = document.getElementById(id)?.value || '';
+            return forHistory ? value : value.trim();
+        };
         const extras = {};
         Object.keys(editingPost || {}).forEach((key) => {
             if (!NEWS_FORM_KEYS.includes(key)) extras[key] = editingPost[key];
         });
-        const coverSrc = (document.getElementById('newsCover')?.value || '').trim();
+        const coverSrc = text('newsCover');
         return {
             ...extras,
             id: editingPostId || '',
             lang: document.getElementById('newsLang').value,
-            title: document.getElementById('newsTitle').value.trim(),
-            subtitle: document.getElementById('newsSubtitle').value.trim(),
-            slug: document.getElementById('newsSlug').value.trim(),
+            title: text('newsTitle'),
+            subtitle: text('newsSubtitle'),
+            slug: text('newsSlug'),
             date: document.getElementById('newsDate').value,
-            author: document.getElementById('newsAuthor').value.trim(),
-            excerpt: document.getElementById('newsExcerpt').value.trim(),
-            image: document.getElementById('newsImage').value.trim(),
+            publishTime: document.getElementById('newsDate').value ? document.getElementById('newsPublishTime').value : '',
+            author: text('newsAuthor'),
+            excerpt: text('newsExcerpt'),
+            image: text('newsImage'),
             imageLayout: document.getElementById('newsImageLayout')?.value || 'column',
-            photoCredit: (document.getElementById('newsPhotoCredit')?.value || '').trim(),
-            cover: coverSrc ? {
+            photoCredit: text('newsPhotoCredit'),
+            cover: (coverSrc || forHistory) ? {
                 src: coverSrc,
-                alt: (document.getElementById('newsCoverAlt')?.value || '').trim(),
-                label: (document.getElementById('newsCoverLabel')?.value || '').trim()
+                alt: text('newsCoverAlt'),
+                label: text('newsCoverLabel')
             } : null,
             sidebar: !!document.getElementById('newsSidebar')?.checked,
-            sections: JSON.parse(JSON.stringify(collectNewsBlocks('sections'))),
-            aside: JSON.parse(JSON.stringify(collectNewsBlocks('aside'))),
+            sections: JSON.parse(JSON.stringify(collectNewsBlocks('sections', forHistory))),
+            aside: JSON.parse(JSON.stringify(collectNewsBlocks('aside', forHistory))),
             categories: Array.from(document.querySelectorAll('#newsCategories input[name="newsCategory"]:checked')).map(el => el.value),
-            tags: (document.getElementById('newsTags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
-            flags: (document.getElementById('newsFlags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
+            tags: forHistory ? text('newsTags') : (document.getElementById('newsTags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
+            flags: forHistory ? text('newsFlags') : (document.getElementById('newsFlags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
             hidden: document.getElementById('newsHidden').checked,
             comments: document.getElementById('newsComments')?.checked !== false
         };
     }
+
+    // Capture also covers media pickers that dispatch non-bubbling input events.
+    const newsEditorForm = document.getElementById('newsEditorForm');
+    newsEditorForm.addEventListener('input', markDirty, true);
+    newsEditorForm.addEventListener('change', markDirty, true);
 
     let newsSavedState = '';
     function newsHasUnsavedChanges() {
@@ -1162,8 +1251,12 @@
         newsSavedState = document.getElementById('newsTitle') ? JSON.stringify(collectNewsPost()) : '';
     }
 
-    async function savePost() {
+    async function savePost(planPublication = false) {
+        updateNewsSchedule();
+        if (!document.getElementById('newsPublishTime').reportValidity()) return false;
         const post = collectNewsPost();
+        const releaseDraft = planPublication === true && post.hidden && window.NbNewsPublication?.isFuture(post.date, post.publishTime, newsConfig.settings.timezone);
+        if (releaseDraft) post.hidden = false;
         if (!post.title || ((!editingPostId || editingPostHadDate) && !post.date)) {
             showToast(t('toast.news_date_required'), 'error');
             return false;
@@ -1201,10 +1294,15 @@
                 }
                 await loadNews(); // also refreshes the tag names the server just recorded
                 if (result.data?.tags) document.getElementById('newsTags').value = result.data.tags.map(nbNewsTagLabel).join(', ');
+                if (releaseDraft) document.getElementById('newsHidden').checked = false;
+                updateNewsSchedule();
                 // Update view + trash buttons
                 updateNewsEditorButtons();
                 updateNewsUrlPreview();
                 newsSavedState = JSON.stringify(collectNewsPost());
+                updateNewsSavedTime();
+                historyPresent = historyState();
+                historyGroup = null;
                 loadNewsBackups(); // the state before this save is now the newest backup
                 return true;
             }
@@ -1215,12 +1313,14 @@
         return false;
     }
 
-    // Status filter links (all / published / draft / trash), the categories with their counts, and the
+    // Status filter links, the categories with their counts, and the
     // languages; a post counts by its primary-language version
-    function renderNewsFilterLinks(target, inTrash) {
+    function renderNewsFilterLinks(target, inTrash, now = Date.now() / 1000) {
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
         const langOf = post => post.lang || defaultLang;
         const posts = newsData.filter(post => langOf(post) === newsViewLang);
+        const counts = {published: 0, scheduled: 0, draft: 0};
+        for (const post of posts) counts[newsPublicationStatus(post, now)]++;
         const category = (value, label, count) => ({ value, label, count, active: !inTrash && newsCategoryFilter === value, onSelect() {
             newsCategoryFilter = value;
             dashboardListPages.news = 1;
@@ -1230,16 +1330,19 @@
             category('all', t('filter.all'), posts.length),
             ...newsConfig.categories.map(c => category(c.slug, c.name, posts.filter(p => (p.categories || []).includes(c.slug)).length))
         ] };
-        const status = (value, label, count) => ({ value, label, count, active: !inTrash && newsStatusFilter === value, onSelect() {
+        if (!inTrash) renderFilterLinks(document.getElementById('newsCategoryLinks'), [categorySet]);
+        const status = (value, label, count) => ({ value, label, count, showEmpty: value === 'scheduled', active: !inTrash && newsStatusFilter === value, onSelect() {
             newsStatusFilter = value;
+            dashboardListPages.news = 1;
             if (inTrash) closeNewsTrash(); else renderNewsList();
         } });
         renderFilterLinks(target, [{ items: [
             status('all', t('filter.all'), posts.length),
-            status('published', t('filter.published'), posts.filter(p => !p.hidden).length),
-            status('draft', t('filter.draft'), posts.filter(p => p.hidden).length),
+            status('published', t('filter.published'), counts.published),
+            status('scheduled', t('news.scheduled'), counts.scheduled),
+            status('draft', t('filter.draft'), counts.draft),
             { value: 'trash', label: t('pages.trash'), count: newsTrashCount, active: inTrash, onSelect: showNewsTrash }
-        ] }, categorySet, !inTrash && Object.keys(SITE_LANGUAGES).length > 1 && { label: t('filter.language'), icon: 'language', items: Object.keys(SITE_LANGUAGES).map(lang => ({
+        ] }, !inTrash && Object.keys(SITE_LANGUAGES).length > 1 && { label: t('filter.language'), icon: 'language', items: Object.keys(SITE_LANGUAGES).map(lang => ({
             value: lang, label: SITE_LANGUAGES[lang], count: newsData.filter(post => langOf(post) === lang).length,
             active: lang === newsViewLang, onSelect() { newsViewLang = lang; dashboardListPages.news = 1; renderNewsList(); }
         })) }]);
@@ -1380,8 +1483,9 @@
             delete result[key];
         });
         const translated = Object.assign({}, editingPost || {}, before, result, { sections });
-        showPostEditor(translated);
-        newsSavedState = JSON.stringify(before); // the translation is a change still to be saved
+        pushUndoSnapshot();
+        showPostEditor(translated, true);
+        recordEditorHistory();
         showToast(t('editor.translate_review'), 'success');
     }
 
@@ -1454,7 +1558,8 @@
                     editingPostRevision = nextRevision;
                 }
                 renderNewsList();
-                showToast(result.data.hidden ? t('news.draft') : t('news.published'), 'success');
+                const status = post ? newsPublicationStatus(post, Date.now() / 1000) : (result.data.hidden ? 'draft' : 'published');
+                showToast(t('news.' + status), 'success');
             } else {
                 showToast(result.message, 'error');
             }

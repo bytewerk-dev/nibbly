@@ -1,0 +1,69 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+
+(async () => {
+    const browser = await chromium.launch();
+    try {
+        const base = process.env.REVIEW_URL;
+        const release = Number(process.env.RELEASE_MS);
+        const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', viewport: {width: 1320, height: 900} });
+        await context.addCookies([{ name: 'PHPSESSID', value: process.env.REVIEW_SESSION, url: base }]);
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.clock.install({ time: new Date(release - 120000) });
+        await page.goto(base + '/admin/dashboard.php#news');
+        const scheduled = page.locator('#newsFilterLinks [data-filter-value="scheduled"]');
+        await scheduled.click();
+        const titles = page.locator('#newsListBody .page-list-title-link');
+        assert.deepEqual(await titles.allTextContents(), ['Scheduled']);
+        assert.equal(await page.locator('#newsListBody .news-scheduled').textContent(), 'Scheduled');
+        assert.match(await page.locator('#newsListBody time').innerText(), /12:34/);
+        const category = await page.locator('#newsCategoryLinks').boundingBox();
+        const search = await page.locator('#newsListSearch').boundingBox();
+        assert(category.x + category.width <= search.x + 1);
+        assert(Math.abs(category.y + category.height / 2 - search.y - search.height / 2) <= 2);
+        await page.clock.fastForward(121000);
+        assert.equal(await scheduled.textContent(), 'Scheduled (0)');
+        assert.deepEqual(await titles.allTextContents(), []);
+        await page.locator('#newsFilterLinks [data-filter-value="published"]').click();
+        assert.deepEqual(await titles.allTextContents(), ['Scheduled', 'Archive']);
+
+        await page.goto(base + '/admin/dashboard.php#news/draft');
+        const time = page.locator('#newsPublishTime');
+        const save = page.locator('#newsSaveBtn');
+        await time.fill('17:45');
+        await page.locator('#newsUndoBtn').click();
+        assert.equal(await time.inputValue(), '12:34');
+        await page.locator('#newsRedoBtn').click();
+        assert.equal(await time.inputValue(), '17:45');
+        assert.equal(await save.textContent(), 'Schedule');
+        await page.locator('#newsSaveDraftBtn').click();
+        await page.waitForFunction(() => !newsHasUnsavedChanges());
+        await page.reload();
+        assert(await page.locator('#newsHidden').isChecked());
+        assert.match(await page.locator('#newsScheduleHint').innerText(), /17:45/);
+        await save.click();
+        await page.waitForFunction(() => !document.querySelector('#newsHidden').checked);
+
+        await page.goto(base + '/news/draft');
+        await page.locator('#admin-bar [data-page-tools]').click();
+        const field = name => page.locator('[data-news-setting="' + name + '"]');
+        await field('date').waitFor();
+        assert.equal(await field('publishTime').inputValue(), '17:45');
+        assert.match(await field('publishTime').locator('..').innerText(), /Asia\/Kathmandu/);
+        await field('slug').fill('new-address');
+        await field('author').fill('New editor');
+        await field('tags').fill('music, cinema');
+        await field('flags').fill('featured');
+        assert.equal(await page.locator('[data-news-url]').innerText(), '/news/new-address');
+        await Promise.all([page.waitForURL('**/news/new-address'), page.locator('.nb-pt-dialog [data-action=save]').click()]);
+        await page.locator('#admin-bar [data-page-tools]').click();
+        await field('date').waitFor();
+        assert.equal(await field('author').inputValue(), 'New editor');
+        assert.equal(await field('flags').inputValue(), 'featured');
+        assert.match(await field('tags').inputValue(), /cinema/i);
+        assert.deepEqual(errors, []);
+        console.log('PASS news list release boundary, time zone, draft and schedule actions, undo/redo and visual settings after a slug change');
+    } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

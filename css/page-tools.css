@@ -103,3 +103,10 @@ button.seo-health-badge--editor:focus-visible{outline:2px solid var(--nb-primary
 .nb-page-tools #nb-pt-canonical-help{margin-top:-9px}
 
 .nb-pt-dialog>nav[hidden],.nb-pt-body [hidden]{display:none!important}
+
+.nb-pt-dialog > nav[role=tablist] { flex-wrap: wrap; }
+.nb-pt-settings-grid fieldset { min-width: 0; margin: 14px 0; padding: 0; border: 0; }
+.nb-pt-settings-grid legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.nb-pt-article-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.nb-pt-article-options label, .nb-pt-article-draft { display: inline-flex; align-items: center; gap: 6px; }
+.nb-pt-field output { font-family: monospace; overflow-wrap: anywhere; }

@@ -165,8 +165,8 @@
 
     // Filter links above a list, as in WordPress: "All (5) | Published (4) | Trash (1)", followed in the
     // same line by labelled sets such as "Groups: All (3) | Team (3)". Each set is {label?, icon?, items:
-    // [{value, label, count, active, onSelect}]}. Items without entries are left out (the first, "All",
-    // always stays); the current item is bold text, the others are links.
+    // [{value, label, count, active, showEmpty?, onSelect}]}. The first, active and showEmpty items
+    // remain visible at zero; the current item is bold text, the others are links.
     function renderFilterLinks(target, sets) {
         if (!target) return;
         target.replaceChildren(...sets.filter(Boolean).map(set => {
@@ -179,7 +179,7 @@
                 label.innerHTML = (set.icon ? icon(set.icon, 14, '1.4') : '') + escapeHtml(set.label + ':');
                 list.appendChild(label);
             }
-            set.items.filter((item, index) => index === 0 || item.count > 0 || item.active).forEach(item => {
+            set.items.filter((item, index) => index === 0 || item.count > 0 || item.active || item.showEmpty).forEach(item => {
                 const entry = document.createElement('li');
                 const link = document.createElement(item.active ? 'strong' : 'a');
                 link.dataset.filterValue = item.value;

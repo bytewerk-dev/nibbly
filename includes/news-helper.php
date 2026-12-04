@@ -6,6 +6,7 @@
  *   urlPattern   Public post URL, placeholders {yyyy} {mm} {dd} {slug}. Default "/news/{slug}".
  *                Posts of a non-primary language get the language prefix in front of it.
  *   perPage      Posts per list page (default 12).
+ *   timezone     IANA time zone for editorial publication dates and times (default UTC).
  *   pageParam    Query parameter of the list page (default "page").
  *   archive      Archive pages: base path and segment names, e.g.
  *                { "base": "/news", "tag": "tag", "year": "year", "decade": "decade" }.
@@ -40,6 +41,9 @@ function nibblyNewsSettings(bool $fresh = false): array {
     $news = is_array($settings['news'] ?? null) ? $settings['news'] : [];
     $merged = array_replace_recursive($defaults, $news);
     $merged['urlPattern'] = nibblyNewsNormalizeUrlPattern((string)$merged['urlPattern']) ?? $defaults['urlPattern'];
+    if (!is_string($merged['timezone']) || !in_array($merged['timezone'], DateTimeZone::listIdentifiers(), true)) {
+        $merged['timezone'] = $defaults['timezone'];
+    }
     $merged['perPage'] = max(1, min(200, (int)$merged['perPage']));
     $merged['pageParam'] = preg_match('/^[a-z][a-z0-9_-]{0,30}$/', (string)$merged['pageParam']) ? (string)$merged['pageParam'] : $defaults['pageParam'];
     $archive = is_array($merged['archive'] ?? null) ? $merged['archive'] : [];
@@ -59,6 +63,7 @@ function nibblyNewsSettingsDefaults(): array {
     return [
         'urlPattern' => '/news/{slug}',
         'perPage' => 12,
+        'timezone' => 'UTC',
         'pageParam' => 'page',
         'archive' => ['base' => '/news', 'categoryBase' => '', 'tag' => 'tag', 'year' => 'year', 'decade' => 'decade'],
     ];
@@ -191,7 +196,7 @@ function nibblyNewsAllPosts(bool $fresh = false): array {
 }
 
 /** Fields of the post index: enough to find, filter, sort, link and list posts, never their text. */
-const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'author', 'excerpt', 'image', 'imageAlt',
+const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageAlt',
     'imageCaption', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
     'wpId', 'lastModified', 'seo', 'published', 'status'];
 
@@ -238,6 +243,47 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
     return $cache = $posts;
 }
 
+function nibblyNewsTimezone(): DateTimeZone {
+    static $zones = [];
+    $name = nibblyNewsSettings()['timezone'];
+    return $zones[$name] ??= new DateTimeZone($name);
+}
+
+/** Date-only posts go online at local midnight. Reject times skipped by the spring clock change. */
+function nibblyNewsPublicationTime(string $date, string $time = ''): ?DateTimeImmutable {
+    $zone = nibblyNewsTimezone();
+    $local = $date . ' ' . ($time === '' ? '00:00' : $time);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/D', $local)) return null;
+    $instant = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $local, $zone);
+    if (!$instant || $instant->format('Y-m-d H:i') !== $local) return null;
+    // During a backward clock change use the later occurrence, in every time zone.
+    $offsetDrop = $instant->getOffset() - $zone->getOffset($instant->modify('+1 day'));
+    if ($offsetDrop > 0) {
+        $later = $instant->setTimestamp($instant->getTimestamp() + $offsetDrop);
+        if ($later->format('Y-m-d H:i') === $local) return $later;
+    }
+    return $instant;
+}
+
+function nibblyNewsIsPublic(array $post): bool {
+    if (!empty($post['hidden'])) return false;
+    static $now = null;
+    $now ??= new DateTimeImmutable('now', nibblyNewsTimezone());
+    $date = substr((string)($post['date'] ?? ''), 0, 10);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) return true;
+    static $today = null;
+    $today ??= $now->format('Y-m-d');
+    if ($date !== $today) return $date < $today;
+    if (empty($post['publishTime'])) return true;
+    $release = nibblyNewsPublicationTime($date, (string)$post['publishTime']);
+    return $release !== null && $release <= $now;
+}
+
+function nibblyNewsNewestFirst(array $a, array $b): int {
+    return strcmp($b['date'] ?? '', $a['date'] ?? '')
+        ?: strcmp(($b['publishTime'] ?? '') ?: '00:00', ($a['publishTime'] ?? '') ?: '00:00');
+}
+
 /** Whether a post carries a noindex directive in its SEO settings. */
 function nibblyNewsPostIsNoindex(array $post): bool {
     $robots = is_array($post['seo'] ?? null) ? (string)($post['seo']['robots'] ?? '') : '';
@@ -246,13 +292,13 @@ function nibblyNewsPostIsNoindex(array $post): bool {
 
 /** Whether a post should appear in the public XML sitemap and archive counts. */
 function nibblyNewsInSitemap(array $post): bool {
-    if (!empty($post['hidden'])) return false;
+    if (!nibblyNewsIsPublic($post)) return false;
     $seo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
     if (($seo['sitemap'] ?? true) === false) return false;
     return !nibblyNewsPostIsNoindex($post);
 }
 
-/** Whether a post should be indexed in public site search. */
+/** Whether a post belongs in the search index. Queries apply its publication date at request time. */
 function nibblyNewsIsSearchable(array $post): bool {
     if (!empty($post['hidden'])) return false;
     $seo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
@@ -272,7 +318,7 @@ function nibblyNewsLoadPostFile(string $file): ?array {
 }
 
 /**
- * The published post with this slug in this language (hidden posts count as missing),
+ * The published post with this slug in this language (drafts and scheduled posts count as missing),
  * including an unapplied preview change set when one is active.
  */
 function nibblyNewsFindPost(string $slug, ?string $lang = null, bool $includeHidden = false): ?array {
@@ -280,7 +326,7 @@ function nibblyNewsFindPost(string $slug, ?string $lang = null, bool $includeHid
     $lang = $lang ?? $defaultLang;
     $found = null;
     foreach (nibblyNewsPostMetaIndex() as $post) {
-        if (($post['slug'] ?? '') !== $slug || (!$includeHidden && !empty($post['hidden']))) continue;
+        if (($post['slug'] ?? '') !== $slug || (!$includeHidden && !nibblyNewsIsPublic($post))) continue;
         if (($post['lang'] ?? $defaultLang) !== $lang) continue;
         $found = nibblyNewsLoadPostFile((string)$post['_file']);
         if ($found !== null) break;
@@ -331,7 +377,7 @@ function nibblyNewsRoute(string $cleanUri, string $requestPath = ''): ?array {
     if ($requestPath !== '' && $requestPath !== '/' && str_ends_with($requestPath, '/')) {
         return ['redirect' => $canonical, 'lang' => $match['lang']];
     }
-    return ['post' => $post, 'lang' => $match['lang'], 'hidden' => !empty($post['hidden'])];
+    return ['post' => $post, 'lang' => $match['lang'], 'hidden' => !nibblyNewsIsPublic($post)];
 }
 
 /**
@@ -527,7 +573,7 @@ function nibblyNewsTagCounts(?string $lang = null): array {
     $lang = $lang ?? $defaultLang;
     $counts = [];
     foreach (nibblyNewsPostMetaIndex() as $post) {
-        if (!empty($post['hidden']) || ($post['lang'] ?? $defaultLang) !== $lang) continue;
+        if (!nibblyNewsIsPublic($post) || ($post['lang'] ?? $defaultLang) !== $lang) continue;
         foreach (nibblyNewsSlugList($post['tags'] ?? []) as $tag) $counts[$tag] = ($counts[$tag] ?? 0) + 1;
     }
     arsort($counts);

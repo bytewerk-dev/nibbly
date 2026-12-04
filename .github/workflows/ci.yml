@@ -79,6 +79,7 @@ jobs:
       - run: python3 tests/seo-toolbar-health-check.py
       - run: python3 tests/editor-history-tools-check.py
       - run: python3 tests/page-tools-browser-check.py
+      - run: python3 tests/news-publication-browser-check.py
       - run: python3 tests/seo-bulk-browser-check.py
       - run: python3 tests/video-activation-check.py
       - run: python3 tests/format-review-browser-check.py

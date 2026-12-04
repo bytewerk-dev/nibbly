@@ -9,6 +9,11 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- Schedule news by date and time in the website’s publication time zone. The dashboard lists upcoming posts under Scheduled and shows their release times. Page Tools in the Visual Editor can edit the post address, author, publication details and taxonomy.
+- The news writing view shares the page editor’s toolbar, including undo and redo. AI Assistant messages and the composer use bounded corner radii and the action buttons follow the active editor theme.
+
 ## [2.15.0] — 2026-12-04
 
 ### Added
