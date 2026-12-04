@@ -3,9 +3,13 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
-## Unreleased changes since 2.15.0
+## Upgrading from 2.15.0 to 2.16.0
 
-News with a future publication date become public when their scheduled local minute arrives. Set **Settings → News → Publication time zone** for your website (default UTC). An existing date without a time means local midnight. Undated imports retain their existing visibility and drafts require an explicit publication or scheduling action. A time zone change reinterprets the stored local times. No content migration or cron job is required.
+1. Deploy the complete core and set **Settings → News → Publication time zone** to your editorial time zone. The default is UTC. Changing the zone reinterprets the stored local times.
+2. Review existing future-dated posts. They now go online at their scheduled minute, including through direct links, search, feeds and the sitemap. A date without a time means local midnight. Undated imports keep their previous visibility. Drafts require an explicit publication or scheduling action.
+3. For integrations, the new `publishTime` field uses local `HH:MM` and is optional. Existing clients can omit it when saving a post to preserve its stored time. Newly assigned slugs must be unique within the language of the post.
+
+Existing content files require no migration. Scheduled posts are released on request without a cron job.
 
 ## Upgrading from 2.14.0 to 2.15.0
 
