@@ -9,10 +9,22 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.16.0] — 2026-12-04
+
 ### Added
 
-- Schedule news by date and time in the website’s publication time zone. The dashboard lists upcoming posts under Scheduled and shows their release times. Page Tools in the Visual Editor can edit the post address, author, publication details and taxonomy.
-- The news writing view shares the page editor’s toolbar, including undo and redo. AI Assistant messages and the composer use bounded corner radii and the action buttons follow the active editor theme.
+- Schedule news to the minute in the website’s publication time zone. The dashboard shows the release date and time, offers a **Schedule** action and lists upcoming posts under **Scheduled**.
+- Edit the slug, publication date and time, author, categories, tags and internal flags in the Visual Editor’s Page Tools. The address preview updates as the slug changes.
+
+### Changed
+
+- Future-dated posts become public at the scheduled time across article pages, archives, search, RSS, the sitemap and content references. Signed-in editors can preview upcoming posts.
+- The news editor shares the page editor’s toolbar, including undo and redo. Category filters sit alongside the news search field.
+- AI Assistant chat bubbles and the message field stay readable with strongly rounded themes. Action buttons follow the current dashboard or Visual Editor theme.
+
+### Fixed
+
+- Opening a custom page after a block-based news post could trigger `Cannot read properties of undefined (reading '0')`. The page editor now reads only its own fields. A browser regression test covers opening, saving and reopening the page.
 
 ## [2.15.0] — 2026-12-04
 
