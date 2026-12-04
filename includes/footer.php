@@ -90,7 +90,7 @@ if (trim($_footerSummaryHtml) === '') {
                 <a href="<?php echo $basePath; ?>." class="footer-wordmark" aria-label="Home"><?php echo htmlspecialchars($siteName ?: 'nibbly'); ?></a>
                 <p class="footer-copyright<?php echo $isAdminLoggedIn ? ' editable-footer-field' : ''; ?>"<?php if ($isAdminLoggedIn): ?> data-field="copyright"<?php endif; ?>><?php echo $copyrightHtml; ?></p>
                 <p class="footer-credit">
-                    by <a href="https://bytewerk.dev" target="_blank" rel="noopener">bytewerk</a>
+                    by <a href="https://bytewerk.dev" target="_blank" rel="noopener noreferrer">bytewerk</a>
                 </p>
             </div>
 
@@ -859,7 +859,7 @@ if (trim($_footerSummaryHtml) === '') {
     <link rel="stylesheet" href="<?php echo $_v('css/content-reference-picker.css'); ?>">
     <script src="<?php echo $_v('js/content-reference-picker.js'); ?>"></script>
     <script src="<?php echo $_v('js/format-review.js'); ?>"></script>
-    <script src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
+    <script data-site-host="<?php require_once __DIR__ . '/html-sanitizer.php'; echo htmlspecialchars(nibblyEditorialSiteHost(), ENT_QUOTES); ?>" src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
     <script src="<?php echo $_v('js/session-activity.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-lifetime="<?php echo defined('SESSION_LIFETIME') ? (int)SESSION_LIFETIME : 3600; ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>

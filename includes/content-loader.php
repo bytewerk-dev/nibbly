@@ -498,7 +498,7 @@ function editableHtml($page, $fieldKey, $default = '') {
  * @param string $defaultText Fallback link text — becomes initial JSON value
  * @param string $defaultHref Fallback URL — becomes initial JSON value
  * @param string $class       CSS classes for the <a> tag
- * @param string $attrs       Extra HTML attributes (e.g. 'target="_blank" rel="noopener"')
+ * @param string $attrs       Extra HTML attributes (e.g. 'target="_blank" rel="noopener noreferrer"')
  * @return string HTML output
  */
 function editableLink($page, $fieldKey, $defaultText = '', $defaultHref = '#', $class = '', $attrs = '') {
@@ -519,7 +519,7 @@ function editableLink($page, $fieldKey, $defaultText = '', $defaultHref = '#', $
     if (is_array($linkData)) {
         $text = $linkData['text'] ?? $defaultText;
         $href = $linkData['href'] ?? $defaultHref;
-        $target = $linkData['target'] ?? '';
+        $target = in_array($linkData['target'] ?? '', ['_blank', '_self'], true) ? $linkData['target'] : '';
         $download = !empty($linkData['download']);
     } elseif (is_string($linkData)) {
         $text = $linkData;
@@ -531,11 +531,19 @@ function editableLink($page, $fieldKey, $defaultText = '', $defaultHref = '#', $
     $hidden = isFieldHidden($data, $fieldKey);
     $classAttr = $class ? ' class="' . htmlspecialchars($class) . '"' : '';
     $extraAttrs = $attrs ? ' ' . $attrs : '';
-    $targetAttr = '';
-    if ($target === '_blank') {
-        // noopener hardens against reverse tabnabbing on new-tab links
-        $targetAttr = ' target="_blank" rel="noopener"';
-    }
+    // Merge link options with template-supplied attributes while preserving unrelated markup.
+    $rel = '';
+    $extraAttrs = preg_replace_callback('~(\s+)([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+)))?~', static function ($match) use (&$target, &$rel) {
+        $name = strtolower($match[2]);
+        if ($name !== 'target' && $name !== 'rel') return $match[0];
+        $value = html_entity_decode($match[3] ?? $match[4] ?? $match[5] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($name === 'rel') $rel = $value;
+        elseif ($target === '') $target = $value;
+        return '';
+    }, $extraAttrs, -1, $unusedCount, PREG_UNMATCHED_AS_NULL);
+    [$target, $rel] = nibblyEditorialLinkOptions($href, (string)$target, $rel);
+    $targetAttr = $target !== '' ? ' target="' . htmlspecialchars($target, ENT_QUOTES) . '"' : '';
+    if ($rel !== '') $targetAttr .= ' rel="' . htmlspecialchars($rel, ENT_QUOTES) . '"';
     $downloadAttr = $download ? ' download' : '';
 
     // Decode HTML entities first (e.g. &rarr; → →), then escape for safe output.
@@ -2589,7 +2597,7 @@ function renderEvent($event, $lang = 'de', $showImage = true, $editable = false)
     if (!empty($url)) {
         $linkLabels = ['de' => 'Zur Website', 'en' => 'Visit website', 'es' => 'Visitar web'];
         $linkLabel = $linkLabels[$lang] ?? 'Visit website';
-        $html .= '<a href="' . htmlspecialchars(nibblySanitizeHref((string)$url)) . '" target="_blank" rel="noopener" class="event-card__link">' . $linkLabel . ' &rarr;</a>';
+        $html .= '<a href="' . htmlspecialchars(nibblySanitizeHref((string)$url)) . '" target="_blank" rel="noopener noreferrer" class="event-card__link">' . $linkLabel . ' &rarr;</a>';
     }
     $html .= '</div>';
 

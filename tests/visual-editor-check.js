@@ -238,6 +238,9 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await toolbar.locator('[data-action="link"]').click();
         await linkModal.waitFor({ state: 'visible' });
         await page.locator('#link-editor-href').fill('https://example.org/file.pdf');
+        const newTab = page.locator('#link-editor-target');
+        assert.ok(await newTab.isChecked(), 'external links default to a new tab');
+        await newTab.uncheck();
         await page.locator('#link-editor-download').check({ force: true });
         await linkModal.locator('.editor-btn-primary').click();
         await linkModal.waitFor({ state: 'hidden' });
@@ -245,7 +248,8 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await page.locator('#admin-btn-save').click();
         await until(() => pageFile().sections[0].content.includes('example.org'), 'link stored');
         const stored = /<a [^>]*example\.org[^>]*>/.exec(pageFile().sections[0].content)[0];
-        assert.ok(stored.includes('target="_self"'), 'no new tab chosen: ' + stored);
+        assert.ok(stored.includes('target="_self"'), 'explicit same-tab choice kept: ' + stored);
+        assert.match(stored, /rel="[^"]*\bnoreferrer\b[^"]*"/, 'external link suppresses the referrer');
         assert.ok(stored.includes('download'), 'download kept: ' + stored);
         await page.waitForFunction(() => !document.querySelector('#admin-btn-save.has-changes') && !document.querySelector('#admin-btn-save').disabled);
         await page.waitForTimeout(300);

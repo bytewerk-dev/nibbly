@@ -30,6 +30,89 @@
         const probe = value.replace(/[\x00-\x20\x7f]+/g, '');
         return !probe.includes('\\') && !probe.startsWith('//') && (!/^[a-z][a-z0-9+.-]*:/i.test(probe) || /^(https?|mailto|tel):/i.test(probe));
     };
+    const siteHost = (document.currentScript?.dataset.siteHost || '').toLowerCase().replace(/\.$/, '');
+    function externalLink(href) {
+        try {
+            const url = new URL(href, location.href);
+            const host = url.hostname.toLowerCase().replace(/\.$/, '');
+            return ['http:', 'https:'].includes(url.protocol) && host !== location.hostname.toLowerCase().replace(/\.$/, '') && host !== siteHost;
+        } catch { return false; }
+    }
+    function applyLinkTarget(anchor, target = anchor.getAttribute('target')) {
+        const external = externalLink(anchor.getAttribute('href') || '');
+        const open = target === '_blank' || (!target && external);
+        if (open) anchor.target = '_blank';
+        else if (target === '_self') anchor.target = '_self';
+        else anchor.removeAttribute('target');
+        if (open || external) {
+            anchor.relList.remove('opener');
+            if (open) anchor.relList.add('noopener');
+            anchor.relList.add('noreferrer');
+        }
+    }
+    function targetControl(url, checkbox) {
+        let manual = false;
+        checkbox.addEventListener('change', () => { manual = true; });
+        const refresh = () => { if (!manual) checkbox.checked = externalLink(url.value); };
+        url.addEventListener('input', refresh);
+        return {
+            reset(target) {
+                checkbox.checked = target ? target === '_blank' : externalLink(url.value);
+                manual = !!target && checkbox.checked !== externalLink(url.value);
+            },
+            refresh,
+            value() { return checkbox.checked ? '_blank' : externalLink(url.value) ? '_self' : ''; }
+        };
+    }
+    function visualLinkPanel(toolbar, visual, getRange, restore, sync) {
+        const panel = document.createElement('div'); panel.className = 'nb-page-link-panel'; panel.hidden = true;
+        panel.innerHTML = `<label>${escapeHtml(t('editor.writing.link_target'))}<input type="text" autocomplete="off" placeholder="${escapeHtml(t('editor.writing.link_placeholder'))}"></label>
+            <label class="nb-code-link-tab"><input type="checkbox"> ${escapeHtml(t('editor.writing.link_new_tab'))}</label>
+            <button type="button" class="btn btn-primary btn-sm">${escapeHtml(t('editor.writing.apply'))}</button>
+            <button type="button" class="btn btn-secondary btn-sm">${escapeHtml(t('btn.cancel'))}</button>`;
+        toolbar.after(panel);
+        const [url, checkbox] = panel.querySelectorAll('input');
+        const [apply, cancel] = panel.querySelectorAll('button');
+        const control = targetControl(url, checkbox);
+        let anchor;
+        function open() {
+            const range = getRange();
+            const node = range?.commonAncestorContainer;
+            anchor = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('a');
+            if (!visual.contains(anchor)) anchor = null;
+            url.value = anchor?.getAttribute('href') || '';
+            control.reset(anchor?.getAttribute('target'));
+            url.setCustomValidity(''); panel.hidden = false; url.focus();
+        }
+        apply.onclick = () => {
+            const href = url.value.trim();
+            if (!href || !safeHref(href)) { url.setCustomValidity(t('editor.writing.invalid_link')); url.reportValidity(); return; }
+            restore();
+            if (anchor) {
+                anchor.setAttribute('href', href);
+                applyLinkTarget(anchor, control.value());
+            } else {
+                const marker = '#nb-link-' + Math.random().toString(36).slice(2);
+                if (window.getSelection().isCollapsed) {
+                    const link = document.createElement('a'); link.href = href; link.textContent = href;
+                    applyLinkTarget(link, control.value());
+                    document.execCommand('insertHTML', false, link.outerHTML);
+                } else {
+                    document.execCommand('createLink', false, marker);
+                    for (const link of visual.querySelectorAll('a[href="' + marker + '"]')) {
+                        link.setAttribute('href', href); applyLinkTarget(link, control.value());
+                    }
+                }
+            }
+            panel.hidden = true; sync();
+        };
+        cancel.onclick = () => { panel.hidden = true; restore(); };
+        url.oninput = () => url.setCustomValidity('');
+        url.onkeydown = event => {
+            if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); (event.key === 'Enter' ? apply : cancel).click(); }
+        };
+        return {panel, open};
+    }
     // Inert parsing before inserting HTML into the editing surface. The server's sanitizer remains final.
     function cleanHtml(html) {
         const template = document.createElement('template');
@@ -56,7 +139,7 @@
                 if (['src','poster'].includes(name) && !safeSrc(value)) node.removeAttribute(name);
                 if (name === 'target' && !['_blank','_self'].includes(value)) node.removeAttribute(name);
             });
-            if (tag === 'a' && node.target === '_blank') node.rel = 'noopener noreferrer';
+            if (tag === 'a') applyLinkTarget(node);
             if ((tag === 'img' || tag === 'source') && !node.hasAttribute('src')) node.remove();
         });
         clean(template.content);
@@ -213,18 +296,31 @@
             <button type="button" class="btn btn-primary btn-sm">${escapeHtml(t('editor.writing.apply'))}</button>
             <button type="button" class="btn btn-secondary btn-sm">${escapeHtml(t('btn.cancel'))}</button>`;
         const [url, newTab] = panel.querySelectorAll('input'); const [apply, cancel] = panel.querySelectorAll('button');
-        let linkRange = [0, 0];
+        const control = targetControl(url, newTab);
+        let linkRange = [0, 0], existing = null;
         const openLink = () => {
             const [start, end, selected] = selection(); linkRange = [start, end];
-            url.value = /^(https?:\/\/|\/|mailto:|tel:)\S+$/.test(selected.trim()) ? selected.trim() : ''; newTab.checked = false;
+            existing = null;
+            for (const match of source.value.matchAll(/<a\b(?:[^<>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/a\s*>/gi)) {
+                if (start >= match.index && end <= match.index + match[0].length) {
+                    const template = document.createElement('template'); template.innerHTML = match[0];
+                    existing = template.content.firstElementChild;
+                    linkRange = [match.index, match.index + match[0].length]; break;
+                }
+            }
+            url.value = existing?.getAttribute('href') || (/^(https?:\/\/|\/|mailto:|tel:)\S+$/.test(selected.trim()) ? selected.trim() : '');
+            control.reset(existing?.getAttribute('target'));
             url.setCustomValidity(''); panel.hidden = false; url.focus();
         };
         apply.onclick = () => {
             const href = url.value.trim();
             if (!href || !safeHref(href)) { url.setCustomValidity(t('editor.writing.invalid_link')); url.reportValidity(); return; }
-            const [start, end] = linkRange; const selected = source.value.slice(start, end) || href;
-            const attributes = ` href="${href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"` + (newTab.checked ? ' target="_blank" rel="noopener noreferrer"' : '');
-            panel.hidden = true; source.focus(); code.insert(`<a${attributes}>${selected}</a>`, start, end);
+            const [start, end] = linkRange;
+            const anchor = existing || document.createElement('template').content.ownerDocument.createElement('a');
+            anchor.setAttribute('href', href);
+            applyLinkTarget(anchor, control.value());
+            if (!existing) anchor.innerHTML = source.value.slice(start, end) || escapeHtml(href);
+            panel.hidden = true; source.focus(); code.insert(anchor.outerHTML, start, end);
         };
         cancel.onclick = () => { panel.hidden = true; source.focus(); };
         url.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); apply.click(); } else if (event.key === 'Escape') cancel.click(); });
@@ -336,27 +432,21 @@
         visual.addEventListener('paste', event => {
             event.preventDefault();
             const html = event.clipboardData.getData('text/html');
-            if (html) document.execCommand('insertHTML', false, cleanInline(html));
+            if (html) {
+                const fragment = cleanInline(html);
+                const insert = () => document.execCommand('insertHTML', false, fragment);
+                if (review) review.insertPaste(visual, fragment, insert); else insert();
+            }
             else document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
             sync();
         });
         visual.addEventListener('drop', event => event.preventDefault());
         toolbar.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
-        const linkPanel = document.createElement('div'); linkPanel.className = 'nb-page-link-panel'; linkPanel.hidden = true;
-        const linkLabel = document.createElement('label'); linkLabel.textContent = t('editor.writing.link_target');
-        const url = document.createElement('input'); url.type = 'text'; url.placeholder = t('editor.writing.link_placeholder'); url.autocomplete = 'off'; linkLabel.append(url);
-        const apply = document.createElement('button'); apply.type = 'button'; apply.className = 'btn btn-primary btn-sm'; apply.textContent = t('editor.writing.apply');
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-secondary btn-sm'; cancel.textContent = t('btn.cancel');
-        linkPanel.append(linkLabel, apply, cancel); toolbar.after(linkPanel);
-        apply.onclick = () => { const href = url.value.trim(); if (!href || !safeHref(href)) { url.setCustomValidity(t('editor.writing.invalid_link')); url.reportValidity(); return; } command('createLink', href); linkPanel.hidden = true; };
-        cancel.onclick = () => { linkPanel.hidden = true; restore(); };
-        url.oninput = () => url.setCustomValidity('');
-        url.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); apply.click(); } if (event.key === 'Escape') cancel.click(); };
+        const {panel: linkPanel, open: openLink} = visualLinkPanel(toolbar, visual, () => range, restore, sync);
         toolbar.addEventListener('click', event => {
             const button = event.target.closest('[data-command]'); if (!button) return;
             if (button.dataset.command === 'createLink') {
-                const node = range?.startContainer; const anchor = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('a');
-                url.value = anchor?.getAttribute('href') || ''; linkPanel.hidden = false; url.focus(); return;
+                openLink(); return;
             }
             command(button.dataset.command);
         });
@@ -381,7 +471,7 @@
             set: html => {
                 hooks.pushUndoSnapshot();
                 // execCommand participates in the browser undo history as well as the host's snapshots.
-                const cleaned = cleanInline(html);
+                const cleaned = visual.hidden ? html : cleanInline(html);
                 let inserted = false;
                 if (!visual.hidden) {
                     visual.focus(); const selection = window.getSelection(); selection.selectAllChildren(visual);
@@ -390,7 +480,7 @@
                     source.focus(); source.select();
                     document.execCommand('insertText', false, cleaned);
                 }
-                source.value = cleaned; if (!inserted) visual.innerHTML = cleaned; code.refresh();
+                source.value = cleaned; if (!inserted && !visual.hidden) visual.innerHTML = cleaned; code.refresh();
                 source.dispatchEvent(new Event('input', {bubbles:true})); hooks.markDirty();
             }
         });
@@ -502,29 +592,23 @@
         visual.addEventListener('paste', event => {
             event.preventDefault();
             const html = event.clipboardData.getData('text/html');
-            if (html) document.execCommand('insertHTML', false, cleanHtml(html));
+            if (html) {
+                const fragment = cleanHtml(html);
+                const insert = () => document.execCommand('insertHTML', false, fragment);
+                if (review) review.insertPaste(visual, fragment, insert); else insert();
+            }
             else document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
             sync();
         });
         // Dragging markup/files into the editable area must not bypass the paste sanitizer.
         visual.addEventListener('drop', event => event.preventDefault());
         toolbar.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
-        const linkPanel = document.createElement('div'); linkPanel.className = 'nb-page-link-panel'; linkPanel.hidden = true;
-        const linkLabel = document.createElement('label'); linkLabel.textContent = t('editor.writing.link_target');
-        const url = document.createElement('input'); url.type = 'text'; url.placeholder = t('editor.writing.link_placeholder'); url.autocomplete = 'off'; linkLabel.append(url);
-        const apply = document.createElement('button'); apply.type = 'button'; apply.className = 'btn btn-primary btn-sm'; apply.textContent = t('editor.writing.apply');
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-secondary btn-sm'; cancel.textContent = t('btn.cancel');
-        linkPanel.append(linkLabel,apply,cancel); toolbar.after(linkPanel);
-        apply.onclick = () => { const href = url.value.trim(); if (!href || !safeHref(href)) { url.setCustomValidity(t('editor.writing.invalid_link')); url.reportValidity(); return; } command('createLink',href); linkPanel.hidden = true; };
-        cancel.onclick = () => { linkPanel.hidden = true; restore(); };
-        url.oninput = () => url.setCustomValidity('');
-        url.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); apply.click(); } if (event.key === 'Escape') cancel.click(); };
+        const {panel: linkPanel, open: openLink} = visualLinkPanel(toolbar, visual, () => range, restore, sync);
         toolbar.addEventListener('click', event => {
             if (event.target.closest('[data-action="footnote"]')) { footnote(); return; }
             const button = event.target.closest('[data-command]'); if (!button) return;
             if (button.dataset.command === 'createLink') {
-                const node = range?.startContainer; const anchor = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('a');
-                url.value = anchor?.getAttribute('href') || ''; linkPanel.hidden = false; url.focus();
+                openLink(); return;
             } else command(button.dataset.command);
         });
         toolbar.querySelector('select').addEventListener('change', event => command('formatBlock', event.target.value));
@@ -546,7 +630,7 @@
             set: html => {
                 hooks.pushUndoSnapshot();
                 // execCommand participates in the browser undo history as well as the host's snapshots.
-                const cleaned = cleanHtml(html);
+                const cleaned = visual.hidden ? html : cleanHtml(html);
                 let inserted = false;
                 if (!visual.hidden) {
                     visual.focus(); const selection = window.getSelection(); selection.selectAllChildren(visual);
@@ -555,7 +639,7 @@
                     source.focus(); source.select();
                     document.execCommand('insertText', false, cleaned);
                 }
-                source.value = cleaned; if (!inserted) visual.innerHTML = cleaned; code.refresh();
+                source.value = cleaned; if (!inserted && !visual.hidden) visual.innerHTML = cleaned; code.refresh();
                 source.dispatchEvent(new Event('input', {bubbles:true})); hooks.markDirty();
             }
         });
@@ -573,5 +657,5 @@
         field._nbRich = api;
         return api;
     }
-    window.NbRichEditor = { richEditor, inlineEditor, cleanHtml, cleanInline, formatHtml, codeField, codeToolbar };
+    window.NbRichEditor = { externalLink, applyLinkTarget, targetControl, richEditor, inlineEditor, cleanHtml, cleanInline, formatHtml, codeField, codeToolbar };
 })();

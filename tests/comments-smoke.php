@@ -12,7 +12,7 @@ mkdir($work . '/content/comments', 0755, true);
 mkdir($work . '/content/news', 0755, true);
 mkdir($work . '/content/pages', 0755, true);
 mkdir($work . '/includes', 0755, true);
-foreach (['comments', 'json-store', 'form-protection', 'public-strings', 'html-sanitizer', 'news-helper', 'page-path', 'forms'] as $name) {
+foreach (['comments', 'json-store', 'form-protection', 'public-strings', 'html-sanitizer', 'site-url', 'news-helper', 'page-path', 'forms'] as $name) {
     copy($root . '/includes/' . $name . '.php', $work . '/includes/' . $name . '.php');
 }
 if (!is_dir($work . '/admin')) mkdir($work . '/admin');

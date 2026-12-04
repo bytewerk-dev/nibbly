@@ -124,7 +124,9 @@
     border-radius:var(--nb-radius-md, 4px); background:var(--nb-bg-elevated, #fff);
     color:var(--nb-text, #1d2327); font:normal 13px/1.4 system-ui,sans-serif;
 }
-.nb-format-notice[hidden], .nb-format-actions[hidden] {display:none!important}
+.nb-format-notice[hidden], .nb-format-actions[hidden], .nb-format-actions button[hidden], .nb-format-preview[hidden] {display:none!important}
+.nb-format-preview {flex:1 0 100%;min-width:0}
+.nb-format-preview pre {max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 .nb-format-message {flex:1 1 260px}
 .nb-format-actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 button.nb-format-button {appearance:none;border:0;background:transparent;color:var(--nb-primary, #830047);font:inherit;font-weight:600;cursor:pointer;padding:3px 0;display:inline-flex;align-items:center;gap:6px}

@@ -50,7 +50,7 @@ if ($scUrl !== '') {
         $html .= '        <button type="button" class="nb-video-load" data-nb-video-load>' . $esc($button) . '</button>' . "\n";
         $html .= '        <p class="nb-video-notice">' . $esc($notice) . '</p>' . "\n";
         if ($fallbackLink !== '') {
-            $html .= '        <noscript><p><a href="' . $esc($fallbackLink) . '" rel="noreferrer">' . $esc($fallback) . '</a></p></noscript>' . "\n";
+            $html .= '        <noscript><p><a href="' . $esc($fallbackLink) . '" target="_blank" rel="noopener noreferrer">' . $esc($fallback) . '</a></p></noscript>' . "\n";
         }
         $html .= '    </div>' . "\n";
         $html .= '</div>' . "\n";

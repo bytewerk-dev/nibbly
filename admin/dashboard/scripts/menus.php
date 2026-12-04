@@ -326,9 +326,7 @@
                         <div class="form-group">
                             <label for="${fid}-target">${esc(tr('target'))}</label>
                             <select id="${fid}-target" data-mf-field="target">
-                                <option value=""${!item.target ? ' selected' : ''}>${esc(tr('target_same'))}</option>
-                                <option value="_blank"${item.target === '_blank' ? ' selected' : ''}>${esc(tr('new_window'))}</option>
-                                ${item.target === '_self' ? '<option value="_self" selected>_self</option>' : ''}
+                                ${targetOptions(item.target)}
                             </select>
                         </div>
                     </div>
@@ -468,6 +466,11 @@
             </li>`;
         }
 
+        function targetOptions(current) {
+            return [['', t('settings.density_auto')], ['_self', tr('target_same')], ['_blank', tr('new_window')]]
+                .map(([value,label]) => `<option value="${value}"${(current || '') === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
+        }
+
         function inputFor(fid, leafPath, key, value, field) {
             const id = fid + '-' + leafPath.join('-').replace(/[^A-Za-z0-9_-]/g, '-');
             const localizedValue = isLangMap(value);
@@ -477,7 +480,7 @@
             const scope = localizedValue ? tr('scope_lang', { lang: mf.lang.toUpperCase() }) : tr('scope_all');
             let control;
             if (role === 'target') {
-                control = `<select ${attrs}><option value=""${!current ? ' selected' : ''}>${esc(tr('target_same'))}</option><option value="_blank"${current === '_blank' ? ' selected' : ''}>${esc(tr('new_window'))}</option></select>`;
+                control = `<select ${attrs}>${targetOptions(current)}</select>`;
             } else if (field.multiline || (typeof current === 'string' && (current.length > 90 || current.includes('\n')))) {
                 control = `<textarea ${attrs} rows="3">${esc(current)}</textarea>`;
             } else {
