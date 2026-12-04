@@ -3516,7 +3516,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script src="../js/nb-select.js?v=<?php echo @filemtime(__DIR__ . '/../js/nb-select.js') ?: time(); ?>"></script>
     <script src="../js/image-manager.js?v=<?php echo @filemtime(__DIR__ . '/../js/image-manager.js') ?: time(); ?>"></script>
     <script src="../js/format-review.js?v=<?php echo filemtime(__DIR__ . '/../js/format-review.js'); ?>"></script>
-    <script src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
+    <script data-site-host="<?php require_once __DIR__ . '/../includes/html-sanitizer.php'; echo htmlspecialchars(nibblyEditorialSiteHost(), ENT_QUOTES); ?>" src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
     <script>
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/list-thumbnails.php'; ?>

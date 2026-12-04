@@ -1618,13 +1618,7 @@
 
             if (value.text !== undefined) link.textContent = value.text;
             if (value.href !== undefined) link.setAttribute('href', value.href);
-            if (value.target === '_blank') {
-                link.setAttribute('target', '_blank');
-                link.setAttribute('rel', 'noopener');
-            } else {
-                link.removeAttribute('target');
-                link.removeAttribute('rel');
-            }
+            applyEditorialTarget(link, value.target);
         });
 
         // Update editable images
@@ -2555,6 +2549,9 @@
         renderedFields.forEach((field, index) => {
             if (normalizeGroupField(field).type === 'link') {
                 initPagePicker(groupFieldIds(index, 'page').id, groupFieldIds(index, 'href').id);
+                document.getElementById(groupFieldIds(index, 'page').id)?.addEventListener('change', () => {
+                    document.getElementById(groupFieldIds(index, 'target').id)?.nbTarget?.refresh();
+                });
             }
         });
 
@@ -2583,7 +2580,11 @@
             const targetInput = document.getElementById(groupFieldIds(index, 'target').id);
             if (textInput) textInput.value = linkValue.text || '';
             if (hrefInput) hrefInput.value = linkValue.href || '';
-            if (targetInput) targetInput.checked = linkValue.target === '_blank';
+            if (targetInput && hrefInput) {
+                targetInput.nbTarget ??= window.NbRichEditor?.targetControl(hrefInput, targetInput);
+                if (targetInput.nbTarget) targetInput.nbTarget.reset(linkValue.target);
+                else targetInput.checked = linkValue.target === '_blank';
+            }
             setTimeout(() => syncPagePicker(groupFieldIds(index, 'page').id, groupFieldIds(index, 'href').id, linkValue.href || ''), 0);
             return;
         }
@@ -2624,7 +2625,8 @@
         if (normalized.type === 'link') {
             const text = document.getElementById(groupFieldIds(index, 'text').id)?.value || '';
             const href = document.getElementById(groupFieldIds(index, 'href').id)?.value || '';
-            const target = document.getElementById(groupFieldIds(index, 'target').id)?.checked ? '_blank' : '';
+            const checkbox = document.getElementById(groupFieldIds(index, 'target').id);
+            const target = checkbox?.nbTarget?.value() ?? (checkbox?.checked ? '_blank' : '');
             const value = { text, href };
             if (target) value.target = target;
             return { path, value };
@@ -3914,12 +3916,7 @@
                         if ((tagName === 'img' || tagName === 'source') && !child.hasAttribute('src')) { node.removeChild(child); return; }
                         // External links open in a new tab unless the link dialog set target="_self";
                         // a target chosen for an internal link stays
-                        if (tagName === 'a') {
-                            const href = child.getAttribute('href') || '';
-                            if (/^https?:\/\//i.test(href) && !child.hasAttribute('target')) child.setAttribute('target', '_blank');
-                            if (child.getAttribute('target') === '_blank') child.setAttribute('rel', 'noopener');
-                            else child.removeAttribute('rel');
-                        }
+                        if (tagName === 'a') applyEditorialTarget(child, child.getAttribute('target'));
                         cleanNode(child);
                     } else {
                         cleanNode(child);
@@ -3945,6 +3942,13 @@
 
     let floatingToolbar = null;
     let activeHtmlField = null;
+
+    function pasteRichFragment(surface, fragment) {
+        const review = formatReviewFor(surface);
+        const insert = () => document.execCommand('insertHTML', false, fragment);
+        if (review) review.insertPaste(surface, fragment, insert, copy => surface.classList.contains('news-editable') ? newsEditableHtml(copy) : copy.innerHTML);
+        else insert();
+    }
 
     function formatReviewFor(field) {
         if (!window.NbFormatReview) return null;
@@ -4187,7 +4191,7 @@
         const originalText = anchor ? anchor.textContent : selectedText;
         document.getElementById('link-editor-text').value = originalText;
         syncPagePicker('link-editor-page-select', 'link-editor-href', anchor ? anchor.getAttribute('href') || '' : '');
-        document.getElementById('link-editor-target').checked = !!anchor && anchor.getAttribute('target') === '_blank';
+        resetLinkTarget(anchor?.getAttribute('target'));
         document.getElementById('link-editor-download').checked = !!anchor && anchor.hasAttribute('download');
         updateDownloadCheckboxState();
 
@@ -4219,16 +4223,19 @@
 
     // Target, rel and download of a link in a text field. An external link without "new tab"
     // gets target="_self", otherwise the sanitizer would open it in a new tab again.
+    function applyEditorialTarget(anchor, target) {
+        if (window.NbRichEditor) return NbRichEditor.applyLinkTarget(anchor, target);
+        // Older custom templates may load the inline editor on its own.
+        const href = anchor.getAttribute('href') || '';
+        let external = false;
+        try { const url = new URL(href, location.href); external = /^https?:$/.test(url.protocol) && url.hostname !== location.hostname; } catch {}
+        if (target || external) anchor.target = target || '_blank'; else anchor.removeAttribute('target');
+        if (anchor.target === '_blank') anchor.relList.add('noopener', 'noreferrer');
+        if (external) anchor.relList.add('noreferrer');
+    }
     function applyInlineLinkSettings(anchor, href, target, download) {
         anchor.setAttribute('href', href);
-        if (target === '_blank') {
-            anchor.setAttribute('target', '_blank');
-            anchor.setAttribute('rel', 'noopener');
-        } else {
-            anchor.removeAttribute('rel');
-            if (/^https?:\/\//i.test(href)) anchor.setAttribute('target', '_self');
-            else anchor.removeAttribute('target');
-        }
+        applyEditorialTarget(anchor, target);
         if (download) anchor.setAttribute('download', '');
         else anchor.removeAttribute('download');
     }
@@ -4385,7 +4392,7 @@
 
             if (html) {
                 const clean = sanitizeHtmlString(html);
-                document.execCommand('insertHTML', false, clean);
+                pasteRichFragment(field, clean);
             } else if (text) {
                 document.execCommand('insertText', false, text);
             }
@@ -4692,8 +4699,7 @@
                 if (!value || typeof value !== 'object') return;
                 if (value.text !== undefined) link.textContent=value.text;
                 if (value.href !== undefined) link.setAttribute('href',value.href);
-                if (value.target === '_blank') {link.target='_blank';link.rel='noopener';}
-                else {link.removeAttribute('target');link.removeAttribute('rel');}
+                applyEditorialTarget(link, value.target);
             });
         }
         switch (type) {
@@ -5612,7 +5618,7 @@
 
         document.getElementById('link-editor-text').value = currentText;
         syncPagePicker('link-editor-page-select', 'link-editor-href', currentHref);
-        document.getElementById('link-editor-target').checked = currentTarget === '_blank';
+        resetLinkTarget(currentTarget);
         document.getElementById('link-editor-download').checked = currentDownload;
         updateDownloadCheckboxState();
 
@@ -5658,6 +5664,12 @@
         downloadCheckbox.disabled = !allowed;
         downloadRow.classList.toggle('link-editor-option--disabled', !allowed);
         if (!allowed) downloadCheckbox.checked = false;
+    }
+
+    function resetLinkTarget(target) {
+        const checkbox = document.getElementById('link-editor-target');
+        if (checkbox.nbTarget) checkbox.nbTarget.reset(target);
+        else checkbox.checked = target === '_blank';
     }
 
     function createLinkEditorDialog() {
@@ -5711,6 +5723,9 @@
             }
         });
 
+        const target = document.getElementById('link-editor-target');
+        target.nbTarget = window.NbRichEditor?.targetControl(document.getElementById('link-editor-href'), target);
+        document.getElementById('link-editor-page-select').addEventListener('change', () => setTimeout(() => target.nbTarget?.refresh(), 0));
         // Keep the download checkbox in sync with the href type
         document.getElementById('link-editor-href').addEventListener('input', updateDownloadCheckboxState);
         document.getElementById('link-editor-page-select').addEventListener('change', () => {
@@ -5745,7 +5760,8 @@
         const editTarget = modal._editTarget;
         const newText = document.getElementById('link-editor-text').value;
         const newHref = document.getElementById('link-editor-href').value;
-        const newTarget = document.getElementById('link-editor-target').checked ? '_blank' : '';
+        const checkbox = document.getElementById('link-editor-target');
+        const newTarget = checkbox.nbTarget?.value() ?? (checkbox.checked ? '_blank' : '_self');
         const downloadBox = document.getElementById('link-editor-download');
         const newDownload = !downloadBox.disabled && downloadBox.checked;
 
@@ -5785,13 +5801,7 @@
         // Update DOM
         element.textContent = newText;
         element.setAttribute('href', newHref);
-        if (newTarget === '_blank') {
-            element.setAttribute('target', '_blank');
-            element.setAttribute('rel', 'noopener');
-        } else {
-            element.removeAttribute('target');
-            element.removeAttribute('rel');
-        }
+        applyEditorialTarget(element, newTarget);
         if (newDownload) {
             element.setAttribute('download', '');
         } else {
@@ -8434,7 +8444,7 @@
             e.preventDefault();
             const html = e.clipboardData.getData('text/html');
             const text = e.clipboardData.getData('text/plain');
-            if (html) document.execCommand('insertHTML', false, sanitizeHtmlString(html));
+            if (html) pasteRichFragment(el, sanitizeHtmlString(html));
             else if (text) document.execCommand('insertText', false, text);
         };
         el.addEventListener('focus', onFocus);

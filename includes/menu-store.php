@@ -18,6 +18,7 @@ require_once __DIR__ . '/page-path.php';
 require_once __DIR__ . '/json-store.php';
 require_once __DIR__ . '/menu-adapters.php';
 require_once __DIR__ . '/menu-helpers.php';
+require_once __DIR__ . '/html-sanitizer.php';
 
 const NIBBLY_MENU_ITEM_KEYS = ['uid', 'type', 'page', 'label', 'href', 'target', 'rel', 'hidden', 'children'];
 const NIBBLY_MENU_REL_TOKENS = ['noopener', 'noreferrer', 'nofollow', 'external', 'sponsored', 'ugc', 'me', 'author', 'license', 'help', 'privacy-policy', 'terms-of-service'];
@@ -177,13 +178,13 @@ function nibblyMenuHref(array $item, string $basePath = ''): string {
 
 /**
  * target, rel and class attributes of a resolved menu item (leading space).
- * A new window always gets rel="noopener"; $extraClasses come from the template.
+ * Use the same external target and referrer defaults as editorial text links.
  */
 function nibblyMenuLinkAttrs(array $item, array $extraClasses = []): string {
     $attrs = '';
     $target = nibblyMenuSanitizeTarget($item['target'] ?? '');
     $rel = nibblyMenuSanitizeRel($item['rel'] ?? '');
-    if ($target === '_blank' && !preg_match('/\bnoopener\b/', $rel)) $rel = trim($rel . ' noopener');
+    [$target, $rel] = nibblyEditorialLinkOptions((string)($item['href'] ?? ''), $target, $rel);
     if ($target !== '') $attrs .= ' target="' . $target . '"';
     if ($rel !== '') $attrs .= ' rel="' . htmlspecialchars($rel, ENT_QUOTES, 'UTF-8') . '"';
     $classes = $extraClasses;

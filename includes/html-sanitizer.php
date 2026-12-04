@@ -1,6 +1,34 @@
 <?php
 /** Allowlisted HTML for editable rich-text fields. */
 
+require_once __DIR__ . '/site-url.php';
+
+function nibblyEditorialSiteHost(): string {
+    static $host = null;
+    return $host ??= strtolower(rtrim((string)parse_url(nibblyConfiguredSiteOrigin(), PHP_URL_HOST), '.'));
+}
+
+/** Only HTTP(S) hosts take part in the editorial link target default. */
+function nibblyEditorialLinkExternal(string $href): bool {
+    if (!preg_match('~^https?://~i', trim($href))) return false;
+    $host = strtolower(rtrim((string)parse_url(trim($href), PHP_URL_HOST), '.'));
+    $requestHost = strtolower(rtrim((string)parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST), '.'));
+    return $host !== '' && $host !== $requestHost && $host !== nibblyEditorialSiteHost();
+}
+
+function nibblyEditorialLinkOptions(string $href, string $target, string $rel = ''): array {
+    $external = nibblyEditorialLinkExternal($href);
+    if ($external && $target === '') $target = '_blank';
+    if ($target === '_blank' || $external) {
+        $tokens = preg_split('/\s+/', trim($rel), -1, PREG_SPLIT_NO_EMPTY);
+        $tokens = array_filter($tokens, static fn($token) => strtolower($token) !== 'opener');
+        if ($target === '_blank') $tokens[] = 'noopener';
+        $tokens[] = 'noreferrer';
+        $rel = implode(' ', array_unique($tokens));
+    }
+    return [$target, $rel];
+}
+
 function nibblySanitizeRichHtml(string $html): string {
     if ($html === '') return '';
     if (!class_exists('DOMDocument')) {
@@ -99,7 +127,11 @@ function nibblySanitizeRichHtml(string $html): string {
                 $parent->removeChild($node);
                 continue;
             }
-            if ($tag === 'a' && $node->getAttribute('target') === '_blank') $node->setAttribute('rel', 'noopener noreferrer');
+            if ($tag === 'a') {
+                [$target, $rel] = nibblyEditorialLinkOptions($node->getAttribute('href'), $node->getAttribute('target'), $node->getAttribute('rel'));
+                if ($target !== '') $node->setAttribute('target', $target);
+                if ($rel !== '') $node->setAttribute('rel', $rel);
+            }
         }
     };
     $clean($body);

@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-menus-") as folder:
         nav = html[html.index('class="nav-main"'):html.index("</nav>", html.index('class="nav-main"'))]
         labels = re.findall(r">\s*([^<>]+?)\s*(?:<svg|</a>)", nav)
         assert labels[:2] == ["Blog", "Contact"] or "Blog" in labels, labels
-        assert 'href="https://blog.example" target="_blank" rel="nofollow noopener"' in nav, nav
+        assert 'href="https://blog.example" target="_blank" rel="nofollow noopener noreferrer"' in nav, nav
         assert "Team" not in nav and "About us" in nav and 'class="active nav-about"' in nav
         assert html.count("About us") >= 2  # desktop and mobile share the source
         # German stays derived from nav-config.php until edited there.
@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-menus-") as folder:
         links = {m["id"]: m for m in state["menus"]}["footer-links"]["languages"]["en"]
         assert [i["label"] for i in links["items"]] == ["Docs", "GitHub", "Privacy", "Imprint"]
         html = admin.request("/about")[2].decode()
-        assert '<a href="https://github.com/bytewerk-dev/nibbly" target="_blank" rel="noopener">GitHub</a>' in html
+        assert '<a href="https://github.com/bytewerk-dev/nibbly" target="_blank" rel="noopener noreferrer">GitHub</a>' in html
         edited = [dict(links["items"][1], label="Source")] + links["items"][2:]
         status, result = admin.api("save-menus-footer", payload=json.dumps({"menus": {"footer-links": {"en": edited}}}),
                                    revisions=json.dumps(state["revisions"]))
