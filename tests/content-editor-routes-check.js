@@ -55,6 +55,21 @@ const assert = require('node:assert/strict');
         await page.locator('#nb-page-title').waitFor({state: 'visible'});
         assert.equal(await page.evaluate(() => currentPage), 'en_services__test');
         assert.equal(await page.locator('.toast.error').count(), 0);
+        // The dashboard keeps news blocks mounted when switching to a custom page.
+        await page.goto(base + '#news/test');
+        await page.locator('#newsEditorContainer .section-item').first().waitFor({state: 'visible'});
+        await page.locator('.sidebar-nav-item[data-tab=content]').click();
+        await page.locator('#pageListContainer').waitFor({state: 'visible'});
+        await page.locator('#pageListContainer').getByRole('link', { name: 'Profile', exact: true }).click();
+        await page.waitForFunction(() => document.getElementById('editorContainer').offsetWidth || document.querySelector('.toast.error'));
+        assert.deepEqual(await page.locator('.toast.error').allTextContents(), [], 'Opening a page must not collect hidden news blocks');
+        await page.locator('#editorContainer').waitFor({state: 'visible'});
+        assert.equal(await page.locator('#nb-page-title').inputValue(), 'Profile');
+        assert.equal(await page.evaluate(() => Object.hasOwn(currentContent, 'sections')), false);
+        assert.equal(await page.evaluate(() => saveContent()), true);
+        await page.evaluate(() => openPageFromList('en', 'profile'));
+        assert.equal(await page.evaluate(() => currentContent.intro.heading), 'Profile intro');
+        assert.equal(await page.evaluate(() => Object.hasOwn(currentContent, 'sections')), false);
         assert.deepEqual(errors, []);
         console.log('PASS legacy news link and newly saved record route; no browser JS errors');
     } finally {

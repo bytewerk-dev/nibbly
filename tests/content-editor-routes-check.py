@@ -11,6 +11,9 @@ with tempfile.TemporaryDirectory(prefix='nibbly-editor-routes-') as folder:
         'sections': [{'id': 'photo', 'type': 'image', 'src': '/assets/images/placeholder-image.webp', 'alt': 'Example', 'lightbox': True}],
         'published': True,
     })
+    write_json(site.root / 'content/pages/en_profile.json', {
+        'page': 'en_profile', 'lang': 'en', 'title': 'Profile', 'intro': {'heading': 'Profile intro'}
+    })
     write_json(site.root / 'content/events.json', {
         'events': [{'id': 'test-event', 'date': '2026-12-10', 'time': '12:00', 'title': {'en': 'Example event'}, 'description': {'en': 'An event'}, 'location': {'en': 'Vienna'}, 'admission': {'en': 'Free'}}]
     })
