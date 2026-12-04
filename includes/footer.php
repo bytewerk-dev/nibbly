@@ -858,6 +858,7 @@ if (trim($_footerSummaryHtml) === '') {
     <script>window.NB_REFERENCE_STRINGS = <?php echo json_encode(array_filter(tAll(), static fn($key) => str_starts_with($key, 'reference.'), ARRAY_FILTER_USE_KEY), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;</script>
     <link rel="stylesheet" href="<?php echo $_v('css/content-reference-picker.css'); ?>">
     <script src="<?php echo $_v('js/content-reference-picker.js'); ?>"></script>
+    <script src="<?php echo $_v('js/format-review.js'); ?>"></script>
     <script src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
     <script src="<?php echo $_v('js/session-activity.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-lifetime="<?php echo defined('SESSION_LIFETIME') ? (int)SESSION_LIFETIME : 3600; ?>"></script>

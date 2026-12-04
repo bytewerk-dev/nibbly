@@ -22,10 +22,13 @@
 <h3>Tips</h3>
 <div class="hb-prose">
   <ul>
-    <li><b>Pasting text from Word or an email:</b> nibbly keeps only simple markup such as bold, italic and links. Fonts, colours and sizes of the source are dropped so the page stays consistent.</li>
+    <li><b>Pasting text from Word or an email:</b> nibbly checks pasted HTML for unsafe content. Use the cleanup notice or the magnifier to review remaining imported formatting.</li>
     <li><b>Cancel a single field:</b> <?php echo $hb->key('Esc'); ?> discards the change in the field you're typing in.</li>
     <li><b>Multilingual websites:</b> each language has its own version of the page. Switch the language on the website and edit the translation there.</li>
     <li><b>Image in a text block:</b> Through <?php echo $hb->icon('edit', 'Edit'); ?> in the block’s toolbar a text block gets an image the text flows around: image, alt text, position (right, left, bottom right), size and frame. The trash button beside the image path removes the image again.</li>
     <li><b>Fields you can't see:</b> some texts only appear in a certain state, for example on a phone. You find them via <?php echo $hb->icon('edit', 'Edit'); ?> in the section's toolbar or in the Content Editor.</li>
   </ul>
 </div>
+
+<h3>Check imported formatting</h3>
+<div class="hb-prose"><p>The document-and-magnifier icon checks the entire HTML field. Suspicious fonts, colours or sizes trigger a notice with <b>Clean up</b> and <b>Keep formatting</b>. Cleanup retains bold, italic, links, headings, lists and paragraph structure. Custom text box classes are preserved. You can undo the change; it is only stored when you choose <b>Save</b>.</p><p><b>Keep formatting</b> hides the notice for that unchanged content. Use the magnifier to check again at any time, including older text. <b>Page tools → Formatting</b> lists affected HTML fields with <b>Go to field</b>. The magnifier next to Page tools opens this check even with unsaved edits. In the Visual Editor the notice appears while editing the text field. The check requires neither AI nor an API key.</p></div>

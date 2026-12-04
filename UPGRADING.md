@@ -3,6 +3,13 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.14.0 to 2.15.0
+
+Backwards-compatible feature and UI release. Existing content and backups remain unchanged without manual migration.
+
+1. **Deploy the complete core**, including the new [js/format-review.js](js/format-review.js), updated [css/rich-editor.css](css/rich-editor.css), [admin/dashboard.php](admin/dashboard.php), [includes/footer.php](includes/footer.php), and all 9 language files under `admin/lang/`.
+2. **Custom templates without `includes/footer.php`:** Sites whose templates do not include `includes/footer.php` only need `<script src="<?php echo $basePath; ?>js/format-review.js"></script>` before `js/inline-editor.js` if they want the optional HTML formatting review inside the Visual Editor.
+
 ## Upgrading from 2.13.3 to 2.14.0
 
 Feature, editor-workflow, and security hardening release. Existing content and backups remain compatible without manual migration.

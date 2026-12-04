@@ -13469,10 +13469,17 @@ a.nb-comment-table__title:hover {
    ============================================================ */
 .nl.is-busy, #newsletterMount.is-busy .nl { cursor: progress; }
 #newsletterMount.is-busy button, #newsletterMount.is-busy .btn { pointer-events: none; opacity: .7; }
-.nl-tabs { display: flex; flex-wrap: wrap; gap: var(--nb-space-1); margin: 0 0 var(--nb-space-4); border-bottom: 1px solid var(--nb-border); }
+.nl-tabs { display: flex; gap: 3px; margin: 0; padding: 0 var(--nb-space-4); overflow-x: auto; background: var(--nb-bg); box-shadow: inset 0 -1px 0 var(--nb-border); }
 .nl-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: var(--nb-space-2) var(--nb-space-3); font: inherit; font-size: var(--nb-text-sm); font-weight: 600; color: var(--nb-text-secondary); cursor: pointer; border-radius: var(--nb-radius-md) var(--nb-radius-md) 0 0; }
 .nl-tab:hover { color: var(--nb-text); background: var(--nb-bg-hover); }
 .nl-tab.is-active { color: var(--nb-primary); border-bottom-color: var(--nb-primary); }
+/* Match the page-tools tabs; preview-device toggles keep their separate styling. */
+.nl-tabs > .nl-tab { position: relative; margin-bottom: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--nb-border); border-radius: var(--nb-radius-sm) var(--nb-radius-sm) 0 0; background: var(--nb-bg); color: var(--nb-text-muted); font-size: 14px; line-height: 1.3; white-space: nowrap; }
+.nl-tabs > .nl-tab:hover { background: var(--nb-primary-subtle); color: var(--nb-text); }
+.nl-tabs > .nl-tab.is-active { background: var(--nb-bg-elevated); color: var(--nb-text); border-bottom-color: var(--nb-bg-elevated); }
+.nl-tab-panel { min-width: 0; padding: var(--nb-space-4); background: var(--nb-bg-elevated); border: 1px solid var(--nb-border); border-top: 0; border-radius: 0 0 var(--nb-radius-md) var(--nb-radius-md); }
+@media (max-width: 600px) { .nl-tabs { padding-inline: var(--nb-space-2); } .nl-tabs > .nl-tab { padding-inline: 10px; } .nl-tab-panel { padding: var(--nb-space-3); } }
+
 .nl-count { display: inline-block; margin-left: .25em; padding: 0 .5em; border-radius: var(--nb-radius-full); background: var(--nb-bg-sunken); color: var(--nb-text-secondary); font-size: var(--nb-text-xs); font-weight: 600; }
 .nl-notice { margin-bottom: var(--nb-space-4); }
 .nl-notice a { font-weight: 600; margin-left: .5em; }

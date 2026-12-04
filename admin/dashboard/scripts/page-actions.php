@@ -36,6 +36,7 @@
                 document.getElementById('lastModified').textContent =
                     t('editor.last_saved', {date: formatDateShort(result.data.lastModified)});
                 loadBackups();
+                window.NbPageTools?.refreshHealth('page');
                 return true;
             }
             showToast(result.message, 'error');

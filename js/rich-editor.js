@@ -373,6 +373,29 @@
         visualChoice.addEventListener('change', () => mode(false)); codeChoice.addEventListener('change', () => mode(true)); mode(false);
         source.addEventListener('focus', () => hooks.pushUndoSnapshot());
         source.addEventListener('input', hooks.markDirty);
+        const review = window.NbFormatReview?.attach({
+            element: source, mount: wrap, get: () => source.value,
+            label: () => { const doc = document.createElement('template'); doc.innerHTML = source.value; return (label?.textContent?.trim() || 'HTML') + ' — ' + doc.content.textContent.trim().slice(0,90); },
+            toolbars: [toolbar, codeBar.bar],
+            focus: () => { mode(false); visual.focus(); },
+            set: html => {
+                hooks.pushUndoSnapshot();
+                // execCommand participates in the browser undo history as well as the host's snapshots.
+                const cleaned = cleanInline(html);
+                let inserted = false;
+                if (!visual.hidden) {
+                    visual.focus(); const selection = window.getSelection(); selection.selectAllChildren(visual);
+                    inserted = document.execCommand('insertHTML', false, cleaned);
+                } else {
+                    source.focus(); source.select();
+                    document.execCommand('insertText', false, cleaned);
+                }
+                source.value = cleaned; if (!inserted) visual.innerHTML = cleaned; code.refresh();
+                source.dispatchEvent(new Event('input', {bubbles:true})); hooks.markDirty();
+            }
+        });
+        source.addEventListener('input', () => review?.update());
+
     }
     function richEditor(field, index, hooks) {
         const source = field.querySelector('textarea.section-field');
@@ -515,11 +538,34 @@
         visualChoice.addEventListener('change', () => mode(false)); codeChoice.addEventListener('change', () => mode(true)); mode(false);
         source.addEventListener('focus', () => hooks.pushUndoSnapshot());
         source.addEventListener('input', hooks.markDirty);
+        const review = window.NbFormatReview?.attach({
+            element: source, mount: field, get: () => source.value,
+            label: () => { const doc = document.createElement('template'); doc.innerHTML = source.value; return (label?.textContent?.trim() || 'HTML') + ' — ' + doc.content.textContent.trim().slice(0,90); },
+            toolbars: [toolbar, codeBar.bar],
+            focus: () => { mode(false); visual.focus(); },
+            set: html => {
+                hooks.pushUndoSnapshot();
+                // execCommand participates in the browser undo history as well as the host's snapshots.
+                const cleaned = cleanHtml(html);
+                let inserted = false;
+                if (!visual.hidden) {
+                    visual.focus(); const selection = window.getSelection(); selection.selectAllChildren(visual);
+                    inserted = document.execCommand('insertHTML', false, cleaned);
+                } else {
+                    source.focus(); source.select();
+                    document.execCommand('insertText', false, cleaned);
+                }
+                source.value = cleaned; if (!inserted) visual.innerHTML = cleaned; code.refresh();
+                source.dispatchEvent(new Event('input', {bubbles:true})); hooks.markDirty();
+            }
+        });
+        source.addEventListener('input', () => review?.update());
+
         // Hosts that fill the field later (the inline editor's block dialog) set the value through the API,
         // so the editing surface and the source stay in step
         const api = {
             field, source, visual,
-            setValue(html) { source.value = html; visual.innerHTML = cleanHtml(html); if (codeChoice.checked) code.refresh(); },
+            setValue(html) { source.value = html; visual.innerHTML = cleanHtml(html); if (codeChoice.checked) code.refresh(); review?.update(); },
             getValue: () => source.value,
             focus() { (codeChoice.checked ? source : visual).focus(); },
             setMode(html) { mode(html); },

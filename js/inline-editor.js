@@ -3887,7 +3887,8 @@
 
     function sanitizeHtmlString(html) {
         const temp = document.createElement('div');
-        temp.innerHTML = html;
+        const sharedSanitizer = window.NbRichEditor?.cleanHtml;
+        temp.innerHTML = sharedSanitizer ? sharedSanitizer(html) : html;
 
         function cleanNode(node) {
             const children = Array.from(node.childNodes);
@@ -3902,6 +3903,7 @@
                         attrs.forEach(attr => {
                             const name = attr.name.toLowerCase();
                             const keep = ['class', 'title', 'lang', 'dir'].includes(name)
+                                || (name === 'style' && !!sharedSanitizer)
                                 || (name === 'id' && /^[A-Za-z][\w:.-]{0,80}$/.test(attr.value))
                                 || (SANITIZE_ATTRS[tagName] || []).includes(name);
                             if (!keep) { child.removeAttribute(attr.name); return; }
@@ -3944,6 +3946,31 @@
     let floatingToolbar = null;
     let activeHtmlField = null;
 
+    function formatReviewFor(field) {
+        if (!window.NbFormatReview) return null;
+        if (field._nbFormatReview) return field._nbFormatReview;
+        const host = document.createElement('div'); host.className = 'nb-format-host'; field.after(host);
+        const entry = window.NbFormatReview.attach({element:field, mount:host,
+            get: () => field.classList.contains('news-editable') ? newsEditableHtml(field) : field.innerHTML,
+            active: () => activeHtmlField === field,
+            label: () => field.textContent.trim().slice(0,90) || window.NbFormatReview.t('field'),
+            focus: async () => { if (!EditorConfig.editMode) await enterEditMode(); if (!field.isContentEditable) field.click(); else field.focus(); },
+            set: html => {
+                field.focus(); const selection = window.getSelection();
+                const range = document.createRange(); range.selectNodeContents(field);
+                const tools = field.querySelector(':scope > .news-block-tools, :scope > .news-block-add');
+                if (tools) range.setEndBefore(tools);
+                selection.removeAllRanges(); selection.addRange(range);
+                document.execCommand('insertHTML', false, sanitizeHtmlString(html));
+                field.dispatchEvent(new Event('input',{bubbles:true}));
+            }
+        });
+        field.addEventListener('input', () => entry.update());
+        // Keep the text editing session and browser undo history while operating the notice.
+        host.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
+        return entry;
+    }
+
     function createFloatingToolbar() {
         if (floatingToolbar) return floatingToolbar;
 
@@ -3973,6 +4000,14 @@
             <div class="floating-toolbar-menu floating-toolbar-style-menu" role="menu" hidden>${textStyles.map(s => `<button type="button" role="menuitemradio" aria-checked="false" data-style="${escHtml(s.value)}">${escHtml(s.label)}</button>`).join('')}</div>
         `;
 
+        if (window.NbFormatReview) {
+            const check = document.createElement('button'); check.type = 'button';
+            check.innerHTML = window.NbFormatReview.icon;
+            check.setAttribute('aria-label', window.NbFormatReview.t('check'));
+            check.dataset.editorTooltip = window.NbFormatReview.t('check');
+            check.addEventListener('click', () => { if (activeHtmlField) formatReviewFor(activeHtmlField)?.update(true); });
+            toolbar.querySelector('[data-command="removeFormat"]').after(check);
+        }
         // Prevent blur on toolbar button clicks
         toolbar.addEventListener('mousedown', (e) => {
             e.preventDefault();
@@ -4288,7 +4323,9 @@
             window.removeEventListener('resize', activeHtmlField._scrollHandler);
             delete activeHtmlField._scrollHandler;
         }
+        const previous = activeHtmlField;
         activeHtmlField = null;
+        previous?._nbFormatReview?.update();
     }
 
     function startInlineHtmlEdit(field) {
@@ -4304,6 +4341,7 @@
 
         // Show and position toolbar
         activeHtmlField = field;
+        formatReviewFor(field)?.update();
         positionFloatingToolbar(field);
 
         // Reposition on scroll/resize
@@ -4331,6 +4369,7 @@
                 // Check if focus moved to toolbar or prompt dialog
                 const active = document.activeElement;
                 if (floatingToolbar && floatingToolbar.contains(active)) return;
+                if (active?.closest('.nb-format-host')) return;
                 if (document.querySelector('.prompt-dialog-overlay, #link-editor-modal.active')) return;
                 if (field.isContentEditable) {
                     finishInlineHtmlEdit(field, originalHtml, false);
@@ -5116,6 +5155,7 @@
             }
 
             if (field.classList.contains('editable-field-html')) {
+                formatReviewFor(field);
                 field.addEventListener('click', (e) => {
                     if (!EditorConfig.editMode) return;
                     e.preventDefault();
@@ -8366,11 +8406,15 @@
     // Unlike page fields there is no start/finish cycle: the toolbar follows focus and blur.
     function attachNewsToolbar(el) {
         if (el._newsToolbar) return;
+        formatReviewFor(el);
         const onFocus = () => {
             if (activeHtmlField && activeHtmlField !== el && !activeHtmlField.classList.contains('news-editable')) {
                 finishInlineHtmlEdit(activeHtmlField, activeHtmlField._originalHtml, false);
             }
+            const previous = activeHtmlField;
             activeHtmlField = el;
+            previous?._nbFormatReview?.update();
+            formatReviewFor(el)?.update();
             positionFloatingToolbar(el);
             const scrollHandler = () => positionFloatingToolbar(el);
             el._scrollHandler = scrollHandler;
@@ -8381,6 +8425,7 @@
             setTimeout(() => {
                 const active = document.activeElement;
                 if (floatingToolbar && floatingToolbar.contains(active)) return;
+                if (active?.closest('.nb-format-host')) return;
                 if (document.querySelector('.prompt-dialog-overlay, .editor-modal.active')) return;
                 if (activeHtmlField === el) hideFloatingToolbar();
             }, 200);
@@ -8458,6 +8503,10 @@
         // Edit-Mode
         hasUnsavedChanges: function() { return EditorConfig.dirtyPages.size > 0; },
         isEditMode: function() { return EditorConfig.editMode === true; },
+        prepareFormatReview: function() {
+            const selector = '.editable-field-html,[data-news-block][data-block-type="text"],[data-news-field="content"]';
+            document.querySelectorAll(selector).forEach(field=>{if (!field.querySelector(selector)) formatReviewFor(field);});
+        },
         enterEditMode: enterEditMode,
         exitEditMode: exitEditMode,
         saveAllChanges: saveAllChanges,
