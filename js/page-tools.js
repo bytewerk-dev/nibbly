@@ -33,7 +33,7 @@
             if (url.origin !== location.origin) return '';
             let doc = document;
             if (window.NB_PAGE_TOOLS_HOST) {
-                const response = await fetch(url.href, {cache:'no-store'});
+                const response = await fetch(url.href, {cache:'no-store', headers:{'X-Nibbly-Readonly':'1'}});
                 if (!response.ok || new URL(response.url).pathname.includes('/admin/')) return '';
                 doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             }

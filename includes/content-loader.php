@@ -54,7 +54,8 @@ function nibblyContentScanEnd(): void {
 function nibblyContentReadonly(): bool {
     return nibblyContentScanActive()
         || (defined('NIBBLY_CONTENT_READONLY') && NIBBLY_CONTENT_READONLY)
-        || !empty($GLOBALS['nibblyContentReadonlyRuntime']); // preview: set when the request is known to be one
+        || !empty($GLOBALS['nibblyContentReadonlyRuntime']) // preview: set when the request is known to be one
+        || !empty($_SERVER['HTTP_X_NIBBLY_READONLY']); // background dashboard/tool probes must never mutate page JSON
 }
 
 /** News posts and events replaced in memory (preview, render check): id => record, null = removed. */

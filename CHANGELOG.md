@@ -23,6 +23,7 @@ Git milestones and the gaps in publication records.
 ### Fixed
 
 - Dashboard editor SEO badges now include template-rendered `H1` headings on load and after saving, and stay synchronized with Page Tools. Late async responses cannot overwrite another page’s assessment.
+- Background dashboard SEO heading probes (`X-Nibbly-Readonly: 1`) now run in read-only content mode (`nibblyContentReadonly()`), preventing `autoGenerateContentField()` from rewriting page JSON files behind the editor and causing false `409 Conflict` errors on save.
 
 ## [2.14.0] — 2026-12-03
 
