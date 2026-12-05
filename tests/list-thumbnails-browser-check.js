@@ -7,7 +7,12 @@ const assert=require('node:assert/strict');
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const base=process.env.REVIEW_URL;
  const selectors={pages:'#pageListTable',news:'#newsListTable',events:'#eventsListTable',people:'.people-table'};
- async function visit(kind){console.log('Checking '+kind);await page.goto(base+'/admin/dashboard.php#'+kind);await page.locator(selectors[kind]+' tbody tr').first().waitFor();}
+ async function visit(kind){
+  console.log('Checking '+kind);
+  await page.goto(base+'/admin/dashboard.php#'+kind);
+  const rows = kind === 'news' ? '#newsListBody tr' : selectors[kind]+' tbody tr';
+  await page.locator(rows).first().waitFor();
+ }
  try{
   await page.goto(base+'/admin/index.php');await page.locator('#username').fill('admin');await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
   await Promise.all([page.waitForURL('**/admin/dashboard.php'),page.locator('button[type=submit]').click()]);

@@ -747,10 +747,6 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </div>
             <div class="admin-list-footer admin-list-footer--top" id="newsListFooterTop"></div>
             <div class="page-list-table-wrap">
-                <div class="page-list-loading" id="newsListLoading" role="status" hidden>
-                    <span class="nb-spinner" aria-hidden="true"></span>
-                    <span><?php echo t('news.loading_list'); ?></span>
-                </div>
                 <table class="page-list-table" id="newsListTable">
                     <thead>
                         <tr>
@@ -764,6 +760,16 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             <?php endforeach; ?>
                         </tr>
                     </thead>
+                    <tbody id="newsListLoading" hidden>
+                        <tr>
+                            <td id="newsListLoadingCell" colspan="<?php echo 2 + count($otherNewsLangs); ?>">
+                                <div class="page-list-loading" role="status">
+                                    <span class="nb-spinner" aria-hidden="true"></span>
+                                    <span><?php echo t('news.loading_list'); ?></span>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
                     <tbody id="newsListBody">
                         <!-- Rows inserted via JS -->
                     </tbody>
