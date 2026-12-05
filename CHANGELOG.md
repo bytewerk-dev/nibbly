@@ -9,6 +9,8 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.17.0] — 2026-12-05
+
 ### Added
 
 - **Detect blocks** turns a long imported text block into separate blocks. One click in the text toolbar of the dashboard or the Visual Editor moves images, galleries, videos, players, headings, quotes, lists and dividers into blocks of their own; everything it does not recognise stays in the text, and the step can be undone. Sites register further providers with `NbBlockDetect.register()`.
