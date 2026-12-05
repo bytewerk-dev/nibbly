@@ -9,6 +9,10 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests: the test server checks PHP files for changes on every request (`opcache.revalidate_freq=0` in `tests/support.py`). Tests that rewrite a PHP file while the server runs could be served the cached previous version for up to two seconds, which made `news-post-supports-browser-check.py` fail now and then and `news-backups-media-folders-smoke.py` fail on sites that already have an `includes/site-news.php`.
+
 ## [2.17.0] — 2026-12-05
 
 ### Added
