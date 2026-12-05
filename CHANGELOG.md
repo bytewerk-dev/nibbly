@@ -9,9 +9,11 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.16.1] — 2026-12-05
+
 ### Added
 
-- The dashboard news list shows a spinner and a status message while posts are loading.
+- The dashboard news list shows a spinner and a status message in a separate row below the column headings while posts are loading.
 - Review pasted WordPress and Office formatting in visual and HTML editors. Clean the pasted fragment or review the full field. A yellow notice keeps cleanup actions within reach in long fields. Clearing all classes and inline styles takes one click and can be undone.
 - Choose the link target in rich text, teasers and HTML source. External web links default to a new tab with referrer suppression. Internal links and explicit same-tab choices are respected.
 

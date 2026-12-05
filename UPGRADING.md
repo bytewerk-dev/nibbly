@@ -3,6 +3,12 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.16.0 to 2.16.1
+
+Deploy the complete core, including its editor scripts, stylesheets and dashboard translations. Existing content can be used as stored.
+
+External web links now open in a new tab by default and suppress the referrer, including when rendering older rich text. To keep an external link in the current tab, clear **Open in a new tab** in the link dialog and save. Formatting cleanup is an explicit editor action and can be undone.
+
 ## Upgrading from 2.15.0 to 2.16.0
 
 1. Deploy the complete core and set **Settings → News → Publication time zone** to your editorial time zone. The default is UTC. Changing the zone reinterprets the stored local times.
