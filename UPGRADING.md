@@ -3,6 +3,42 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.16.1 to 2.17.0
+
+Feature release. Sites on the core post template without issue covers only need step 1. Sites with their own post template, and sites that show an issue cover, have work to do in steps 2 and 3. Content files require no migration.
+
+1. **Deploy the complete core**, including the new `js/block-detect.js`, `js/svg-icon-player.js`, `js/icon-animations/`, `includes/block-renderers/embed.php` and all nine language files under `admin/lang/`.
+2. **Sites with their own `{lang}/news-post.php`:** the news editor now offers the side column and the title image layouts "Narrow, text flows around" and "Full width" only where the post template says it renders them. Without a declaration the dashboard, the Visual Editor and Page Tools only offer to show or hide the title image. Declare what your template implements in the new site-owned file `includes/site-news.php`:
+
+   ```php
+   <?php
+   return ['post' => ['supports' => ['aside' => true, 'imageLayouts' => ['column', 'full']]]];
+   ```
+
+   Leave out what the template does not render. Stored `aside`, `sidebar` and `imageLayout` values are kept either way. The file is preserved by core updates and included in backups.
+3. **Sites that show an issue cover (`cover`):** the cover is no longer a core post field. The core template `includes/news-post.php` no longer prints it, the `.news-post-page__cover*` rules left `css/components.css`, and the dashboard panel is gone. A stored `cover` stays in the post file and survives saves. To keep using it:
+   - Declare it as a post field of the site in `includes/site-news.php` (next to `supports`, if present):
+
+     ```php
+     <?php
+     return ['post' => [
+         'supports' => ['aside' => true],
+         'fields' => [
+             ['key' => 'cover', 'type' => 'image', 'label' => ['en' => 'Issue cover', 'de' => 'Cover der Ausgabe'],
+              'fields' => [['key' => 'label', 'label' => 'Issue', 'placeholder' => '2/2026'], ['key' => 'alt', 'label' => 'Alt text']]],
+         ],
+     ]];
+     ```
+
+   - Render it in your own `{lang}/news-post.php` and keep `data-news-field="cover"` on the image so the Visual Editor can replace it.
+   - Copy the former `.news-post-page__cover*` rules from the 2.16.1 `css/components.css` into your own stylesheet if your template relied on them.
+
+   Sites on the core template that stored covers need their own post template to show them again.
+4. **Custom templates without `includes/footer.php`:** load `js/block-detect.js` before `js/inline-editor.js` if the Visual Editor should offer **Detect blocks**. To draw the website admin bar without waiting for the settings request, set `window.NB_ADMIN_BRANDING = {logo, name, showBranding}` as `includes/footer.php` does; without it the bar keeps the previous behaviour.
+5. **Integrations using `save-news`:** `cover` is only accepted when the site declares it (step 3); other undeclared keys are dropped as before. Posts accept the block types `soundcloud` and `embed`. The index cache `content/news/.index-cache.json` is rebuilt on the first request.
+
+New and optional: the `embed` block (Spotify, Mixcloud, Dailymotion; the player loads after a click, like videos), Vimeo links in the video block, and 40 bundled animated SVG icons. Their licences are listed in `THIRD-PARTY-NOTICES.md`.
+
 ## Upgrading from 2.16.0 to 2.16.1
 
 Deploy the complete core, including its editor scripts, stylesheets and dashboard translations. Existing content can be used as stored.
