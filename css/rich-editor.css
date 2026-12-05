@@ -119,18 +119,19 @@
 
 /* Shared, non-blocking imported-formatting review in dashboard and Visual Editor. */
 .nb-format-notice {
+    position:sticky; bottom:var(--nb-space-2, 8px); z-index:2;
     display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
-    margin:6px 0 0; padding:8px 10px; border:1px solid var(--nb-border, #c3c4c7);
-    border-radius:var(--nb-radius-md, 4px); background:var(--nb-bg-elevated, #fff);
-    color:var(--nb-text, #1d2327); font:normal 13px/1.4 system-ui,sans-serif;
+    margin:6px 0 0; padding:8px 10px; border:1px solid #d5b667;
+    border-radius:var(--nb-radius-md, 4px); background:#fff3cd;
+    color:#483710; font:normal 13px/1.4 system-ui,sans-serif; text-align:start;
 }
-.nb-format-notice[hidden], .nb-format-actions[hidden], .nb-format-actions button[hidden], .nb-format-preview[hidden] {display:none!important}
-.nb-format-preview {flex:1 0 100%;min-width:0}
-.nb-format-preview pre {max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
-.nb-format-message {flex:1 1 260px}
+.nb-format-notice[hidden], .nb-format-actions button[hidden] {display:none!important}
+.nb-format-message {flex:1 1 14em}
 .nb-format-actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 button.nb-format-button {appearance:none;border:0;background:transparent;color:var(--nb-primary, #830047);font:inherit;font-weight:600;cursor:pointer;padding:3px 0;display:inline-flex;align-items:center;gap:6px}
 button.nb-format-button:hover {text-decoration:underline;background:transparent;color:var(--nb-primary, #830047)}
+.nb-format-actions button.nb-format-button {color:#553900; min-height:24px}
+.nb-format-actions button:focus-visible {outline:2px solid currentColor; outline-offset:2px}
 button.nb-format-check {display:inline-flex;align-items:center;justify-content:center}
 .nb-format-check svg, .nb-page-rich-toolbar button.nb-format-check svg {width:16px;height:20px;flex-shrink:0}
 .floating-toolbar button svg.nb-format-icon {width:14px;height:16px;flex:none}
@@ -140,6 +141,7 @@ button.nb-format-check {display:inline-flex;align-items:center;justify-content:c
 .nb-format-results button {flex-shrink:0}
 
 .nb-format-host {position:relative;z-index:31}
+.nb-format-host.nb-format-in-view {position:sticky; bottom:var(--nb-space-2, 8px)}
 
 svg.nb-format-icon, svg.nb-format-icon * {fill:none!important}
 

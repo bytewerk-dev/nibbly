@@ -80,44 +80,40 @@
         notice.setAttribute('role','status'); notice.setAttribute('aria-live','polite');
         const text = document.createElement('span'); text.className = 'nb-format-message';
         const actions = document.createElement('span'); actions.className = 'nb-format-actions';
-        const preview = document.createElement('div'); preview.className = 'nb-format-preview'; preview.hidden = true;
-        const warning = document.createElement('p'), code = document.createElement('pre');
         function apply(all) {
             if (get() !== previous) { update(); return; }
             const scoped = !!paste;
             const result = scoped ? paste.result(all) : clean(get(), all);
-            paste = null; forced = false; accepted = null; preview.hidden = true;
+            paste = null; forced = false; accepted = null;
             set(result);
             if (scoped) accepted = get();
             update();
         }
         const cleanup = button('clean', () => apply(false));
-        const strict = button('strip', () => {
-            if (get() !== previous) { update(); return; }
-            const scope = paste ? paste.fragment : get();
-            warning.textContent = parse(scope).content.querySelector('.footnote') ? t('footnote_warning') : '';
-            warning.hidden = !warning.textContent;
-            code.textContent = clean(scope, true);
-            preview.hidden = false;
-        });
-        const keep = button('keep', () => { accepted = get(); forced = false; paste = null; preview.hidden = true; update(); });
-        preview.append(warning, code, button('apply_strip', () => apply(true)));
-        actions.append(cleanup,strict,keep); notice.append(text,actions,preview); mount.append(notice);
+        const strict = button('strip', () => apply(true));
+        cleanup.title = t('clean_hint');
+        strict.title = t('strip_hint');
+        const keep = button('keep', () => { accepted = get(); forced = false; paste = null; update(); });
+        actions.append(cleanup, strict, keep);
+        notice.append(text, actions);
+        mount.append(notice);
         function update(manual = false) {
             const html = get();
-            if (html !== previous || manual) { paste = null; preview.hidden = true; forced = false; previous = html; }
+            if (html !== previous || manual) { paste = null; forced = false; previous = html; }
             if (manual) { accepted = null; forced = true; }
             const scope = paste ? paste.fragment : html;
             const count = inspect(scope);
-            const hasClasses = !!parse(scope).content.querySelector('[class]');
             notice.hidden = !active() || (!forced && !paste && (!count || accepted === html));
             if (notice.hidden) return;
+            const content = parse(scope).content;
+            const hasClasses = !!content.querySelector('[class]');
             text.textContent = t(paste ? 'pasted' : count ? 'detected' : hasClasses ? 'custom' : 'clear');
-            cleanup.hidden = !count; strict.hidden = !hasClasses;
-            actions.hidden = !count && !hasClasses;
+            if (content.querySelector('.footnote')) text.append(' ' + t('footnote_warning'));
+            cleanup.hidden = !count;
+            strict.hidden = !hasClasses && !count;
         }
         function offer(fragment, result) {
-            previous = get(); accepted = null; forced = false; preview.hidden = true;
+            previous = get(); accepted = null; forced = false;
             paste = {fragment, result}; update();
         }
         // Capture the exact source slice. Applying cleanup leaves surrounding source bytes intact.
