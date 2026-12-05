@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Convertir en galería",
     "news_block.to_gallery_merge": "Combinar con las siguientes imágenes individuales en una galería",
     "news_block.to_image": "Convertir en imagen individual",
-    "post_image.layout_column": "Imagen de portada en la columna de imágenes",
+    "post_image.layout_column": "Imagen de portada estrecha, rodeada por el texto",
     "post_image.layout_full": "Imagen de portada a ancho completo",
     "post_image.layout_hidden": "Imagen de portada oculta en la entrada (solo en vistas previas)",
+    "post_image.layout_show": "Mostrar la imagen de portada en la entrada",
     "video.load_youtube": "Cargar vídeo de YouTube",
     "video.youtube_notice": "Solo se envían datos a YouTube cuando haces clic para cargar el vídeo.",
     "video.preview_hint": "Introduce una dirección de YouTube o Vimeo, o un ID de vídeo, para ver la vista previa."

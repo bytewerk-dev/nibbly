@@ -15,6 +15,16 @@ Git milestones and the gaps in publication records.
 - The video block accepts Vimeo links as well as YouTube IDs and links.
 - A new block embeds Spotify, Mixcloud and Dailymotion. Like videos, the player loads only after a click.
 - News posts accept SoundCloud and the new embed block in the dashboard.
+- **Post fields of the site.** A site declares data only it needs (for example the cover of a magazine issue) in `includes/site-news.php` under `post.fields` (`image` with text sub-fields, or `text`). The dashboard shows a panel per field, `save-news` cleans and stores the value, the post index carries it, and the Visual Editor replaces a declared image marked with `data-news-field="<key>"` in the site's post template.
+
+### Removed
+
+- **The issue cover (`cover`) is no longer a core post field.** The dashboard panel "Issue cover", the cover figure in `includes/news-post.php`, the `.news-post-page__cover*` styles in `css/components.css` and the `news.post_cover*` translations are gone. A stored `cover` stays in the post file and survives saves. **Sites that show a cover declare it as a post field in `includes/site-news.php`, render it in their own `{lang}/news-post.php` and carry the styles in their own stylesheet.** The switch "Show sidebar" moved into the side column panel.
+
+### Changed
+
+- The news editor offers the side column and the title image layouts only where the post template shows them. The core template shows both. **Sites with their own `{lang}/news-post.php` declare what it implements in `includes/site-news.php`**; without a declaration the dashboard, the Visual Editor and Page Tools offer only to show or hide the title image. Stored posts are not changed.
+- The title image layout "In the image column" is now called "Narrow, text flows around" in the dashboard, the Visual Editor and Page Tools, so it is no longer confused with the side column.
 
 ## [2.16.1] — 2026-12-05
 

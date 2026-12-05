@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Converter em galeria",
     "news_block.to_gallery_merge": "Combinar com as imagens individuais seguintes numa galeria",
     "news_block.to_image": "Converter em imagem individual",
-    "post_image.layout_column": "Imagem de capa na coluna de imagens",
+    "post_image.layout_column": "Imagem de capa estreita, com o texto à volta",
     "post_image.layout_full": "Imagem de capa a toda a largura",
     "post_image.layout_hidden": "Imagem de capa oculta no artigo (apenas nas pré-visualizações)",
+    "post_image.layout_show": "Mostrar a imagem de capa no artigo",
     "video.load_youtube": "Carregar vídeo do YouTube",
     "video.youtube_notice": "Os dados só são enviados para o YouTube quando clicar para carregar o vídeo.",
     "video.preview_hint": "Introduza um endereço do YouTube ou do Vimeo, ou um ID de vídeo, para pré-visualizar."

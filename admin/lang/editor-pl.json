@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Przekształć w galerię",
     "news_block.to_gallery_merge": "Połącz z następnymi pojedynczymi obrazami w galerię",
     "news_block.to_image": "Przekształć w pojedynczy obraz",
-    "post_image.layout_column": "Obraz okładki w kolumnie obrazów",
+    "post_image.layout_column": "Obraz okładki wąski, oblewany tekstem",
     "post_image.layout_full": "Obraz okładki na pełną szerokość",
     "post_image.layout_hidden": "Bez obrazu okładki we wpisie (tylko w podglądach)",
+    "post_image.layout_show": "Pokaż obraz okładki we wpisie",
     "video.load_youtube": "Wczytaj wideo z YouTube",
     "video.youtube_notice": "Dane są przesyłane do YouTube dopiero po kliknięciu w celu wczytania wideo.",
     "video.preview_hint": "Wpisz adres YouTube lub Vimeo albo ID wideo, aby zobaczyć podgląd."

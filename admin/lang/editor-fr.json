@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Convertir en galerie",
     "news_block.to_gallery_merge": "Regrouper avec les images individuelles suivantes en galerie",
     "news_block.to_image": "Convertir en image individuelle",
-    "post_image.layout_column": "Image de couverture dans la colonne d’images",
+    "post_image.layout_column": "Image de couverture étroite, habillée par le texte",
     "post_image.layout_full": "Image de couverture pleine largeur",
     "post_image.layout_hidden": "Image de couverture masquée dans l’article (aperçus uniquement)",
+    "post_image.layout_show": "Afficher l’image de couverture dans l’article",
     "video.load_youtube": "Charger la vidéo YouTube",
     "video.youtube_notice": "Aucune donnée n’est envoyée à YouTube avant que vous ne cliquiez pour charger la vidéo.",
     "video.preview_hint": "Saisissez une adresse YouTube ou Vimeo, ou un ID de vidéo, pour l’aperçu."

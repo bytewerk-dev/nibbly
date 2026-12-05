@@ -7458,7 +7458,16 @@
     // NEWS POST INLINE EDITING
     // ============================================================
 
-    // Editable parts of a post page. A site template marks them with data-news-field="title|content|author|image|excerpt|photoCredit|cover"
+    // [declaration, <img>] of each image field the site declares and its post template shows
+    function newsSiteImageFields(postEl) {
+        return (window.__cmsNewsPostFields || []).filter(field => field.type === 'image').map(function(field) {
+            const marked = postEl.querySelector('[data-news-field="' + field.key + '"]');
+            const img = marked && marked.tagName !== 'IMG' ? marked.querySelector('img') : marked;
+            return img ? [field, img] : null;
+        }).filter(Boolean);
+    }
+
+    // Editable parts of a post page. A site template marks them with data-news-field="title|content|author|image|excerpt|photoCredit"
     // (on the image itself or its figure); without the attribute the classes of includes/news-post.php apply.
     function newsPostField(postEl, name) {
         const marked = postEl.querySelector('[data-news-field="' + name + '"]');
@@ -8349,8 +8358,14 @@
                 heroLabel.firstChild.textContent = t('news.post_image');
                 tools.appendChild(heroLabel);
                 const current = ['full', 'hidden'].includes(EditorConfig.newsPostData.imageLayout) ? EditorConfig.newsPostData.imageLayout : 'column';
-                [['column', NEWS_GALLERY_COLUMN_ICON], ['full', NEWS_IMAGE_FULL_ICON], ['hidden', Icons.eyeClosed]].forEach(([layout, icon]) => {
-                    const button = newsToolButton(icon, t('post_image.layout_' + layout), () => newsStructuralChange(data => { data.imageLayout = layout; }), layout === current ? 'is-active' : '');
+                // Layouts the post template implements; without any the image is only shown or hidden.
+                // A footer that does not announce them keeps the previous full choice.
+                const layouts = window.__cmsNewsPostSupports ? window.__cmsNewsPostSupports.imageLayouts || [] : ['column', 'full'];
+                const layoutIcons = { column: NEWS_GALLERY_COLUMN_ICON, full: NEWS_IMAGE_FULL_ICON };
+                const choices = layouts.length ? layouts.map(layout => [layout, layoutIcons[layout], 'post_image.layout_' + layout])
+                    : [[current === 'hidden' ? 'column' : current, Icons.eyeOpen, 'post_image.layout_show']];
+                [...choices, ['hidden', Icons.eyeClosed, 'post_image.layout_hidden']].forEach(([layout, icon, label]) => {
+                    const button = newsToolButton(icon, t(label), () => newsStructuralChange(data => { data.imageLayout = layout; }), layout === current ? 'is-active' : '');
                     button.setAttribute('aria-pressed', layout === current ? 'true' : 'false');
                     tools.appendChild(button);
                 });
@@ -8358,30 +8373,33 @@
             }
         }
 
-        // Cover of the issue in the sidebar: click opens the media library, the lightbox link follows
-        const coverEl = newsPostField(postEl, 'cover');
-        if (coverEl) {
-            coverEl.style.cursor = 'pointer';
-            coverEl.classList.add('news-editable');
-            coverEl.title = t('editor.change_image') || 'Change image';
-            coverEl._newsClickHandler = function(event) {
+        // Image fields of the site (includes/site-news.php), marked data-news-field="<key>" by its
+        // post template: click opens the media library, a surrounding lightbox link follows
+        newsSiteImageFields(postEl).forEach(function([field, fieldEl]) {
+            fieldEl.style.cursor = 'pointer';
+            fieldEl.classList.add('news-editable');
+            fieldEl.title = t('editor.change_image') || 'Change image';
+            fieldEl._newsClickHandler = function(event) {
                 event.preventDefault();
                 event.stopPropagation();
-                const current = EditorConfig.newsPostData.cover && EditorConfig.newsPostData.cover.src ? EditorConfig.newsPostData.cover.src : imageElementPath(coverEl);
+                const stored = EditorConfig.newsPostData[field.key];
+                const current = stored && stored.src ? stored.src : imageElementPath(fieldEl);
                 openImageManager(function(imagePath) {
-                    coverEl.src = imagePath;
-                    syncAiLabel(coverEl);
-                    const link = coverEl.closest('a');
+                    fieldEl.src = imagePath;
+                    syncAiLabel(fieldEl);
+                    const link = fieldEl.closest('a');
                     if (link) link.setAttribute('href', imagePath);
-                    const figure = coverEl.closest('figure');
-                    if (figure) figure.classList.remove('news-post-page__cover--empty');
-                    EditorConfig.newsPostData.cover = Object.assign({ alt: '', label: '' }, EditorConfig.newsPostData.cover || {}, { src: imagePath });
+                    // The template marks an empty field for admins with a class ending in "--empty"
+                    const figure = fieldEl.closest('figure');
+                    if (figure) Array.from(figure.classList).filter(name => name.endsWith('--empty')).forEach(name => figure.classList.remove(name));
+                    const blank = Object.fromEntries((field.fields || []).map(sub => [sub.key, '']));
+                    EditorConfig.newsPostData[field.key] = Object.assign(blank, stored && typeof stored === 'object' ? stored : {}, { src: imagePath });
                     markNewsPostDirty();
                     closeImageManager();
                 }, null, current);
             };
-            coverEl.addEventListener('click', coverEl._newsClickHandler, true);
-        }
+            fieldEl.addEventListener('click', fieldEl._newsClickHandler, true);
+        });
 
         enableNewsBlockEditing(postEl);
     }
@@ -8410,16 +8428,15 @@
             }
         }
 
-        const coverEl = newsPostField(postEl, 'cover');
-        if (coverEl) {
-            coverEl.style.cursor = '';
-            coverEl.classList.remove('news-editable');
-            coverEl.title = '';
-            if (coverEl._newsClickHandler) {
-                coverEl.removeEventListener('click', coverEl._newsClickHandler, true);
-                delete coverEl._newsClickHandler;
+        newsSiteImageFields(postEl).forEach(function([, fieldEl]) {
+            fieldEl.style.cursor = '';
+            fieldEl.classList.remove('news-editable');
+            fieldEl.title = '';
+            if (fieldEl._newsClickHandler) {
+                fieldEl.removeEventListener('click', fieldEl._newsClickHandler, true);
+                delete fieldEl._newsClickHandler;
             }
-        }
+        });
 
         disableNewsBlockEditing(postEl);
     }

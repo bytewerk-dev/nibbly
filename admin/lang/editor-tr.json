@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Galeriye dönüştür",
     "news_block.to_gallery_merge": "Sonraki tekil görsellerle bir galeride birleştir",
     "news_block.to_image": "Tek görsele dönüştür",
-    "post_image.layout_column": "Kapak görseli görsel sütununda",
+    "post_image.layout_column": "Kapak görseli dar, metin etrafını sarar",
     "post_image.layout_full": "Kapak görseli tam genişlikte",
     "post_image.layout_hidden": "Kapak görseli yazıda yok (yalnızca önizlemelerde)",
+    "post_image.layout_show": "Kapak görselini yazıda göster",
     "video.load_youtube": "YouTube videosunu yükle",
     "video.youtube_notice": "Veriler yalnızca videoyu yüklemek için tıkladığınızda YouTube'a gönderilir.",
     "video.preview_hint": "Önizleme için bir YouTube veya Vimeo adresi ya da video kimliği girin."
