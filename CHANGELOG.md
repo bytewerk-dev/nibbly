@@ -16,6 +16,11 @@ Git milestones and the gaps in publication records.
 - A new block embeds Spotify, Mixcloud and Dailymotion. Like videos, the player loads only after a click.
 - News posts accept SoundCloud and the new embed block in the dashboard.
 
+### Changed
+
+- The news editor offers the side column, the cover and the title image layouts only where the post template shows them. The core template shows all of them. **Sites with their own `{lang}/news-post.php` declare what it implements in `includes/site-news.php`**; without a declaration the dashboard, the Visual Editor and Page Tools offer only to show or hide the title image. Stored posts are not changed.
+- The title image layout "In the image column" is now called "Narrow, text flows around" in the dashboard, the Visual Editor and Page Tools, so it is no longer confused with the side column.
+
 ## [2.16.1] — 2026-12-05
 
 ### Added

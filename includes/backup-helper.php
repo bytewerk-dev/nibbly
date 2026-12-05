@@ -1639,6 +1639,7 @@ function backupRestoreContentEntryAllowed(string $entry): bool {
         'includes/site-content-references.php',
         'includes/site-maintenance.php',
         'includes/site-menus.php',
+        'includes/site-news.php',
         'css/fonts.css',
         'css/website.css',
         'js/main.js',

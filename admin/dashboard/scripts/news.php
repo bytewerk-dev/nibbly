@@ -22,6 +22,9 @@
     let newsSearchTimer = null;
     let newsCategoryFilter = 'all'; // Rubrik-Slug oder 'all'
     // View language of the list: its posts are the rows, the other languages are columns (as on pages)
+    <?php require_once dirname(__DIR__, 3) . '/includes/news-helper.php'; ?>
+    // What the post template can show (includes/site-news.php for site templates)
+    const NEWS_POST_SUPPORTS = <?php echo json_encode(nibblyNewsPostSupports(), JSON_HEX_TAG); ?>;
     let newsViewLang = '<?php echo SITE_LANG_DEFAULT; ?>';
     let newsTrashCount = 0;
     // URL pattern, archive paths, categories and tag names (api load-news-config); shared with the settings panel
@@ -421,6 +424,13 @@
         editorRoot.classList.add('nb-writing-view', 'nb-news-writing');
         const imageSrc = post.image ? (post.image.startsWith('/') ? '..' + escapeHtml(post.image) : escapeHtml(post.image)) : '';
         const cover = post.cover && typeof post.cover === 'object' ? post.cover : {};
+        // Without a layout the template implements, the image is only shown or hidden; a stored layout is kept
+        const imageLayout = ['full', 'hidden'].includes(post.imageLayout) ? post.imageLayout : 'column';
+        const imageLayoutChoices = NEWS_POST_SUPPORTS.imageLayouts.length
+            ? NEWS_POST_SUPPORTS.imageLayouts.map(v => [v, 'news.post_image_layout_' + v])
+            : [[imageLayout === 'hidden' ? 'column' : imageLayout, 'news.post_image_layout_show']];
+        if (imageLayout !== 'hidden' && !imageLayoutChoices.some(([v]) => v === imageLayout)) imageLayoutChoices.push([imageLayout, 'news.post_image_layout_' + imageLayout]);
+        imageLayoutChoices.push(['hidden', 'news.post_image_layout_hidden']);
         const coverSrc = cover.src ? (cover.src.startsWith('/') ? '..' + escapeHtml(cover.src) : escapeHtml(cover.src)) : '';
         const container = document.getElementById('newsEditorForm');
         const toolsButton = editorRoot.querySelector('[data-page-tools]');
@@ -457,7 +467,7 @@
                             <small class="field-hint">${t('news.photo_credit_hint')}</small>
                         </div>
                     </div>
-                    <details class="nb-news-aside-panel" id="newsAsidePanel" ${(keepHistory ? asideOpen : (post.aside || []).length) ? 'open' : ''}>
+                    <details class="nb-news-aside-panel" id="newsAsidePanel" ${NEWS_POST_SUPPORTS.aside ? '' : 'hidden '}${(keepHistory ? asideOpen : (post.aside || []).length) ? 'open' : ''}>
                         <summary><strong>${escapeHtml(t('news.aside_blocks'))}</strong> <span class="nb-news-aside-count"></span></summary>
                         <p class="form-hint">${escapeHtml(t('news.aside_blocks_hint'))}</p>
                         <div class="nb-news-blocks nb-news-blocks--aside" id="newsBlocks-aside" data-field="aside" aria-label="${escapeHtml(t('news.aside_blocks'))}"></div>
@@ -541,13 +551,14 @@
                         </div>
                         <label class="nb-news-image-layout">${escapeHtml(t('news.post_image_layout'))}
                             <select id="newsImageLayout" class="ce-input">
-                                ${['column', 'full', 'hidden'].map(v => `<option value="${v}"${(post.imageLayout || 'column') === v ? ' selected' : ''}>${escapeHtml(t('news.post_image_layout_' + v))}</option>`).join('')}
+                                ${imageLayoutChoices.map(([v, label]) => `<option value="${v}"${imageLayout === v ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}
                             </select>
                         </label>
                         ${AI_FEATURES_ENABLED ? `<p class="ai-field-hint"${dashboardAiImageUsable ? '' : ' hidden'}>${t('ai.image_field_hint')} <button type="button" class="btn btn-secondary btn-sm" onclick="openAiImageGenerator(getNewsImagePrompt(), '16:9')">${t('ai.open_image_generator')}</button></p>` : ''}
                     </section>
-                    <section class="nb-page-panel" aria-labelledby="newsCoverTitle">
-                        <h3 id="newsCoverTitle">${t('news.post_cover')}</h3>
+                    <section class="nb-page-panel" aria-labelledby="newsCoverTitle" ${NEWS_POST_SUPPORTS.cover || NEWS_POST_SUPPORTS.aside ? '' : 'hidden'}>
+                        <h3 id="newsCoverTitle">${t(NEWS_POST_SUPPORTS.cover ? 'news.post_cover' : 'news.aside_blocks')}</h3>
+                        <div ${NEWS_POST_SUPPORTS.cover ? '' : 'hidden'}>
                         <div class="ce-image-preview" id="newsCoverPreview">
                             <img src="${coverSrc}" alt="" style="${cover.src ? '' : 'display:none;'}">
                         </div>
@@ -559,11 +570,14 @@
                         <input type="text" id="newsCoverLabel" class="editor-input" value="${escapeHtml(cover.label || '')}" placeholder="2/2026" autocomplete="off">
                         <label for="newsCoverAlt" class="ce-field-label">${t('news.post_cover_alt')}</label>
                         <input type="text" id="newsCoverAlt" class="editor-input" value="${escapeHtml(cover.alt || '')}" autocomplete="off">
+                        </div>
+                        <div ${NEWS_POST_SUPPORTS.aside ? '' : 'hidden'}>
                         <label class="editor-checkbox-label nb-news-sidebar">
                             <input type="checkbox" id="newsSidebar" ${post.sidebar ? 'checked' : ''}>
                             <span>${t('news.post_sidebar')}</span>
                         </label>
-                        <small class="form-hint">${escapeHtml(t('news.post_sidebar_hint'))}</small>
+                        <small class="form-hint">${escapeHtml(t(NEWS_POST_SUPPORTS.cover ? 'news.post_sidebar_hint' : 'news.aside_blocks_hint'))}</small>
+                        </div>
                     </section>
                     <section class="nb-page-panel nb-backups-panel" id="newsBackupsPanel" aria-labelledby="newsBackupsTitle" ${editingPostId ? '' : 'hidden'}>
                         <h3 id="newsBackupsTitle">${escapeHtml(t('backups.title'))}</h3>

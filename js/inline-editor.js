@@ -8349,8 +8349,14 @@
                 heroLabel.firstChild.textContent = t('news.post_image');
                 tools.appendChild(heroLabel);
                 const current = ['full', 'hidden'].includes(EditorConfig.newsPostData.imageLayout) ? EditorConfig.newsPostData.imageLayout : 'column';
-                [['column', NEWS_GALLERY_COLUMN_ICON], ['full', NEWS_IMAGE_FULL_ICON], ['hidden', Icons.eyeClosed]].forEach(([layout, icon]) => {
-                    const button = newsToolButton(icon, t('post_image.layout_' + layout), () => newsStructuralChange(data => { data.imageLayout = layout; }), layout === current ? 'is-active' : '');
+                // Layouts the post template implements; without any the image is only shown or hidden.
+                // A footer that does not announce them keeps the previous full choice.
+                const layouts = window.__cmsNewsPostSupports ? window.__cmsNewsPostSupports.imageLayouts || [] : ['column', 'full'];
+                const layoutIcons = { column: NEWS_GALLERY_COLUMN_ICON, full: NEWS_IMAGE_FULL_ICON };
+                const choices = layouts.length ? layouts.map(layout => [layout, layoutIcons[layout], 'post_image.layout_' + layout])
+                    : [[current === 'hidden' ? 'column' : current, Icons.eyeOpen, 'post_image.layout_show']];
+                [...choices, ['hidden', Icons.eyeClosed, 'post_image.layout_hidden']].forEach(([layout, icon, label]) => {
+                    const button = newsToolButton(icon, t(label), () => newsStructuralChange(data => { data.imageLayout = layout; }), layout === current ? 'is-active' : '');
                     button.setAttribute('aria-pressed', layout === current ? 'true' : 'false');
                     tools.appendChild(button);
                 });

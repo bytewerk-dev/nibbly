@@ -88,6 +88,7 @@ jobs:
       - run: node tests/block-detect-check.js
       - run: python3 tests/block-detect-browser-check.py
       - run: python3 tests/embed-block-check.py
+      - run: python3 tests/news-post-supports-browser-check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

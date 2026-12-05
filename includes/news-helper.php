@@ -771,6 +771,37 @@ function nibblyNewsRenderBlocks(array $blocks, string $field = ''): string {
  * Block lists of a post ("sections", "aside") as saved by the editor: only registered block types,
  * plain keys, "content" as sanitized HTML, other strings without tags, paths local or absolute http(s).
  */
+/**
+ * What the post template in use can show, so the editors offer nothing without effect.
+ *
+ * The core template (includes/news-post.php) shows the side column, the cover and both
+ * title image layouts. A site template ({lang}/news-post.php) starts with none of them
+ * and lists what it implements in includes/site-news.php:
+ *
+ *   return ['post' => ['supports' => ['aside' => true, 'cover' => false, 'imageLayouts' => ['column', 'full']]]];
+ *
+ * Hiding the title image is always possible. Stored values are never changed by this.
+ */
+function nibblyNewsPostSupports(): array {
+    static $supports = null;
+    if ($supports !== null) return $supports;
+    $siteTemplates = array_filter(glob(dirname(__DIR__) . '/*/news-post.php') ?: [],
+        static fn(string $file): bool => (bool)preg_match('/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/', basename(dirname($file))));
+    $supports = $siteTemplates
+        ? ['aside' => false, 'cover' => false, 'imageLayouts' => []]
+        : ['aside' => true, 'cover' => true, 'imageLayouts' => ['column', 'full']];
+    $file = __DIR__ . '/site-news.php';
+    $site = is_file($file) ? (static fn() => require $file)() : null;
+    $declared = is_array($site) && is_array($site['post']['supports'] ?? null) ? $site['post']['supports'] : [];
+    foreach (['aside', 'cover'] as $key) {
+        if (array_key_exists($key, $declared)) $supports[$key] = (bool)$declared[$key];
+    }
+    if (is_array($declared['imageLayouts'] ?? null)) {
+        $supports['imageLayouts'] = array_values(array_intersect(['column', 'full'], $declared['imageLayouts']));
+    }
+    return $supports;
+}
+
 function nibblyNewsSanitizeBlocks($blocks): array {
     if (!is_array($blocks)) return [];
     if (!function_exists('getBlockTypes')) require_once __DIR__ . '/content-loader.php';

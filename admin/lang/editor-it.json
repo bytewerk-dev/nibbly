@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Converti in galleria",
     "news_block.to_gallery_merge": "Unisci alle immagini singole successive in una galleria",
     "news_block.to_image": "Converti in immagine singola",
-    "post_image.layout_column": "Immagine di copertina nella colonna immagini",
+    "post_image.layout_column": "Immagine di copertina stretta, con il testo intorno",
     "post_image.layout_full": "Immagine di copertina a larghezza piena",
     "post_image.layout_hidden": "Immagine di copertina non nell’articolo (solo anteprime)",
+    "post_image.layout_show": "Mostra l’immagine di copertina nell’articolo",
     "video.load_youtube": "Carica video YouTube",
     "video.youtube_notice": "I dati vengono inviati a YouTube solo quando fai clic per caricare il video.",
     "video.preview_hint": "Inserisci un indirizzo YouTube o Vimeo, oppure un ID video, per l’anteprima."

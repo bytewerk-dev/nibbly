@@ -285,9 +285,10 @@
     "news_block.to_gallery": "Převést na galerii",
     "news_block.to_gallery_merge": "Sloučit s následujícími samostatnými obrázky do galerie",
     "news_block.to_image": "Převést na samostatný obrázek",
-    "post_image.layout_column": "Úvodní obrázek ve sloupci obrázků",
+    "post_image.layout_column": "Úvodní obrázek úzký, obtékaný textem",
     "post_image.layout_full": "Úvodní obrázek na celou šířku",
     "post_image.layout_hidden": "Úvodní obrázek nezobrazovat v příspěvku (jen v náhledech)",
+    "post_image.layout_show": "Zobrazit úvodní obrázek v příspěvku",
     "video.load_youtube": "Načíst video z YouTube",
     "video.youtube_notice": "Data se na YouTube odešlou až po kliknutí na načtení videa.",
     "video.preview_hint": "Pro náhled zadejte adresu YouTube nebo Vimeo, případně ID videa."

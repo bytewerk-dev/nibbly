@@ -22,6 +22,7 @@ This is the canonical, tool-neutral guide for AI coding agents. `AGENTS.md` and 
 | Menu helpers | `includes/menu-helpers.php` |
 | Menus & Footer store | `includes/menu-store.php` (managed items, derivation, footer fields, detection) |
 | Menu/footer adapters | `includes/menu-adapters.php` (core), `includes/site-menus.php` (optional, site-owned) |
+| Post template capabilities | `nibblyNewsPostSupports()` in `includes/news-helper.php` (core), `includes/site-news.php` (optional, site-owned) |
 | Migration redirects | `content/redirects.json` (copy from `content/redirects.example.json`) |
 | Redirect helper | `includes/redirect-helper.php` |
 | Site page hook | `includes/site-page-hook.php` (optional, survives core updates) |
@@ -2427,7 +2428,7 @@ CSS file roles:
 
 **Whitelist** (safely overwritable on upgrade):
 - `admin/` except `admin/config.php`
-- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
+- `includes/` except `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `includes/site-maintenance.php`, `includes/site-menus.php`, `includes/site-news.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`, `includes/site-handbook/`
 - Core JS: `js/content-reference-picker.js`, `js/inline-editor.js`, `js/image-manager.js`, `js/revision-client.js`, `js/ai-copilot.js`
 - All Nibbly-Core CSS files (see table above)
 - `api/`, `cli/`, `examples/`
@@ -2438,7 +2439,7 @@ CSS file roles:
 - Everything in `assets/` (images, fonts, audio)
 - All language directories (`/de/`, `/en/`, etc.)
 - `admin/config.php`
-- Custom `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-menus.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`
+- Custom `includes/header.php`, `includes/footer.php`, `includes/nav-config.php`, `includes/site-page-hook.php`, `includes/site-menus.php`, `includes/site-news.php`, `includes/site-media-states.php`, `includes/site-media-hooks.php`
 - `includes/site-block-types.php`, `includes/site-sections.php`, `includes/site-content-references.php`, `templates/blocks/` (site modules and adapters)
 - `includes/site-handbook/` (site chapters for the editorial guide)
 - Site frontend JS (e.g. `js/main.js`, if present)
@@ -2559,6 +2560,20 @@ puts its own `{lang}/news-archive.php` next to it to restyle them (it receives `
   (route.php passes `$post`, `$currentLang`, `$basePath`).
 
 ### Posts built from blocks
+
+**What the post template can show.** The editors offer the side column (`aside`, `sidebar`),
+the cover and the title image layouts `column` (narrow, text flows around) and `full` only where the
+post template implements them (`nibblyNewsPostSupports()`). The core template
+`includes/news-post.php` implements all of them. A site template `{lang}/news-post.php` starts
+with none and declares what it renders; hiding the title image is always offered:
+
+```php
+// includes/site-news.php
+return ['post' => ['supports' => ['aside' => true, 'cover' => false, 'imageLayouts' => ['column', 'full']]]];
+```
+
+A site on the core template can switch parts off the same way. The declaration only changes
+what the dashboard, the Visual Editor and Page Tools offer; stored values stay as they are.
 
 A post stores its body either as one HTML string `content` (older posts) or as a block list
 `sections` plus an optional `aside` for the sidebar; both use the block types above (text, image,
