@@ -1034,8 +1034,9 @@ These types are available in `sections[]` arrays for standard pages:
 | `image` | media | `src`, `alt`, `caption`, `credit`, `width` (full/half/medium/small), `align` (right/left/center), `lightbox` |
 | `gallery` | media | `images[]` (src, alt, caption, credit), `layout` (column/grid/full) |
 | `card` | cards | `title`, `content`, `image` |
-| `youtube` | media | `title`, `videoId` |
+| `youtube` | media | `title`, `videoId` (YouTube ID or link, or a full Vimeo link) |
 | `soundcloud` | media | `title`, `trackId` |
+| `embed` | media | `title`, `url` (Spotify, Mixcloud, Dailymotion) |
 | `audio` | media | `title`, `src` |
 | `divider` | layout | *(no fields)* |
 | `spacer` | layout | `height` (sm/md/lg/xl) |
@@ -2481,6 +2482,7 @@ These are the exact field names each block renderer reads. Using different names
 | `card` | `title`, `content`, `image` |
 | `youtube` | `videoId`, `title` |
 | `soundcloud` | `trackId`, `title` |
+| `embed` | `url`, `title` |
 | `audio` | `src`, `title` |
 | `spacer` | `height` (sm/md/lg/xl) |
 | `divider` | *(none)* |
@@ -2739,10 +2741,24 @@ actions still require a valid session. Do not add unconditional keepalive timers
 Validation: `python3 tests/session-activity-check.py` uses disposable short-lived
 sessions, real cookie renewal, account revocation and typing in both editors.
 
+### Detect blocks
+
+`js/block-detect.js` (`window.NbBlockDetect`) adds **Detect blocks** to the text toolbar
+of the dashboard and the Visual Editor. On click it splits one text block: images,
+galleries, YouTube/Vimeo, SoundCloud, Spotify/Mixcloud/Dailymotion, audio files,
+headings, quotes, lists, dividers and spacers become blocks of their own, the text
+between them stays in text blocks. Nothing is converted without the click, and
+whatever is not recognised stays where it is. A site adds a provider with
+`NbBlockDetect.register('my-type', (url, title) => block || null)`; `url` is a `URL`
+object and the returned block must be of a registered block type.
+
 ### Click-to-load external video
 
 The `youtube` block renders a local placeholder; it never includes an iframe or an
-external thumbnail until the visitor clicks. The inline-editor preview follows the
+external thumbnail until the visitor clicks. Its `videoId` takes a YouTube ID or link
+or a full Vimeo link; `nibblyResolveVideoEmbedUrl()` turns either into the canonical
+player URL. The `embed` block does the same for Spotify, Mixcloud and Dailymotion
+through `nibblyEmbedSource()` and `nibblyEmbedPlaceholder()`. The inline-editor preview follows the
 same rule. `includes/footer.php` loads `css/video-player.css` and `js/video-player.js`
 when `$GLOBALS['nibblyVideoRendered']` is set (and always for logged-in editors).
 Custom page templates must retain this footer asset integration.
@@ -2750,10 +2766,9 @@ Custom page templates must retain this footer asset integration.
 Site modules can require `includes/video-helper.php` and call
 `nibblyVideoPlaceholder($embedUrl, $title, $lang)` for canonical HTTPS YouTube
 (`www.youtube-nocookie.com/embed/{11-character-id}`) or Vimeo
-(`player.vimeo.com/video/{numeric-id}`, optionally `?h={unlisted-hash}`) player URLs.
+(`player.vimeo.com/video/{numeric-id}`, optionally `?h={unlisted-hash}` and `dnt=1`) player URLs.
 The helper returns the full responsive wrapper and sets the asset flag. Arbitrary
-hosts, parameters and invalid IDs are rejected. The standard block remains YouTube;
-this does not automatically rewrite hard-coded third-party iframes in site templates.
+hosts, parameters and invalid IDs are rejected. This does not automatically rewrite hard-coded third-party iframes in site templates.
 No activation is persisted, and each player requires its own click. Public labels
 follow the page language (German/English with English fallback). No-JavaScript users
 get a direct provider link. This is a technical activation mechanism, not a general

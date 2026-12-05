@@ -505,11 +505,18 @@ Defined in `includes/block-types.php`. Each block type has: label, category, ico
 - **Category**: media
 - **Fields**: `title` (input), `videoId` (input)
 - **Defaults**: `{ "title": "", "videoId": "" }`
+- `videoId` takes a YouTube ID or link, or a full Vimeo link (`nibblyResolveVideoEmbedUrl()`).
 
 ### soundcloud
 - **Category**: media
 - **Fields**: `title` (input), `trackId` (input)
 - **Defaults**: `{ "title": "", "trackId": "" }`
+
+### embed
+- **Category**: media
+- **Fields**: `title` (input), `url` (input)
+- **Defaults**: `{ "title": "", "url": "" }`
+- Accepts Spotify (track, album, playlist, artist, episode, show), Mixcloud shows and Dailymotion videos. Renders a click-to-load placeholder; other addresses render nothing.
 
 ### audio
 - **Category**: media

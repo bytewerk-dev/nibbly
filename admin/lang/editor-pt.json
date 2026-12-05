@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Imagem de capa oculta no artigo (apenas nas pré-visualizações)",
     "video.load_youtube": "Carregar vídeo do YouTube",
     "video.youtube_notice": "Os dados só são enviados para o YouTube quando clicar para carregar o vídeo.",
-    "video.preview_hint": "Introduza um ID de vídeo do YouTube válido para pré-visualizar."
+    "video.preview_hint": "Introduza um endereço do YouTube ou do Vimeo, ou um ID de vídeo, para pré-visualizar."
 }

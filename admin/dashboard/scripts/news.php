@@ -791,7 +791,7 @@
     // ------------------------------------------------------------
     let newsBlocks = { sections: [], aside: [] };
     const NEWS_BLOCK_TYPES = {
-        sections: ['text', 'image', 'gallery', 'heading', 'quote', 'list', 'youtube', 'audio', 'divider', 'spacer'],
+        sections: ['text', 'image', 'gallery', 'heading', 'quote', 'list', 'youtube', 'soundcloud', 'embed', 'audio', 'divider', 'spacer'],
         aside: ['text', 'image', 'gallery', 'heading', 'quote', 'list', 'divider', 'spacer']
     };
 

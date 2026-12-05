@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Immagine di copertina non nell’articolo (solo anteprime)",
     "video.load_youtube": "Carica video YouTube",
     "video.youtube_notice": "I dati vengono inviati a YouTube solo quando fai clic per caricare il video.",
-    "video.preview_hint": "Inserisci un ID video YouTube valido per l’anteprima."
+    "video.preview_hint": "Inserisci un indirizzo YouTube o Vimeo, oppure un ID video, per l’anteprima."
 }

@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Úvodní obrázek nezobrazovat v příspěvku (jen v náhledech)",
     "video.load_youtube": "Načíst video z YouTube",
     "video.youtube_notice": "Data se na YouTube odešlou až po kliknutí na načtení videa.",
-    "video.preview_hint": "Pro náhled zadejte platné ID videa YouTube."
+    "video.preview_hint": "Pro náhled zadejte adresu YouTube nebo Vimeo, případně ID videa."
 }

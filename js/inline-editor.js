@@ -4011,6 +4011,11 @@
             check.dataset.editorTooltip = window.NbFormatReview.t('check');
             check.addEventListener('click', () => { if (activeHtmlField) formatReviewFor(activeHtmlField)?.update(true); });
             toolbar.querySelector('[data-command="removeFormat"]').after(check);
+            if (window.NbBlockDetect) {
+                const detect = NbBlockDetect.button(() => detectBlocksInField(activeHtmlField));
+                detect.dataset.blockDetect = '';
+                check.after(detect);
+            }
         }
         // Prevent blur on toolbar button clicks
         toolbar.addEventListener('mousedown', (e) => {
@@ -4275,6 +4280,8 @@
         field._nbFormatReview?.notice.parentElement.classList.toggle('nb-format-in-view', rect.top < window.innerHeight && rect.bottom > 0);
         const isNewsBlock = field.hasAttribute('data-news-block');
         const hasBlockTools = isNewsBlock || !!pageTextSectionRef(field);
+        const detect = toolbar.querySelector('[data-block-detect]');
+        if (detect) detect.hidden = !(pageTextSectionRef(field) || (field.dataset.blockType === 'text' && field.dataset.newsBlock));
         toolbar.querySelectorAll('[data-news-only]').forEach(node => { node.hidden = !hasBlockTools; });
         if (hasBlockTools && toolbar._syncNewsStyle) toolbar._syncNewsStyle(field);
         toolbar.style.display = 'flex';
@@ -4446,13 +4453,8 @@
         const input = document.getElementById('editor-input-videoId-input');
         const preview = document.getElementById('editor-youtube-preview');
         if (!input || !preview) return;
-        const videoId = input.value.trim();
         preview.replaceChildren();
-        const video = /^[A-Za-z0-9_-]{11}$/.test(videoId) && window.NibblyVideo?.create(
-            'https://www.youtube-nocookie.com/embed/' + videoId,
-            'YouTube-Video',
-            { load: t('video.load_youtube'), notice: t('video.youtube_notice') }
-        );
+        const video = window.NibblyVideo?.editorPreview(input.value, t);
         if (video) {
             preview.append(video);
         } else {
@@ -7549,7 +7551,7 @@
         };
     }
 
-    async function newsStructuralChange(mutate) {
+    async function newsStructuralChange(mutate, useDraft = false) {
         if (pageBlockPage) {
             const area = pageBlockArea();
             if (area) collectNewsBlockFields(area);
@@ -7559,10 +7561,12 @@
         const postEl = document.querySelector('[data-news-post]');
         if (!postEl || !EditorConfig.newsPostData) return;
         collectNewsPostFields(postEl);
-        mutate(EditorConfig.newsPostData);
+        // A draft keeps the loaded post untouched when the save fails
+        const post = useDraft ? structuredClone(EditorConfig.newsPostData) : EditorConfig.newsPostData;
+        mutate(post);
         const formData = new FormData();
         formData.append('action', 'save-news');
-        formData.append('post', JSON.stringify(EditorConfig.newsPostData));
+        formData.append('post', JSON.stringify(post));
         formData.append('csrf_token', EditorConfig.csrfToken);
         try {
             const result = await (await fetch(EditorConfig.apiUrl, { method: 'POST', body: formData })).json();
@@ -7734,6 +7738,25 @@
         EditorConfig.dirtyPages.add(page);
         updateUndoRedoButtons();
         saveStructuralChange(page);
+    }
+
+    let detectingBlocks = false;
+    async function detectBlocksInField(field) {
+        if (!field || detectingBlocks) return;
+        const pageRef = pageTextSectionRef(field);
+        const newsRef = /^(sections|aside)\.(\d+)$/.exec(field.dataset.newsBlock || '');
+        if (!pageRef && !newsRef) return;
+        const index = pageRef ? pageRef.index : Number(newsRef?.[2] || 0);
+        const block = pageRef ? pageRef.section : newsBlockList(newsRef[1])[index];
+        // The side column takes no players
+        const allowed = newsRef?.[1] === 'aside' ? ['image','gallery','heading','quote','list','divider','spacer'] : NbBlockDetect.types;
+        const parts = NbBlockDetect.split({...block, content:newsEditableHtml(field)}, allowed);
+        if (!parts) { showToast(NbBlockDetect.emptyMessage()); return; }
+        if (pageRef) { savePageSectionChange(pageRef.page, sections => sections.splice(index, 1, ...parts)); return; }
+        detectingBlocks = true;
+        try {
+            await newsStructuralChange(draft => draft[newsRef[1]].splice(index, 1, ...parts), true);
+        } finally { detectingBlocks = false; }
     }
 
     function splitPageSection(field) {

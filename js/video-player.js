@@ -6,8 +6,11 @@
     function validSource(src) {
         if (typeof src !== 'string' || /\s/.test(src)) return false;
         return /^https:\/\/www\.youtube-nocookie\.com\/embed\/[A-Za-z0-9_-]{11}$/.test(src)
-            || /^https:\/\/player\.vimeo\.com\/video\/[0-9]+(?:\?h=[A-Za-z0-9]+)?$/.test(src)
-            || /^https:\/\/w\.soundcloud\.com\/player\/\?url=https?(?:%3A|%3a|:)(?:%2F%2F|%2f%2f|\/\/)[^\s"'<>]+$/.test(src);
+            || /^https:\/\/player\.vimeo\.com\/video\/[0-9]+(?:\?h=[A-Za-z0-9]+(?:&dnt=1)?|\?dnt=1)?$/.test(src)
+            || /^https:\/\/w\.soundcloud\.com\/player\/\?url=https?(?:%3A|%3a|:)(?:%2F%2F|%2f%2f|\/\/)[^\s"'<>]+$/.test(src)
+            || /^https:\/\/open\.spotify\.com\/embed\/(?:track|album|playlist|artist|episode|show)\/[A-Za-z0-9]+$/.test(src)
+            || /^https:\/\/player-widget\.mixcloud\.com\/widget\/iframe\/\?hide_cover=1&light=0&feed=%2F[\w.-]+%2F[\w.-]+%2F$/.test(src)
+            || /^https:\/\/www\.dailymotion\.com\/embed\/video\/[A-Za-z0-9]+$/.test(src);
     }
 
     // Also used by the inline editor: typing a video ID never loads the provider.
@@ -58,5 +61,46 @@
         frame.focus();
     });
 
-    window.NibblyVideo = { create: create };
+    function resolveVideoEmbedUrl(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+
+        const vimeoMatch = val.match(/^(?:(?:https?:)?\/\/)?(?:www\.|player\.)?vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/)?(\d{5,12})(?:\/([a-f0-9]+))?(?:\?([^#]*))?(?:#.*)?$/i)
+            || val.match(/^vimeo:(\d{5,12})(?:\/([a-f0-9]+))?$/i);
+        if (vimeoMatch) {
+            const id = vimeoMatch[1];
+            let hash = vimeoMatch[2] || '';
+            if (!hash && vimeoMatch[3]) {
+                try {
+                    const hParam = new URLSearchParams(vimeoMatch[3]).get('h') || '';
+                    if (/^[a-f0-9]+$/i.test(hParam)) hash = hParam;
+                } catch (_) {}
+            }
+            return `https://player.vimeo.com/video/${id}${hash ? '?h=' + hash + '&dnt=1' : '?dnt=1'}`;
+        }
+
+        const ytMatch = val.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i)
+            || val.match(/^youtube:([A-Za-z0-9_-]{11})$/i);
+        if (ytMatch) {
+            return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}`;
+        }
+
+        if (/^[A-Za-z0-9_-]+$/.test(val)) {
+            return `https://www.youtube-nocookie.com/embed/${val}`;
+        }
+
+        return '';
+    }
+
+    function editorPreview(raw, translate) {
+        const src = resolveVideoEmbedUrl(raw);
+        if (!src) return null;
+        const provider = src.startsWith('https://player.vimeo.com/') ? 'Vimeo' : 'YouTube';
+        return create(src, provider + '-Video', {
+            load: translate('video.load_youtube').replace('YouTube', provider),
+            notice: translate('video.youtube_notice').replace('YouTube', provider)
+        });
+    }
+
+    window.NibblyVideo = { create: create, editorPreview: editorPreview };
 })();

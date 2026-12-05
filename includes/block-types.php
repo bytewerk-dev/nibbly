@@ -101,6 +101,17 @@ $nibblyBlockTypes = [
         ],
     ],
 
+    'embed' => [
+        'label'    => t('block.embed'),
+        'category' => 'media',
+        'icon'     => 'audio',
+        'defaults' => ['title' => '', 'url' => ''],
+        'fields'   => [
+            ['key' => 'title', 'type' => 'input', 'label' => t('field.title')],
+            ['key' => 'url',   'type' => 'input', 'label' => t('field.embed_url'), 'hint' => t('field.embed_url_hint')],
+        ],
+    ],
+
     'audio' => [
         'label'    => t('block.audio'),
         'category' => 'media',

@@ -45,3 +45,17 @@
 }
 .nb-video-load:hover { filter: brightness(1.1); }
 .nb-video-load:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* Audio players (embed block) keep their own height instead of the 16:9 video frame. */
+.nb-video.nb-embed-audio {
+    aspect-ratio: auto;
+    min-height: 0;
+    margin: var(--spacing-md, 1.5rem) 0;
+}
+.nb-embed-audio > .nb-video-placeholder,
+.nb-embed-audio > iframe {
+    position: static;
+    height: auto;
+}
+.nb-embed-audio > .nb-video-placeholder { min-height: 7.5rem; }
+.nb-embed-audio > iframe { display: block; }

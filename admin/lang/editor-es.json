@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Imagen de portada oculta en la entrada (solo en vistas previas)",
     "video.load_youtube": "Cargar vídeo de YouTube",
     "video.youtube_notice": "Solo se envían datos a YouTube cuando haces clic para cargar el vídeo.",
-    "video.preview_hint": "Introduce un ID de vídeo de YouTube válido para ver la vista previa."
+    "video.preview_hint": "Introduce una dirección de YouTube o Vimeo, o un ID de vídeo, para ver la vista previa."
 }
