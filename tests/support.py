@@ -69,7 +69,8 @@ class Site:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
         self.log = open(self.root / "server.log", "w+")
-        flags = ["-d", "display_errors=0"]
+        # Tests rewrite PHP files while the server runs: check their timestamps on every request
+        flags = ["-d", "display_errors=0", "-d", "opcache.revalidate_freq=0"]
         for key, value in (ini or {}).items():
             flags += ["-d", f"{key}={value}"]
         try:
