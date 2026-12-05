@@ -121,7 +121,8 @@
 .nb-format-notice {
     position:sticky; bottom:var(--nb-space-2, 8px); z-index:2;
     display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
-    margin:6px 0 0; padding:8px 10px; border:1px solid #d5b667;
+    margin:6px var(--nb-space-4, 16px) 0;
+    padding:8px var(--nb-space-4, 16px); border:1px solid #d5b667;
     border-radius:var(--nb-radius-md, 4px); background:#fff3cd;
     color:#483710; font:normal 13px/1.4 system-ui,sans-serif; text-align:start;
 }
