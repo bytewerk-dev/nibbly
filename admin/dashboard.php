@@ -747,6 +747,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </div>
             <div class="admin-list-footer admin-list-footer--top" id="newsListFooterTop"></div>
             <div class="page-list-table-wrap">
+                <div class="page-list-loading" id="newsListLoading" role="status" hidden>
+                    <span class="nb-spinner" aria-hidden="true"></span>
+                    <span><?php echo t('news.loading_list'); ?></span>
+                </div>
                 <table class="page-list-table" id="newsListTable">
                     <thead>
                         <tr>

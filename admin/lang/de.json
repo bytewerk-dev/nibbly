@@ -544,6 +544,7 @@
     "option.medium": "Mittel",
     "option.extra_large": "Sehr groß",
     "news.title": "News",
+    "news.loading_list": "Beitragsliste wird geladen …",
     "news.new_post": "+ Neuer Beitrag",
     "news.no_posts": "Noch keine Beiträge.",
     "news.search": "Beiträge suchen",

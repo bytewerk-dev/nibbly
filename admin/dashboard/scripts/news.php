@@ -4,6 +4,7 @@
     // ============================================================
 
     let newsLoaded = false;
+    let pendingNewsListLoads = 0;
     let newsData = []; // list rows (metadata only, api load-news); the open post is loaded in full
     let editingPostId = null;
     let editingPost = null; // the complete record of the post in the editor (api load-news-post)
@@ -56,6 +57,11 @@
     }
 
     async function loadNews() {
+        const loading = document.getElementById('newsListLoading');
+        const table = document.getElementById('newsListTable');
+        pendingNewsListLoads++;
+        loading.hidden = false;
+        table.setAttribute('aria-busy', 'true');
         try {
             // The trash only contributes its count to the filter links. Every body is read as soon as it
             // arrives: a response left unread while a sibling request waits blocks the server and gets cut off.
@@ -74,6 +80,11 @@
             }
         } catch (error) {
             showToast(t('toast.error_loading_news', {message: error.message}), 'error');
+        } finally {
+            if (--pendingNewsListLoads === 0) {
+                loading.hidden = true;
+                table.removeAttribute('aria-busy');
+            }
         }
     }
 

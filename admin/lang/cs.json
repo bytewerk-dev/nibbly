@@ -544,6 +544,7 @@
     "option.medium": "Střední",
     "option.extra_large": "Extra velký",
     "news.title": "Novinky",
+    "news.loading_list": "Načítá se seznam příspěvků…",
     "news.new_post": "+ Nový příspěvek",
     "news.no_posts": "Zatím žádné příspěvky.",
     "news.search": "Hledat příspěvky",

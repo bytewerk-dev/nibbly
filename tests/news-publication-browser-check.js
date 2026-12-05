@@ -12,7 +12,23 @@ const assert = require('node:assert/strict');
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.clock.install({ time: new Date(release - 120000) });
-        await page.goto(base + '/admin/dashboard.php#news');
+        const newsRequest = /[?&]action=load-news&/;
+        let releaseList;
+        const waitForList = new Promise(resolve => { releaseList = resolve; });
+        await page.route(newsRequest, async route => {
+            await waitForList;
+            await route.continue();
+        }, { times: 1 });
+        await page.goto(base + '/admin/dashboard.php#news', { waitUntil: 'domcontentloaded' });
+        const loading = page.locator('#newsListLoading');
+        const table = page.locator('#newsListTable');
+        await loading.waitFor();
+        assert.equal(await loading.innerText(), 'Loading posts…');
+        assert(await loading.locator('.nb-spinner').isVisible());
+        assert.equal(await table.getAttribute('aria-busy'), 'true');
+        releaseList();
+        await loading.waitFor({ state: 'hidden' });
+        assert.equal(await table.getAttribute('aria-busy'), null);
         const scheduled = page.locator('#newsFilterLinks [data-filter-value="scheduled"]');
         await scheduled.click();
         const titles = page.locator('#newsListBody .page-list-title-link');
@@ -27,6 +43,13 @@ const assert = require('node:assert/strict');
         assert.equal(await scheduled.textContent(), 'Scheduled (0)');
         assert.deepEqual(await titles.allTextContents(), []);
         await page.locator('#newsFilterLinks [data-filter-value="published"]').click();
+        assert.deepEqual(await titles.allTextContents(), ['Scheduled', 'Archive']);
+
+        await page.route(newsRequest, route => route.abort(), { times: 1 });
+        await page.evaluate(() => loadNews());
+        assert(await page.locator('.toast.error').isVisible());
+        assert(await loading.isHidden());
+        assert.equal(await table.getAttribute('aria-busy'), null);
         assert.deepEqual(await titles.allTextContents(), ['Scheduled', 'Archive']);
 
         await page.goto(base + '/admin/dashboard.php#news/draft');

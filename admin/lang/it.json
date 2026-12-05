@@ -544,6 +544,7 @@
     "option.medium": "Medio",
     "option.extra_large": "Extra grande",
     "news.title": "News",
+    "news.loading_list": "Caricamento dell’elenco degli articoli…",
     "news.new_post": "+ Nuovo articolo",
     "news.no_posts": "Nessun articolo ancora.",
     "news.search": "Cerca articoli",
