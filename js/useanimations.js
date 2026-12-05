@@ -1,5 +1,5 @@
-// Each SVG contains its static artwork. The player and an icon's JSON load when that icon first has to move.
-const selector = 'g[data-nb-ua][data-nb-trigger]';
+// Each SVG contains its static artwork. Its timeline and player load on demand.
+const selector = 'g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])';
 const controls = 'button, a[href], label, [role="button"], [role="switch"], [role="checkbox"]';
 // Both lists are one line of JSON each. includes/content-loader.php reads them for the editors and saved placements.
 // The first action of an event is its default in combined playback.
@@ -32,7 +32,7 @@ function loadSource(id) {
     return sources.get(id);
 }
 
-// All clips of an icon share one Lottie player. The toggle state survives temporary clips.
+// All clips of an icon share one player. The toggle state survives temporary clips.
 class Clips {
     constructor(icon) {
         this.icon = icon;
@@ -270,8 +270,21 @@ class IconPlayback {
 
     async prepare() {
         if (this.player || this.loading) return this.loading;
-        const mount = document.createElement('div');
         this.loading = (async () => {
+            if (this.group.hasAttribute('data-nb-svg')) {
+                const {loadSvgTimeline} = await import('./svg-icon-player.js');
+                const player = await loadSvgTimeline(this.group, this.group.dataset.nbSvg, this.listeners.signal);
+                if (!player) return;
+                if (this.listeners.signal.aborted) {
+                    player.destroy();
+                    return;
+                }
+                this.pendingPlayer = this.player = player;
+                this.events.attach(player);
+                this.reset();
+                return;
+            }
+            const mount = document.createElement('div');
             const [{default: lottie}, data] = await Promise.all([import('./vendor/lottie-web/lottie_light.min.js'), loadSource(this.id)]);
             if (this.listeners.signal.aborted) return;
             const player = lottie.loadAnimation({ container: mount, renderer: 'svg', loop: false, autoplay: false, animationData: structuredClone(data) });
@@ -342,7 +355,11 @@ class IconPlayback {
 }
 
 function register(group) {
-    if (instances.has(group) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group.dataset.nbUa)) return;
+    if (instances.has(group)) return;
+    const valid = group.hasAttribute('data-nb-svg')
+        ? /^(line-md|lucide-animated)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group.dataset.nbSvg)
+        : /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group.dataset.nbUa);
+    if (!valid) return;
     const instance = new IconPlayback(group);
     instances.set(group, instance);
     viewport.observe(instance.svg);

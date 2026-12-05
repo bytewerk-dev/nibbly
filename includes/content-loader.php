@@ -673,10 +673,10 @@ function editableIcon($page, $fieldKey, $default = '', $class = '') {
     $hidden = isFieldHidden($data, $fieldKey);
     $classAttr = trim('editable-field editable-field-icon ' . $class);
     $safeValue = htmlspecialchars((string)$value);
-    // External icon systems can still use the plain token. A Lottie placement needs its SVG player target.
+    // External icon systems can use the plain token. Bundled animations need their SVG player target.
     $definition = is_string($value) ? (getAvailableIconDefinitions()[$value] ?? []) : [];
     $artwork = $safeValue;
-    if (strpos($definition['svg'] ?? '', 'data-nb-ua=') !== false) {
+    if (preg_match('/\sdata-nb-(?:ua|svg)=/i', $definition['svg'] ?? '')) {
         $artwork = renderIconSvg($value, '', getNestedValue($data, $fieldKey . 'Playback'));
         $artwork = str_replace('<svg ', '<svg width="1em" height="1em" aria-hidden="true" ', $artwork);
     }

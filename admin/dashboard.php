@@ -119,7 +119,7 @@ function nbDashboardIconPaths(): array {
         'bookmark' => 'bookmark', 'logout' => 'log-out', 'user' => 'user',
         'users' => 'users', 'clock' => 'clock', 'archive' => 'archive',
         'file' => 'file-text', 'news' => 'file-text', 'newsletter' => 'send', 'collapse' => 'sidebar',
-        'icons' => 'grid', 'back' => 'arrow-left', 'duplicate' => 'copy',
+        'icons' => 'grid', 'back' => 'arrow-left',
         'download' => 'download', 'upload' => 'upload', 'refresh' => 'refresh',
     ];
     foreach ($bundled as $name => $slug) {
@@ -128,6 +128,8 @@ function nbDashboardIconPaths(): array {
             ? '<g transform="scale(.75)" stroke-width="2">' . $definition['svg'] . '</g>'
             : getEmergencyDefaultIconSet()['default']['svg'];
     }
+    $paths['duplicate'] = $core['lucide-animated-copy']['svg'] ?? '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>';
+    $paths['check'] = $core['line-md-confirm-circle']['svg'] ?? $paths['check'];
     return $paths;
 }
 
@@ -3363,7 +3365,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </label>
                         <label><input type="checkbox" id="iconManagerReverse"> <?php echo t('icons.motion_reverse'); ?></label>
                         <div class="nb-icon-events" id="iconManagerEvents" hidden></div>
-                        <a id="iconManagerSource" target="_blank" rel="noopener"><?php echo t('icons.motion_source'); ?></a>
+                        <a id="iconManagerSource" target="_blank" rel="noopener"><?php echo t('icons.motion_source', ['library' => 'useAnimations']); ?></a>
                     </div>
                     <details id="iconManagerSvgDetails" open>
                         <summary hidden><?php echo t('icons.static_svg'); ?></summary>

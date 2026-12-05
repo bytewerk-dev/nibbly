@@ -2197,6 +2197,8 @@ function iconManagerListData() {
         if (is_array($source) && ($source['type'] ?? '') === 'iconify' && is_string($source['icon'] ?? null)) {
             $prefix = explode(':', $source['icon'], 2)[0];
             $knownLibrary = $sets[$prefix]['label'] ?? $prefix;
+        } elseif (preg_match('~<g\b[^>]*\sdata-nb-svg=["\x27](line-md|lucide-animated)/~i', $definition['svg'], $match)) {
+            $knownLibrary = $match[1] === 'line-md' ? 'Material Line Icons' : 'Lucide Animated';
         } elseif (preg_match('/<g\b[^>]*\sdata-nb-ua\s*=/i', $definition['svg'])) {
             $knownLibrary = 'useAnimations';
         }

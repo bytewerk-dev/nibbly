@@ -1,0 +1,7 @@
+<svg data-duration="1.5" data-static-poster="" data-loop-start="0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" stroke-width="2">
+  <g fill="currentColor" stroke="none">
+    <path d="M12 3c4.97 0 9 4.03 9 9" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <animateTransform attributeName="transform" type="rotate" dur="1.5s" repeatCount="indefinite" values="0 12 12;360 12 12" />
+    </path>
+  </g>
+</svg>

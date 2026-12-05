@@ -148,7 +148,9 @@ with tempfile.TemporaryDirectory(prefix="nibbly-media-bulk-") as folder:
         assert "<script" not in cleaned and "onload" not in cleaned, cleaned
         assert (root / "assets/documents/import/Docs/notes.txt").read_text() == "plain notes\n"
         for leaked in ("escape.svg", "abs.svg", "evil.php", "fake.jpg", "link.svg", ".htaccess"):
-            assert not list(root.rglob(leaked)) or leaked == ".htaccess" and not (images / "import/.htaccess").exists(), leaked
+            # bundled icon timelines (js/icon-animations/) may carry the same file names
+            found = [path for path in root.rglob(leaked) if "js/icon-animations/" not in path.as_posix()]
+            assert not found or leaked == ".htaccess" and not (images / "import/.htaccess").exists(), leaked
         assert not list(root.rglob("*.php.svg*")) and not list((root / "assets").rglob("*.php"))
         assert not [p for p in (root / "assets").rglob("*") if p.is_symlink()]
 

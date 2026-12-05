@@ -1,0 +1,10 @@
+<svg data-duration="0.32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" stroke-width="2">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <rect height="4" rx="1" ry="1" width="8" x="8" y="2" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <path d="m9 14 2 2 4-4" pathLength="1" stroke-dashoffset="0" stroke-dasharray="1 1" opacity="0">
+      <animate attributeName="opacity" dur="0.32s" fill="freeze" keyTimes="0;0.05;0.1;0.15;0.2;0.25;0.3;0.35;0.4;0.45;0.5;0.55;0.6;0.65;0.7;0.75;0.8;0.85;0.9;0.95;1" values="0;0.00033;0.00872;0.02872;0.06086;0.10583;0.16261;0.23162;0.31058;0.39774;0.48865;0.57989;0.66806;0.74927;0.82093;0.88111;0.92908;0.96456;0.98745;0.99867;1" />
+      <animate attributeName="stroke-dasharray" dur="0.32s" fill="freeze" keyTimes="0;0.05;0.1;0.15;0.2;0.25;0.3;0.35;0.4;0.45;0.5;0.55;0.6;0.65;0.7;0.75;0.8;0.85;0.9;0.95;1" values="1 1;0.00033 1;0.00872 1;0.02872 1;0.06086 1;0.10583 1;0.16261 1;0.23162 1;0.31058 1;0.39774 1;0.48865 1;0.57989 1;0.66806 1;0.74927 1;0.82093 1;0.88111 1;0.92908 1;0.96456 1;0.98745 1;0.99867 1;1 1" />
+    </path>
+  </g>
+</svg>

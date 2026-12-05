@@ -1,0 +1,7 @@
+<svg data-duration="0.4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" stroke-width="2">
+  <g fill="currentColor" stroke="none">
+    <path d="M5 5l7 7l7 -7M12 12h0M5 19l7 -7l7 7" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <animate attributeName="d" dur="0.4s" fill="freeze" values="M5 5l7 0l7 0M5 12h14M5 19l7 0l7 0;M5 5l7 7l7 -7M12 12h0M5 19l7 -7l7 7" />
+    </path>
+  </g>
+</svg>

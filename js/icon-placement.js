@@ -134,7 +134,7 @@ window.NibblyIconPlacement = class NibblyIconPlacement {
 
     updatePreview(button, markup) {
         const svg = NibblyIconPlacement.svg(markup);
-        const motion = svg.querySelector('g[data-nb-ua][data-nb-trigger]');
+        const motion = svg.querySelector('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])');
         this.container.hidden = !motion;
         if (motion) {
             const mode = motion.dataset.nbPlay || motion.dataset.nbTrigger;

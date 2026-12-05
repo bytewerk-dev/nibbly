@@ -1611,7 +1611,7 @@
             if (field.hasAttribute('data-editable-icon')) {
                 const svg = placementIconSvg(value, getNestedValue(pageData, fieldKey + 'Playback'));
                 field.dataset.icon = value;
-                if (Object.hasOwn(window.NB_AVAILABLE_ICONS || {}, value) && svg.querySelector('g[data-nb-ua][data-nb-trigger]')) {
+                if (Object.hasOwn(window.NB_AVAILABLE_ICONS || {}, value) && svg.querySelector('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])')) {
                     svg.setAttribute('width', '1em');
                     svg.setAttribute('height', '1em');
                     svg.setAttribute('aria-hidden', 'true');

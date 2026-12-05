@@ -174,7 +174,9 @@ async function checkLazyDecorativeIcons(browser, base) {
         await page.locator('#admin-btn-redo').click();
         assert.equal(await cardSvg(0).getAttribute('data-nb-play'), 'once');
         await cards.first().hover();
-        await cards.first().locator('.list-drag-handle').dragTo(cards.nth(1), {targetPosition: {x: 30, y: (await cards.nth(1).boundingBox()).height - 8}});
+        // cards sit side by side: the drop position follows the horizontal pointer position
+        const dropBox = await cards.nth(1).boundingBox();
+        await cards.first().locator('.list-drag-handle').dragTo(cards.nth(1), {targetPosition: {x: dropBox.width - 8, y: dropBox.height / 2}});
         assert.equal(await cardSvg(1).getAttribute('data-nb-play'), 'once');
         await cards.nth(1).hover();
         await cards.nth(1).locator('.list-edit-btn').click();
@@ -230,6 +232,31 @@ async function checkLazyDecorativeIcons(browser, base) {
         assert.equal(data.features.items[1].iconPlayback, undefined);
         assert.deepEqual(data.standalone.iconPlayback, {mode: 'static'});
         await checkCombinedPlayback(page, guest, base);
+        await page.goto(base + '/placements/');
+        await page.locator('#admin-btn-edit').click();
+        await page.locator('[data-editable-icon][data-field="standalone.icon"]').click();
+        await modal.locator('[data-group-icon-search]').fill('lucide-animated-copy');
+        await modal.locator('[data-group-icon-value="lucide-animated-copy"]').click();
+        await select(settings, 'mode', 'click-toggle');
+        await modal.locator('button[onclick="InlineEditor.saveGroupEditor()"]').click();
+        await Promise.all([
+            page.waitForResponse(r => r.url().includes('api.php') && r.request().postData()?.includes('en_placements')),
+            page.locator('#admin-btn-save').click()
+        ]);
+        // A guest with reduced motion still sees both toggle poses, with no tween.
+        await guest.reload();
+        const copy = guest.locator('[data-icon="lucide-animated-copy"] > svg');
+        assert.equal(await copy.getAttribute('data-nb-play'), 'click-toggle');
+        for (const active of [true, false]) {
+            await copy.click();
+            await guest.waitForFunction(active => {
+                const rect = document.querySelector('[data-icon="lucide-animated-copy"] rect animateTransform')?.parentNode;
+                if (!rect) return false;
+                const matrix = rect.parentNode.getCTM().inverse().multiply(rect.getCTM());
+                return Math.abs(matrix.e - (active ? -3 : 0)) < 0.01;
+            }, active);
+        }
+        console.log('PASS selecting a bundled SVG in the inline editor and toggling its guest placement');
         assert.deepEqual(errors, []);
         console.log('PASS independent playback, direction, inheritance, undo/redo, dashboard reset and guest animation');
     } finally {
