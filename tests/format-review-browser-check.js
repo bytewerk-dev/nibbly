@@ -10,6 +10,13 @@ async function assertNoticeInViewport(surface, notice, middle = false) {
  const layout = await notice.evaluate(async el => {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const box = el.getBoundingClientRect();
+  const field = el.parentElement.getBoundingClientRect();
+  const leftInset = box.left - field.left, rightInset = field.right - box.right;
+  const style = getComputedStyle(el);
+  if (leftInset < 8 || Math.abs(leftInset - rightInset) > 1 ||
+      parseFloat(style.paddingLeft) < 8 || style.paddingLeft !== style.paddingRight) {
+   throw new Error('Unexpected horizontal notice insets: ' + leftInset + ', ' + rightInset);
+  }
   const covered = [...el.querySelectorAll('button:not([hidden])')].filter(action => {
    const target = action.getBoundingClientRect();
    const hit = document.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2);
