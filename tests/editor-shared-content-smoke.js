@@ -54,7 +54,7 @@ for (const name of ['exitEditModeClean', 'loadEvents', 'attachEditorChromeHoverS
     'createGroupEditorUI', 'createEventEditorUI', 'createAddSectionUI', 'attachEditHandlers',
     'attachEventEditHandlers', 'attachFooterEditHandlers', 'attachGroupEditHandlers', 'attachFieldEditHandlers',
     'attachLinkEditHandlers', 'attachImageEditHandlers', 'attachListEditHandlers', 'attachComparisonRowHandlers',
-    'attachComparisonCellToggles', 'showAdminBar', 'attachEditModeHint', 'pushUndoState', 'updateUndoRedoButtons']) context[name] = () => {};
+    'attachComparisonCellToggles', 'showAdminBar', 'setEditButtonReady', 'attachEditModeHint', 'pushUndoState', 'updateUndoRedoButtons']) context[name] = () => {};
 vm.runInContext(['initEditor', 'loadContent', 'setNestedValue', 'saveField', 'toggleListItemHidden'].map(implementation).join('\n'), context);
 (async () => {
     vm.runInContext('initEditor()', context);

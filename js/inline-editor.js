@@ -660,6 +660,11 @@
             if (page && page !== 'events') contentPages.add(page);
         });
 
+        // The admin bar shows at once; "Edit" waits until the content below is loaded
+        // (before, the bar appeared only after every content request and a settings request)
+        EditorConfig.contentReady = false;
+        const adminBarReady = Promise.resolve(showAdminBar()).then(() => setEditButtonReady(false));
+
         // Alle Content-Daten laden
         const loadPromises = Array.from(contentPages).map(page => loadContent(page));
         loadPromises.push(loadEvents());
@@ -680,12 +685,11 @@
             attachListEditHandlers();
             attachComparisonRowHandlers();
             attachComparisonCellToggles();
-            // Await the admin bar — showAdminBar() awaits a settings fetch
-            // and only then injects the bar markup. Without await, the
-            // auto-restore branch below ran enterEditMode() before the
-            // bar existed, leaving the toolbar stuck on the "start edit"
-            // state even though edit mode was active internally.
-            await showAdminBar();
+            // The bar must exist before the auto-restore below enters edit mode;
+            // without it the toolbar stayed on "start edit" although edit mode was active.
+            await adminBarReady;
+            EditorConfig.contentReady = true;
+            setEditButtonReady(true);
 
             // Notify admin about auto-generated content fields
             if (window.NB_AUTO_GENERATED && window.NB_AUTO_GENERATED.length > 0) {
@@ -982,7 +986,14 @@
         let brandLogo = '/assets/images/favicon.svg';
         let brandName = 'CMS';
         let showBranding = true;
-        try {
+        const inlineBranding = window.NB_ADMIN_BRANDING;
+        if (inlineBranding && typeof inlineBranding === 'object') {
+            // Delivered with the page (includes/footer.php): no request before the bar shows
+            brandLogo = inlineBranding.logo || brandLogo;
+            brandName = inlineBranding.name || brandName;
+            showBranding = inlineBranding.showBranding !== false;
+        } else try {
+            // Site footers without NB_ADMIN_BRANDING
             const settingsResp = await fetch('/admin/api.php?action=load-settings');
             const settingsResult = await settingsResp.json();
             if (settingsResult.success && settingsResult.data) {
@@ -1208,7 +1219,18 @@
         }, t('nav.leave_confirm'), 'editor-btn-primary');
     }
 
+    // "Edit" stays disabled until the page's content is loaded (see initEditor)
+    function setEditButtonReady(ready) {
+        const button = document.getElementById('admin-btn-edit');
+        if (!button) return;
+        button.disabled = !ready;
+        button.classList.toggle('is-loading', !ready);
+        if (ready) button.removeAttribute('aria-busy');
+        else button.setAttribute('aria-busy', 'true');
+    }
+
     function enterEditMode() {
+        if (EditorConfig.contentReady === false) return;
         EditorConfig.editMode = true;
         EditorConfig.originalPageData = JSON.parse(JSON.stringify(EditorConfig.contentData));
         EditorConfig.dirtyPages = new Set();

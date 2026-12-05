@@ -1900,6 +1900,11 @@ textarea.editor-html {
     fill: currentColor;
 }
 
+/* "Edit" while the page's content is still loading (js: setEditButtonReady) */
+#admin-bar .admin-bar-btn-edit.is-loading {
+    cursor: progress;
+}
+
 #admin-bar .admin-bar-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;

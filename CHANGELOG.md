@@ -25,6 +25,7 @@ Git milestones and the gaps in publication records.
 
 - The news editor offers the side column and the title image layouts only where the post template shows them. The core template shows both. **Sites with their own `{lang}/news-post.php` declare what it implements in `includes/site-news.php`**; without a declaration the dashboard, the Visual Editor and Page Tools offer only to show or hide the title image. Stored posts are not changed.
 - The title image layout "In the image column" is now called "Narrow, text flows around" in the dashboard, the Visual Editor and Page Tools, so it is no longer confused with the side column.
+- Website admin bar appears at once. It used to wait for every content request of the page and then for a settings request (only for its logo and name), so a busy server or a session held by another request (for example a long dashboard action in another tab) kept the bar away for seconds. The bar is drawn right away with logo and name delivered by the page (`window.NB_ADMIN_BRANDING`); "Edit" is enabled once the content is loaded. Site footers without `NB_ADMIN_BRANDING` keep the settings request as before.
 
 ## [2.16.1] — 2026-12-05
 
