@@ -15,6 +15,7 @@ Git milestones and the gaps in publication records.
 - The video block accepts Vimeo links as well as YouTube IDs and links.
 - A new block embeds Spotify, Mixcloud and Dailymotion. Like videos, the player loads only after a click.
 - News posts accept SoundCloud and the new embed block in the dashboard.
+- **Two more animated icon libraries.** The icon manager bundles 20 Material Line Icons (drawing, loop and transition animations such as menu to close or play to pause) and 20 Lucide Animated icons (hover motion for actions such as copy, download or search). They are local SVG timelines under `js/icon-animations/`, played by `js/svg-icon-player.js` with the same playback settings per library icon and per placement as the Lottie icons; nothing is loaded from other servers. Sources and licences are listed in `THIRD-PARTY-NOTICES.md`.
 - **Post fields of the site.** A site declares data only it needs (for example the cover of a magazine issue) in `includes/site-news.php` under `post.fields` (`image` with text sub-fields, or `text`). The dashboard shows a panel per field, `save-news` cleans and stores the value, the post index carries it, and the Visual Editor replaces a declared image marked with `data-news-field="<key>"` in the site's post template.
 
 ### Removed

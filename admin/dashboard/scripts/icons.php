@@ -50,7 +50,7 @@
             'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
             'fill-rule', 'clip-rule', 'opacity', 'fill-opacity', 'stroke-opacity',
             'transform', 'id', 'clip-path', 'mask', 'offset', 'stop-color', 'stop-opacity',
-            'gradientUnits', 'gradientTransform', 'data-nb-motion', 'data-nb-ua', 'data-nb-trigger', 'data-nb-play', 'data-nb-reverse', 'data-nb-start',
+            'gradientUnits', 'gradientTransform', 'data-nb-motion', 'data-nb-ua', 'data-nb-svg', 'pathLength', 'data-nb-trigger', 'data-nb-play', 'data-nb-reverse', 'data-nb-start',
             ...Object.keys(window.NB_ICON_EVENT_ACTIONS).map(event => 'data-nb-' + event)
         ]);
         let cleaned = '';
@@ -176,7 +176,7 @@
         if (!svg.includes('data-nb-')) return 'static';
         const doc = new DOMParser().parseFromString('<svg>' + svg + '</svg>', 'image/svg+xml');
         if (doc.querySelector('[data-nb-motion]')) return 'animated';
-        const animated = Array.from(doc.querySelectorAll('g[data-nb-ua][data-nb-trigger]')).some(group => {
+        const animated = Array.from(doc.querySelectorAll('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])')).some(group => {
             const mode = group.getAttribute('data-nb-play') || group.getAttribute('data-nb-trigger');
             if (mode === 'events') {
                 const clips = IconEventFields.clipsFrom(group);
@@ -425,7 +425,7 @@
                 </div>
             `;
             const preview = card.querySelector('.icon-manager-card__preview');
-            const motion = preview.querySelector('g[data-nb-ua][data-nb-trigger]');
+            const motion = preview.querySelector('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])');
             if (motion) {
                 const mode = t('icons.motion_' + (motion.dataset.nbPlay || motion.dataset.nbTrigger));
                 const label = document.createElement('small');
@@ -700,13 +700,13 @@
                 return match;
             });
             preview.innerHTML = iconSvgMarkup(Object.assign({ svg: markup }, previewItem));
-            const motion = preview.querySelector('g[data-nb-ua][data-nb-trigger]');
+            const motion = preview.querySelector('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])');
             document.getElementById('iconManagerPlayback').hidden = !motion;
             const svgDetails = document.getElementById('iconManagerSvgDetails');
             svgDetails.querySelector('summary').hidden = !motion;
             svgDetails.querySelector('.icon-manager-svg-tools').hidden = !!motion;
             if (!motion) svgDetails.open = true;
-            document.getElementById('iconManagerSvgHint').textContent = t(motion ? 'icons.static_svg_hint' : 'icons.svg_hint');
+            document.getElementById('iconManagerSvgHint').textContent = t(motion?.dataset.nbSvg ? 'icons.svg_animation_hint' : motion ? 'icons.static_svg_hint' : 'icons.svg_hint');
             const button = document.getElementById('iconManagerPlayPreview');
             button.disabled = !motion;
             button.removeAttribute('aria-pressed');
@@ -719,7 +719,17 @@
                 reverse.disabled = trigger.value === 'static';
                 iconManagerEvents.load(IconEventFields.clipsFrom(motion));
                 iconManagerEvents.update(trigger.value === 'events');
-                document.getElementById('iconManagerSource').href = 'https://useanimations.com/icons/' + encodeURIComponent(motion.dataset.nbUa);
+                const source = document.getElementById('iconManagerSource');
+                const [library, slug] = (motion.dataset.nbSvg || '').split('/');
+                if (library === 'line-md' || library === 'lucide-animated') {
+                    const material = library === 'line-md';
+                    source.textContent = t('icons.motion_source', {library: material ? 'Material Line Icons' : 'Lucide Animated'});
+                    source.href = material ? 'https://icon-sets.iconify.design/line-md/' + encodeURIComponent(slug) + '/'
+                        : 'https://github.com/pqoqubbw/icons/blob/main/icons/' + encodeURIComponent(slug) + '.tsx';
+                } else {
+                    source.textContent = t('icons.motion_source', {library: 'useAnimations'});
+                    source.href = 'https://useanimations.com/icons/' + encodeURIComponent(motion.dataset.nbUa);
+                }
             }
         }
         const oldKey = document.getElementById('iconManagerOldKey').value;
@@ -744,7 +754,7 @@
     function changeIconPlayback() {
         const field = document.getElementById('iconManagerSvg');
         const doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + sanitizeIconSvgClient(field.value) + '</svg>', 'image/svg+xml');
-        const motion = doc.querySelector('g[data-nb-ua][data-nb-trigger]');
+        const motion = doc.querySelector('g[data-nb-trigger]:is([data-nb-ua], [data-nb-svg])');
         if (!motion) return;
         const mode = document.getElementById('iconManagerTrigger').value;
         if (mode) motion.setAttribute('data-nb-play', mode);

@@ -58,13 +58,15 @@ async function checkIconCatalog(page) {
     await pick('Category', 'navigation');
     assert.ok(await cards.count() > 0);
     assert.equal(await mail.count(), 0);
-    assert.equal(await option('Library', 'useAnimations').innerText(), 'useAnimations (' + await cards.count() + ')');
+    const uaCards = cards.locator('[data-nb-preview] g[data-nb-ua]');
+    assert.equal(await option('Library', 'useAnimations').innerText(), 'useAnimations (' + await uaCards.count() + ')');
     await option('Category', 'navigation').press('Space');
     assert.equal(await option('Category', 'navigation').getAttribute('aria-pressed'), 'false');
     assert.equal(await option('Animation', 'animated').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.filterValue), 'navigation');
     await all.click();
 
+    await search.fill('useanimations-mail');
     await mail.locator('[data-icon-edit]').click();
     assert.equal(await page.locator('#iconManagerSvg').isVisible(), false);
     assert.equal(await page.locator('#iconManagerCategory').inputValue(), 'Communication');
@@ -75,6 +77,7 @@ async function checkIconCatalog(page) {
     assert.equal(await page.locator('#iconManagerSvg').isVisible(), false);
     await page.locator('#iconManagerForm button[type=submit]').click();
     await page.locator('#iconManagerModalOverlay').waitFor({ state: 'hidden' });
+    await search.fill('');
     await pick('Category', 'Editorial');
     await pick('Library', 'useAnimations');
     await pick('Animation', 'static');
@@ -90,6 +93,50 @@ async function checkIconCatalog(page) {
     assert.equal(await all.getAttribute('aria-pressed'), 'true');
     assert.equal(await all.innerText(), 'All (0)');
     assert.equal(await search.inputValue(), 'no-such-icon');
+    await search.fill('');
+}
+
+async function checkSvgLibraries(page) {
+    const search = page.locator('#iconManagerSearch');
+    const modal = page.locator('#iconManagerModalOverlay');
+    const card = page.locator('.icon-manager-card');
+    const preview = card.locator('[data-nb-preview]');
+    for (const [key, library, slug] of [
+        ['line-md-menu-to-close-transition', 'Material Line Icons', 'menu-to-close-transition'],
+        ['lucide-animated-copy', 'Lucide Animated', 'copy']
+    ]) {
+        await search.fill(key);
+        await page.locator('[data-filter-value="' + library + '"]').click();
+        assert.equal(await card.count(), 1);
+        await preview.hover();
+        await preview.locator('animate, animateTransform').first().waitFor({state: 'attached'});
+        if (library === 'Material Line Icons') {
+            await preview.click();
+            await page.waitForFunction(() => {
+                const shape = document.querySelector('.icon-manager-card__preview animate')?.parentNode;
+                return shape && shape.getPointAtLength(6).y > 9;
+            });
+            await preview.press('Enter');
+            await page.waitForFunction(() => {
+                const shape = document.querySelector('.icon-manager-card__preview animate').parentNode;
+                return shape.getPointAtLength(6).y === 5;
+            });
+        } else {
+            await page.waitForFunction(() => {
+                const shape = document.querySelector('.icon-manager-card__preview rect animateTransform')?.parentNode;
+                return shape && shape.getCTM().e < -1;
+            });
+        }
+        await card.locator('[data-icon-edit]').click();
+        assert.equal(await modal.locator('#iconManagerLibrary').inputValue(), library);
+        assert.ok((await modal.locator('#iconManagerSource').getAttribute('href')).includes(slug));
+        await modal.locator('#iconManagerTrigger').selectOption('events');
+        await modal.locator('[data-playback-field="click-action"]').selectOption('toggle');
+        await modal.locator('button[type=submit]').click();
+        await modal.waitFor({state: 'hidden'});
+        assert.equal(await preview.locator('[data-nb-svg]').getAttribute('data-nb-play'), 'events');
+        await page.locator('[data-filter-value="' + library + '"]').click();
+    }
     await search.fill('');
 }
 
@@ -224,6 +271,7 @@ async function checkIconMotion(page) {
             if (tab === 'menus') await page.waitForSelector('#mfMenus .mf-panel [data-mf-add-toggle]', { timeout: 5000 });
             if (tab === 'icons') {
                 await checkIconCatalog(page);
+                await checkSvgLibraries(page);
                 await checkIconMotion(page);
                 await checkIconStrokeInheritance(page);
             }

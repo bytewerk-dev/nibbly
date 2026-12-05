@@ -1430,6 +1430,13 @@ enter their own category names. Keep Iconify attribution in the original
 `source` object. The manager uses it to identify the library even after a
 rename. Animation filters follow the effective playback setting.
 
+The bundled `line-md-*` and `lucide-animated-*` entries use local SVG timelines
+in `js/icon-animations/`. A poster group with `data-nb-svg="library/slug"` and
+`data-nb-trigger` connects them to the shared playback controls. Material Line
+includes native drawing, loop and toggle animations. Lucide Animated SVGs
+capture the original components’ Motion keyframes. Source commits and notices
+are in `THIRD-PARTY-NOTICES.md`.
+
 Bundled `useanimations-*` icons use their original local Lottie JSON, artboard
 and interaction. Render them with `renderIconSvg()`. The shared footer loads
 `js/useanimations.js` as a module. A standalone template with its own footer
@@ -1460,7 +1467,7 @@ each card, to let its whole area trigger the hover. In a toggle icon's markup,
 The initial combination plays the entrance once, loops on hover and toggles on click.
 Set defaults in the Icon Manager and override individual event rows in a placement.
 For example, `{"mode":"events","events":{"hover":{"action":"loop","from":20,"to":60},"leave":{"action":"off"}}}`
-loops over 20–60% of the original Lottie timeline. Bounds are whole percentages,
+loops over 20–60% of the original animation timeline. Bounds are whole percentages,
 default to 0 and 100, and can descend. A click toggle uses the two ends of its
 clip as inactive and active poses. Leaving hover restores the current state.
 For two-state controls, put `aria-pressed`, `aria-checked` or `aria-expanded`

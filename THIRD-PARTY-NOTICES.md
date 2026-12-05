@@ -1,5 +1,22 @@
 # Third-party notices
 
+## Material Line Icons and Lucide Animated
+
+The SVG timelines under `js/icon-animations/line-md/` use the authored
+[Material Line Icons SVGs](https://github.com/cyberalien/line-md/tree/2ed22555cee9c1e50d4269865681d01ee8cffd7c/svg)
+by Vjacheslav Trushkin. Timing comes from the corresponding frame metadata.
+Draw animations have a visible static poster, and transitions use the opening pose.
+[MIT notice](js/icon-animations/line-md/LICENSE).
+
+The files under `js/icon-animations/lucide-animated/` are SVG adaptations of
+[pqoqubbw’s React/Motion components](https://github.com/pqoqubbw/icons/tree/0f9920917a5d45d1d263299d56f9015c69c21b70/icons).
+Each export samples the component’s own startAnimation at 16 ms intervals,
+including its spring movement, and stores the result as seekable SVG keyframes.
+nibbly controls pointer exit and playback direction. The original notice and
+the underlying Lucide/Feather notices accompany the assets.
+[Animation license](js/icon-animations/lucide-animated/LICENSE) ·
+[Icon licenses](js/icon-animations/lucide-animated/LUCIDE-LICENSE).
+
 ## useAnimations icons
 
 The files in `js/useanimations/` are original Lottie animations from the
