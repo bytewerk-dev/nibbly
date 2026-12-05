@@ -4272,6 +4272,7 @@
     function positionFloatingToolbar(field) {
         const toolbar = createFloatingToolbar();
         const rect = field.getBoundingClientRect();
+        field._nbFormatReview?.notice.parentElement.classList.toggle('nb-format-in-view', rect.top < window.innerHeight && rect.bottom > 0);
         const isNewsBlock = field.hasAttribute('data-news-block');
         const hasBlockTools = isNewsBlock || !!pageTextSectionRef(field);
         toolbar.querySelectorAll('[data-news-only]').forEach(node => { node.hidden = !hasBlockTools; });
