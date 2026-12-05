@@ -544,6 +544,7 @@
     "option.medium": "Orta",
     "option.extra_large": "Çok Büyük",
     "news.title": "Haberler",
+    "news.loading_list": "Yazı listesi yükleniyor…",
     "news.new_post": "+ Yeni Yazı",
     "news.no_posts": "Henüz yazı yok.",
     "news.search": "Yazılarda ara",

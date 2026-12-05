@@ -11,6 +11,7 @@ Git milestones and the gaps in publication records.
 
 ### Added
 
+- The dashboard news list shows a spinner and a status message while posts are loading.
 - Review pasted WordPress and Office formatting in visual and HTML editors. Clean the pasted fragment or review the full field. A separate preview shows the effect of stripping all classes and inline styles, including footnote markers.
 - Choose the link target in rich text, teasers and HTML source. External web links default to a new tab with referrer suppression. Internal links and explicit same-tab choices are respected.
 

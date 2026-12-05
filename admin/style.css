@@ -1457,6 +1457,15 @@ svg.topbar-logo {
     font-size: 0.8125rem;
 }
 
+.page-list-loading:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--nb-space-2);
+    padding: var(--nb-space-4);
+    color: var(--nb-text-muted);
+}
+
 .page-list-table-wrap {
     background: var(--nb-surface-panel, var(--nb-bg-elevated));
     border-radius: var(--nb-radius-lg);

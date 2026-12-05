@@ -544,6 +544,7 @@
     "option.medium": "Średni",
     "option.extra_large": "Bardzo duży",
     "news.title": "Aktualności",
+    "news.loading_list": "Wczytywanie listy wpisów…",
     "news.new_post": "+ Nowy wpis",
     "news.no_posts": "Brak wpisów.",
     "news.search": "Szukaj wpisów",
