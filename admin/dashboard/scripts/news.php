@@ -58,10 +58,10 @@
 
     async function loadNews() {
         const loading = document.getElementById('newsListLoading');
-        const table = document.getElementById('newsListTable');
+        const rows = document.getElementById('newsListBody');
         pendingNewsListLoads++;
         loading.hidden = false;
-        table.setAttribute('aria-busy', 'true');
+        rows.setAttribute('aria-busy', 'true');
         try {
             // The trash only contributes its count to the filter links. Every body is read as soon as it
             // arrives: a response left unread while a sibling request waits blocks the server and gets cut off.
@@ -83,7 +83,7 @@
         } finally {
             if (--pendingNewsListLoads === 0) {
                 loading.hidden = true;
-                table.removeAttribute('aria-busy');
+                rows.removeAttribute('aria-busy');
             }
         }
     }
@@ -155,6 +155,7 @@
         const defaultLang = '<?php echo SITE_LANG_DEFAULT; ?>';
         const otherLangs = Object.keys(SITE_LANGUAGES).filter(lang => lang !== newsViewLang);
         const colCount = 2 + otherLangs.length + Number(NbListThumbnails.enabled('news'));
+        document.getElementById('newsListLoadingCell').colSpan = colCount;
         document.querySelector('#newsListTable thead tr').innerHTML = NbListThumbnails.header('news') + `<th class="page-list-col-title">${escapeHtml(t('pages.col_title'))}</th><th class="page-list-col-date">${escapeHtml(t('news.post_date'))}</th>`
             + otherLangs.map(lang => `<th class="page-list-col-lang">${escapeHtml(SITE_LANGUAGES[lang])}</th>`).join('');
 
