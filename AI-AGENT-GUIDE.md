@@ -22,7 +22,7 @@ This is the canonical, tool-neutral guide for AI coding agents. `AGENTS.md` and 
 | Menu helpers | `includes/menu-helpers.php` |
 | Menus & Footer store | `includes/menu-store.php` (managed items, derivation, footer fields, detection) |
 | Menu/footer adapters | `includes/menu-adapters.php` (core), `includes/site-menus.php` (optional, site-owned) |
-| Post template capabilities | `nibblyNewsPostSupports()` in `includes/news-helper.php` (core), `includes/site-news.php` (optional, site-owned) |
+| Post template capabilities, post fields of the site | `nibblyNewsPostSupports()`, `nibblyNewsPostFields()` in `includes/news-helper.php` (core), `includes/site-news.php` (optional, site-owned) |
 | Migration redirects | `content/redirects.json` (copy from `content/redirects.example.json`) |
 | Redirect helper | `includes/redirect-helper.php` |
 | Site page hook | `includes/site-page-hook.php` (optional, survives core updates) |
@@ -2561,25 +2561,51 @@ puts its own `{lang}/news-archive.php` next to it to restyle them (it receives `
 
 ### Posts built from blocks
 
-**What the post template can show.** The editors offer the side column (`aside`, `sidebar`),
-the cover and the title image layouts `column` (narrow, text flows around) and `full` only where the
+**What the post template can show.** The editors offer the side column (`aside`, `sidebar`)
+and the title image layouts `column` (narrow, text flows around) and `full` only where the
 post template implements them (`nibblyNewsPostSupports()`). The core template
 `includes/news-post.php` implements all of them. A site template `{lang}/news-post.php` starts
 with none and declares what it renders; hiding the title image is always offered:
 
 ```php
 // includes/site-news.php
-return ['post' => ['supports' => ['aside' => true, 'cover' => false, 'imageLayouts' => ['column', 'full']]]];
+return ['post' => ['supports' => ['aside' => true, 'imageLayouts' => ['column', 'full']]]];
 ```
 
 A site on the core template can switch parts off the same way. The declaration only changes
 what the dashboard, the Visual Editor and Page Tools offer; stored values stay as they are.
 
+**Post fields of the site.** Data only one site needs (the cover of the magazine issue a text
+appeared in, a source line) is not a core field. The site declares it next to `supports` and
+shows it in its own `{lang}/news-post.php`:
+
+```php
+// includes/site-news.php
+return ['post' => [
+    'supports' => ['aside' => true],
+    'fields' => [
+        ['key' => 'cover', 'type' => 'image', 'label' => ['en' => 'Issue cover', 'de' => 'Cover der Ausgabe'],
+         'fields' => [['key' => 'label', 'label' => 'Issue', 'placeholder' => '2/2026'], ['key' => 'alt', 'label' => 'Alt text']]],
+        ['key' => 'issue', 'type' => 'text', 'label' => 'Issue'],
+    ],
+]];
+```
+
+`type` is `image` (stored as `{src, ...sub-fields}`, `src` from the media library, absent while
+empty) or `text` (a plain string). A `label` is a string or a map of language to string. Keys are
+letters and digits, start with a lowercase letter and must not be a core field. For every declared
+field (`nibblyNewsPostFields()`) the dashboard shows a panel in the post sidebar, `save-news`
+cleans and stores the value (`nibblyNewsSanitizeSiteFields()`), the post index carries it, and
+the Visual Editor opens the media library on a click on the image the template marks with
+`data-news-field="<key>"` (on the `<img>` or its container; a class ending in `--empty` on the
+surrounding `<figure>` is removed once an image is chosen). Without a declaration `save-news`
+drops unknown keys. Exception: `cover` was a core field up to 2.16 and stays stored as it is until
+the site declares it.
+
 A post stores its body either as one HTML string `content` (older posts) or as a block list
 `sections` plus an optional `aside` for the sidebar; both use the block types above (text, image,
 gallery, youtube, audio, divider, spacer). Further fields: `subtitle` (kicker above the title, also
-in cards and the timeline), `cover` (`{src, alt, label}`, shown in the sidebar, opens in the
-lightbox), `sidebar` (show the sidebar without a cover), `imageLayout` (`column`, `full`, `hidden`
+in cards and the timeline), `sidebar` (show the sidebar with the excerpt even without `aside` blocks), `imageLayout` (`column`, `full`, `hidden`
 for the title image), `photoCredit` (plain-text credit for every image of the post without a credit of
 its own; `includes/news-post.php` prints it below the body as "Photo:"/"Photos:", the label chosen by
 `nibblyNewsImageCount($post)`) and `comments: false` (closes the comments of this post; `includes/comments.php`
@@ -2593,7 +2619,7 @@ refuses submissions). Helpers in `includes/news-helper.php`:
 - `nibblyNewsSanitizeBlocks($blocks)` cleans a saved block list (known types only, sanitized HTML).
 
 `includes/news-post.php` marks editable fields with `data-news-field` (`title`, `subtitle`,
-`excerpt`, `photoCredit`, `cover`, `author`, legacy `content`) and block lists with `data-news-blocks="sections|aside"`;
+`excerpt`, `photoCredit`, `author`, legacy `content`) and block lists with `data-news-blocks="sections|aside"`;
 a site's `{lang}/news-post.php` keeps those hooks to stay editable. Every save of a post keeps the
 previous JSON in `backups/` (`list-news-backups`, `load-news-backup`, `restore-news-backup`,
 `delete-news-backup`); the dashboard shows them in the backups panel at the bottom of the sidebar.

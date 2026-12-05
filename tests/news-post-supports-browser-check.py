@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable fixture: the news editor offers only what the post template declares."""
+"""Disposable fixture: the news editor offers what the post template and the site declare."""
 import os
 import subprocess
 import tempfile
@@ -27,7 +27,15 @@ with tempfile.TemporaryDirectory(prefix='nibbly-post-supports-') as folder:
         (site.root / 'en/news-post.php').write_text("<?php include __DIR__ . '/../includes/news-post.php';\n")
         check('site')
         (site.root / 'includes/site-news.php').write_text(
-            "<?php return ['post' => ['supports' => ['aside' => true, 'imageLayouts' => ['column', 'full']]]];\n")
+            "<?php return ['post' => ['supports' => ['aside' => true, 'imageLayouts' => ['column', 'full']], 'fields' => ["
+            "['key' => 'cover', 'type' => 'image', 'label' => ['en' => 'Issue cover'], 'fields' => [['key' => 'label', 'label' => 'Issue']]],"
+            " ['key' => 'issue', 'label' => 'Issue']]]];\n")
+        # The site template shows its cover, marked for the Visual Editor
+        (site.root / 'en/news-post.php').write_text(
+            "<?php ob_start(); include __DIR__ . '/../includes/news-post.php'; $html = ob_get_clean();\n"
+            "$cover = '<figure class=\"site-cover site-cover--empty\"><img data-news-field=\"cover\" width=\"80\" height=\"80\" src=\"'"
+            " . htmlspecialchars((string)($post['cover']['src'] ?? '')) . '\" alt=\"\"></figure>';\n"
+            "echo str_replace('<header class=\"news-post-page__header\">', $cover . '<header class=\"news-post-page__header\">', $html);\n")
         check('declared')
     finally:
         site.close()

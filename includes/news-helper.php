@@ -197,7 +197,7 @@ function nibblyNewsAllPosts(bool $fresh = false): array {
 
 /** Fields of the post index: enough to find, filter, sort, link and list posts, never their text. */
 const NIBBLY_NEWS_INDEX_FIELDS = ['id', 'slug', 'lang', 'title', 'subtitle', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageAlt',
-    'imageCaption', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
+    'imageCaption', 'imageLayout', 'photoCredit', 'sidebar', 'categories', 'tags', 'flags', 'hidden', 'comments',
     'wpId', 'lastModified', 'seo', 'published', 'status'];
 
 /**
@@ -218,7 +218,8 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         $maxMtime = max($maxMtime, (int)@filemtime($file));
         $bytes += (int)@filesize($file);
     }
-    $signature = sha1(implode(',', NIBBLY_NEWS_INDEX_FIELDS)) . ':' . count($files) . ':' . $maxMtime . ':' . $bytes;
+    $indexFields = array_merge(NIBBLY_NEWS_INDEX_FIELDS, array_column(nibblyNewsPostFields(), 'key'));
+    $signature = sha1(implode(',', $indexFields)) . ':' . count($files) . ':' . $maxMtime . ':' . $bytes;
 
     $cachePath = $dir . '.index-cache.json';
     $hasCacheFile = is_file($cachePath);
@@ -228,7 +229,7 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         return $cache = $stored['posts'];
     }
     $posts = [];
-    $fields = array_flip(NIBBLY_NEWS_INDEX_FIELDS);
+    $fields = array_flip($indexFields);
     foreach ($files as $file) {
         $post = json_decode((string)file_get_contents($file), true);
         if (!is_array($post)) continue;
@@ -767,18 +768,23 @@ function nibblyNewsRenderBlocks(array $blocks, string $field = ''): string {
     return $html;
 }
 
-/**
- * Block lists of a post ("sections", "aside") as saved by the editor: only registered block types,
- * plain keys, "content" as sanitized HTML, other strings without tags, paths local or absolute http(s).
- */
+/** Declarations of includes/site-news.php: what the site adds to posts ("post" => [...]). */
+function nibblyNewsSiteDeclarations(): array {
+    static $post = null;
+    if ($post !== null) return $post;
+    $file = __DIR__ . '/site-news.php';
+    $site = is_file($file) ? (static fn() => require $file)() : null;
+    return $post = is_array($site) && is_array($site['post'] ?? null) ? $site['post'] : [];
+}
+
 /**
  * What the post template in use can show, so the editors offer nothing without effect.
  *
- * The core template (includes/news-post.php) shows the side column, the cover and both
- * title image layouts. A site template ({lang}/news-post.php) starts with none of them
- * and lists what it implements in includes/site-news.php:
+ * The core template (includes/news-post.php) shows the side column and both title image
+ * layouts. A site template ({lang}/news-post.php) starts with none of them and lists what
+ * it implements in includes/site-news.php:
  *
- *   return ['post' => ['supports' => ['aside' => true, 'cover' => false, 'imageLayouts' => ['column', 'full']]]];
+ *   return ['post' => ['supports' => ['aside' => true, 'imageLayouts' => ['column', 'full']]]];
  *
  * Hiding the title image is always possible. Stored values are never changed by this.
  */
@@ -788,20 +794,89 @@ function nibblyNewsPostSupports(): array {
     $siteTemplates = array_filter(glob(dirname(__DIR__) . '/*/news-post.php') ?: [],
         static fn(string $file): bool => (bool)preg_match('/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/', basename(dirname($file))));
     $supports = $siteTemplates
-        ? ['aside' => false, 'cover' => false, 'imageLayouts' => []]
-        : ['aside' => true, 'cover' => true, 'imageLayouts' => ['column', 'full']];
-    $file = __DIR__ . '/site-news.php';
-    $site = is_file($file) ? (static fn() => require $file)() : null;
-    $declared = is_array($site) && is_array($site['post']['supports'] ?? null) ? $site['post']['supports'] : [];
-    foreach (['aside', 'cover'] as $key) {
-        if (array_key_exists($key, $declared)) $supports[$key] = (bool)$declared[$key];
-    }
+        ? ['aside' => false, 'imageLayouts' => []]
+        : ['aside' => true, 'imageLayouts' => ['column', 'full']];
+    $declared = is_array(nibblyNewsSiteDeclarations()['supports'] ?? null) ? nibblyNewsSiteDeclarations()['supports'] : [];
+    if (array_key_exists('aside', $declared)) $supports['aside'] = (bool)$declared['aside'];
     if (is_array($declared['imageLayouts'] ?? null)) {
         $supports['imageLayouts'] = array_values(array_intersect(['column', 'full'], $declared['imageLayouts']));
     }
     return $supports;
 }
 
+/**
+ * Post fields of the site: data its own post template ({lang}/news-post.php) shows and the
+ * core does not know, e.g. the cover of the magazine issue a text appeared in. Declared in
+ * includes/site-news.php:
+ *
+ *   return ['post' => ['fields' => [
+ *       ['key' => 'cover', 'type' => 'image', 'label' => ['en' => 'Issue cover', 'de' => 'Cover der Ausgabe'],
+ *        'fields' => [['key' => 'label', 'label' => 'Issue', 'placeholder' => '2/2026'], ['key' => 'alt', 'label' => 'Alt text']]],
+ *       ['key' => 'issue', 'type' => 'text', 'label' => 'Issue'],
+ *   ]]];
+ *
+ * "image" is stored as {src, ...text sub-fields} (absent while no image is chosen), "text" as a
+ * string. A label is a string or a map of language => string. The dashboard shows one panel per
+ * field, the post index carries the values, and the visual editor opens the media library on a
+ * click on the element the template marks with data-news-field="<key>".
+ * Returns the valid declarations: [['key', 'type', 'label', 'placeholder', 'fields' => [...]], ...].
+ */
+function nibblyNewsPostFields(): array {
+    static $fields = null;
+    if ($fields !== null) return $fields;
+    $fields = [];
+    $reserved = array_merge(NIBBLY_NEWS_INDEX_FIELDS, ['content', 'sections', 'aside', 'url', 'revision']);
+    $text = static function (array $row, string $key) {
+        $label = $row['label'] ?? $key;
+        if (is_array($label)) $label = array_filter(array_map(static fn($v) => is_string($v) ? trim(strip_tags($v)) : '', $label));
+        else $label = trim(strip_tags((string)$label));
+        return ['key' => $key, 'label' => $label ?: $key, 'placeholder' => trim(strip_tags((string)($row['placeholder'] ?? '')))];
+    };
+    $valid = static fn($key): bool => is_string($key) && (bool)preg_match('/^[a-z][a-zA-Z0-9]{0,40}$/', $key);
+    foreach ((array)(nibblyNewsSiteDeclarations()['fields'] ?? []) as $row) {
+        $key = is_array($row) ? ($row['key'] ?? '') : '';
+        if (!$valid($key) || in_array($key, $reserved, true) || isset($fields[$key])) continue;
+        $type = ($row['type'] ?? 'text') === 'image' ? 'image' : 'text';
+        $field = $text($row, $key) + ['type' => $type, 'fields' => []];
+        if ($type === 'image') {
+            foreach ((array)($row['fields'] ?? []) as $sub) {
+                $subKey = is_array($sub) ? ($sub['key'] ?? '') : '';
+                if (!$valid($subKey) || $subKey === 'src' || isset($field['fields'][$subKey])) continue;
+                $field['fields'][$subKey] = $text($sub, $subKey);
+            }
+            $field['fields'] = array_values($field['fields']);
+        }
+        $fields[$key] = $field;
+    }
+    return $fields = array_values($fields);
+}
+
+/** Values of the declared site post fields in $post, cleaned for saving; empty ones are left out. */
+function nibblyNewsSanitizeSiteFields(array $post): array {
+    $clean = [];
+    foreach (nibblyNewsPostFields() as $field) {
+        $value = $post[$field['key']] ?? null;
+        if ($field['type'] === 'text') {
+            $value = is_scalar($value) ? trim(strip_tags((string)$value)) : '';
+            if ($value !== '') $clean[$field['key']] = $value;
+            continue;
+        }
+        $src = is_array($value) ? trim((string)($value['src'] ?? '')) : '';
+        // Images come from the media library
+        if ($src === '' || !preg_match('#^/?assets/[^\s"<>]+$#', $src)) continue;
+        $row = ['src' => '/' . ltrim($src, '/')];
+        foreach ($field['fields'] as $sub) {
+            $row[$sub['key']] = is_scalar($value[$sub['key']] ?? null) ? trim(strip_tags((string)$value[$sub['key']])) : '';
+        }
+        $clean[$field['key']] = $row;
+    }
+    return $clean;
+}
+
+/**
+ * Block lists of a post ("sections", "aside") as saved by the editor: only registered block types,
+ * plain keys, "content" as sanitized HTML, other strings without tags, paths local or absolute http(s).
+ */
 function nibblyNewsSanitizeBlocks($blocks): array {
     if (!is_array($blocks)) return [];
     if (!function_exists('getBlockTypes')) require_once __DIR__ . '/content-loader.php';

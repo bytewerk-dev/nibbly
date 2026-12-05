@@ -370,15 +370,11 @@ switch ($action) {
                 'hidden' => !empty($post['hidden']),
                 'lastModified' => date('c'),
             ];
-            // Cover image (shown in the sidebar, e.g. the issue of a magazine) and the sidebar switch
-            $cover = is_array($post['cover'] ?? null) ? $post['cover'] : [];
-            $coverSrc = trim((string)($cover['src'] ?? ''));
-            if ($coverSrc !== '' && preg_match('#^/?assets/[^\s"<>]+$#', $coverSrc)) {
-                $sanitized['cover'] = [
-                    'src' => '/' . ltrim($coverSrc, '/'),
-                    'alt' => trim(strip_tags((string)($cover['alt'] ?? ''))),
-                    'label' => trim(strip_tags((string)($cover['label'] ?? ''))),
-                ];
+            // Post fields the site declares in includes/site-news.php (e.g. an issue cover)
+            $sanitized += nibblyNewsSanitizeSiteFields($post);
+            // "cover" was a core field up to 2.16; a site that has not declared it yet keeps what is stored
+            if (is_array($existingPost) && is_array($existingPost['cover'] ?? null) && !in_array('cover', array_column(nibblyNewsPostFields(), 'key'), true)) {
+                $sanitized['cover'] = $existingPost['cover'];
             }
             if (!empty($post['sidebar'])) {
                 $sanitized['sidebar'] = true;
@@ -388,7 +384,7 @@ switch ($action) {
                 $sanitized['comments'] = false;
             }
             // Block lists: "sections" is the body of a post built from blocks (it replaces the "content"
-            // string, in its place), "aside" the sidebar below cover and excerpt
+            // string, in its place), "aside" the sidebar below the excerpt
             if (is_array($post['sections'] ?? null)) {
                 $ordered = [];
                 foreach ($sanitized as $key => $value) {

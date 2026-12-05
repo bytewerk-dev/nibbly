@@ -807,6 +807,7 @@ if (trim($_footerSummaryHtml) === '') {
     window.NB_LANG = <?php echo json_encode(array_merge(tAll(), tEditorAll()), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     <?php require_once __DIR__ . '/news-helper.php'; ?>
     window.__cmsNewsPostSupports = <?php echo json_encode(nibblyNewsPostSupports(), JSON_HEX_TAG); ?>;
+    window.__cmsNewsPostFields = <?php echo json_encode(nibblyNewsPostFields(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_MENUS = <?php echo json_encode(getMenuRegistry()['menus'] ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_AVAILABLE_ICONS = <?php echo json_encode(function_exists('getAvailableIconsRendered') ? getAvailableIconsRendered() : [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_ICON_PLAYBACK_MODES = <?php echo json_encode(function_exists('nibblyIconPlaybackModes') ? nibblyIconPlaybackModes() : [], JSON_HEX_TAG); ?>;

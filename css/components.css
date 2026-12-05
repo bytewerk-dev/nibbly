@@ -1335,7 +1335,7 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
     }
 }
 
-/* Sidebar (cover, excerpt, "aside" blocks): below the header on narrow screens, a sticky right
+/* Sidebar (excerpt, "aside" blocks): below the header on narrow screens, a sticky right
    column from 64rem; the post grows to make room */
 .news-post-page--aside {
     max-width: 70rem;
@@ -1345,42 +1345,6 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--spacing-md);
-}
-
-.news-post-page__aside {
-    display: grid;
-    grid-template-columns: minmax(7.2rem, 9.6rem) minmax(0, 1fr);
-    column-gap: 1.25rem;
-    align-items: start;
-}
-
-.news-post-page__cover {
-    margin: 0;
-}
-
-.news-post-page__cover a {
-    display: block;
-}
-
-.news-post-page__cover img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--color-border-dark);
-    border-radius: 4px;
-}
-
-.news-post-page__cover--empty img {
-    opacity: 0.5;
-}
-
-.news-post-page__cover figcaption {
-    margin-top: 0.6rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-accent);
 }
 
 .news-post-page__aside-excerpt {
@@ -1398,7 +1362,6 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 }
 
 .news-post-page__aside-blocks {
-    grid-column: 1 / -1;
     margin-top: var(--spacing-md);
     font-size: 0.98rem;
     color: var(--color-text-on-dark);
@@ -1430,13 +1393,8 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
     .news-post-page__aside {
         grid-column: 2;
         grid-row: 1;
-        display: block;
         position: sticky;
         top: 1.5rem;
-    }
-
-    .news-post-page__aside-excerpt {
-        margin-top: var(--spacing-md);
     }
 }
 
@@ -1496,10 +1454,6 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 
 [data-theme="light"] .news-post-page__aside-blocks {
     color: var(--color-text);
-}
-
-[data-theme="light"] .news-post-page__cover img {
-    border-color: var(--color-border);
 }
 
 

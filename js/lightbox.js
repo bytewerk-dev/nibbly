@@ -1,6 +1,6 @@
 /**
- * Nibbly lightbox: image links marked with data-lightbox (image and gallery blocks, the cover of a
- * post, the gallery grid) open in an overlay instead of leaving the page. Links of the same
+ * Nibbly lightbox: image links marked with data-lightbox (image and gallery blocks, the
+ * gallery grid) open in an overlay instead of leaving the page. Links of the same
  * data-lightbox value form a group with previous/next. Not active while the inline editor is on
  * (body.edit-mode-active), where a click on the image opens the media library instead.
  */

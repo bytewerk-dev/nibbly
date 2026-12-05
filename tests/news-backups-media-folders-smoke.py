@@ -11,9 +11,14 @@ with tempfile.TemporaryDirectory(prefix='nibbly-news-backups-') as folder:
         client = Client(site).login('admin')
         backups = site.root / 'backups'
 
-        # --- posts built from blocks: first save keeps no backup, every further save one
+        # --- posts built from blocks: first save keeps no backup, every further save one.
+        # "cover" and "issue" are post fields of the site; "undeclared" is dropped.
+        (site.root / 'includes/site-news.php').write_text(
+            "<?php return ['post' => ['fields' => [['key' => 'cover', 'type' => 'image', 'fields' => [['key' => 'alt'], ['key' => 'label']]],"
+            " ['key' => 'issue'], ['key' => 'title', 'type' => 'image']]]];\n")
         post = {'title': 'Block post', 'date': '2026-10-31', 'slug': 'block-post', 'subtitle': '<b>Kicker</b>',
-                'cover': {'src': 'assets/images/favicon.svg', 'alt': 'Cover', 'label': 'Issue 2/2026'},
+                'cover': {'src': 'assets/images/favicon.svg', 'alt': 'Cover', 'label': '<i>Issue 2/2026</i>', 'extra': 'x'},
+                'issue': ' <b>2/2026</b> ', 'undeclared': 'x',
                 'sidebar': True, 'comments': False, 'imageLayout': 'full',
                 'sections': [{'type': 'text', 'content': '<p onclick="x()">One</p>', 'style': 'highlight'},
                              {'type': 'gallery', 'layout': 'grid', 'images': [{'src': '/assets/images/a.webp'}]},
@@ -24,6 +29,21 @@ with tempfile.TemporaryDirectory(prefix='nibbly-news-backups-') as folder:
         data = saved['data']
         assert data['id'] == '2026-10-31-block-post' and data['subtitle'] == 'Kicker', data
         assert data['cover'] == {'src': '/assets/images/favicon.svg', 'alt': 'Cover', 'label': 'Issue 2/2026'}, data['cover']
+        assert data['issue'] == '2/2026' and 'undeclared' not in data and data['title'] == 'Block post', data
+        # "cover" was a core field once: without a declaration a stored one survives a save, a new one is not accepted
+        declaration = site.root / 'includes/site-news.php'
+        declared = declaration.read_text()
+        legacy = {'title': 'Legacy cover', 'date': '2026-10-30', 'slug': 'legacy-cover', 'content': '<p>Text</p>',
+                  'cover': {'src': '/assets/images/favicon.svg', 'alt': '', 'label': '1/2026'}}
+        assert client.api('save-news', post=json.dumps(legacy))[1]['data']['cover']['label'] == '1/2026'
+        declaration.unlink()
+        kept = client.api('save-news', post=json.dumps({**legacy, 'id': '2026-10-30-legacy-cover', 'cover': None, 'title': 'Legacy cover 2'}))[1]
+        assert kept['success'] and kept['data']['cover']['label'] == '1/2026' and kept['data']['title'] == 'Legacy cover 2', kept
+        fresh = client.api('save-news', post=json.dumps({**legacy, 'slug': 'no-cover', 'title': 'No cover'}))[1]
+        assert fresh['success'] and 'cover' not in fresh['data'], fresh
+        for leftover in [*(site.root / 'content/news').glob('2026-10-30-*.json'), *backups.rglob('*2026-10-30-*')]:
+            leftover.unlink()
+        declaration.write_text(declared)
         assert data['sidebar'] is True and data['comments'] is False and data['imageLayout'] == 'full'
         assert 'content' not in data and [b['type'] for b in data['sections']] == ['text', 'gallery'], data
         assert 'onclick' not in data['sections'][0]['content'] and data['sections'][0]['style'] == 'highlight'

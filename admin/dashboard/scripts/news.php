@@ -25,6 +25,50 @@
     <?php require_once dirname(__DIR__, 3) . '/includes/news-helper.php'; ?>
     // What the post template can show (includes/site-news.php for site templates)
     const NEWS_POST_SUPPORTS = <?php echo json_encode(nibblyNewsPostSupports(), JSON_HEX_TAG); ?>;
+    // Post fields of the site (includes/site-news.php): one panel each below the title image
+    const NEWS_POST_FIELDS = <?php echo json_encode(nibblyNewsPostFields(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    function newsSiteFieldLabel(label) {
+        if (typeof label === 'string') return label;
+        const lang = (document.documentElement.lang || 'en').toLowerCase();
+        return label[lang] || label[lang.split('-')[0]] || label.en || Object.values(label)[0] || '';
+    }
+    function newsSiteFieldPanels(post) {
+        return NEWS_POST_FIELDS.map((field) => {
+            const id = 'newsField_' + field.key;
+            const label = escapeHtml(newsSiteFieldLabel(field.label));
+            const value = post[field.key];
+            if (field.type !== 'image') {
+                return `<section class="nb-page-panel" aria-labelledby="${id}Title">
+                        <h3 id="${id}Title">${label}</h3>
+                        <input type="text" id="${id}" class="editor-input" value="${escapeHtml(typeof value === 'string' ? value : '')}" placeholder="${escapeHtml(field.placeholder)}" autocomplete="off" aria-labelledby="${id}Title">
+                    </section>`;
+            }
+            const image = value && typeof value === 'object' ? value : {};
+            const src = typeof image.src === 'string' ? image.src : '';
+            return `<section class="nb-page-panel" aria-labelledby="${id}Title">
+                        <h3 id="${id}Title">${label}</h3>
+                        <div class="ce-image-preview" id="${id}Preview">
+                            <img src="${src.startsWith('/') ? '..' + escapeHtml(src) : escapeHtml(src)}" alt="" style="${src ? '' : 'display:none;'}">
+                        </div>
+                        <div class="ce-image-input-row">
+                            <input type="text" id="${id}" class="editor-input" value="${escapeHtml(src)}" placeholder="${escapeHtml(field.placeholder || '/assets/images/…')}" aria-labelledby="${id}Title">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="browseImageForField(document.getElementById('${id}'), document.getElementById('${id}Preview'))">${t('btn.browse')}</button>
+                        </div>
+                        ${field.fields.map(sub => `<label for="${id}_${sub.key}" class="ce-field-label">${escapeHtml(newsSiteFieldLabel(sub.label))}</label>
+                        <input type="text" id="${id}_${sub.key}" class="editor-input" value="${escapeHtml(typeof image[sub.key] === 'string' ? image[sub.key] : '')}" placeholder="${escapeHtml(sub.placeholder)}" autocomplete="off">`).join('')}
+                    </section>`;
+        }).join('');
+    }
+    function collectNewsSiteFields(text, forHistory) {
+        const values = {};
+        NEWS_POST_FIELDS.forEach((field) => {
+            const id = 'newsField_' + field.key;
+            if (field.type !== 'image') { values[field.key] = text(id); return; }
+            const src = text(id);
+            values[field.key] = (src || forHistory) ? Object.fromEntries([['src', src], ...field.fields.map(sub => [sub.key, text(id + '_' + sub.key)])]) : null;
+        });
+        return values;
+    }
     let newsViewLang = '<?php echo SITE_LANG_DEFAULT; ?>';
     let newsTrashCount = 0;
     // URL pattern, archive paths, categories and tag names (api load-news-config); shared with the settings panel
@@ -361,7 +405,6 @@
             author: '',
             excerpt: '',
             image: '',
-            cover: null,
             sidebar: false,
             content: '',
             categories: [],
@@ -423,7 +466,6 @@
         const editorRoot = document.getElementById('newsEditorContainer');
         editorRoot.classList.add('nb-writing-view', 'nb-news-writing');
         const imageSrc = post.image ? (post.image.startsWith('/') ? '..' + escapeHtml(post.image) : escapeHtml(post.image)) : '';
-        const cover = post.cover && typeof post.cover === 'object' ? post.cover : {};
         // Without a layout the template implements, the image is only shown or hidden; a stored layout is kept
         const imageLayout = ['full', 'hidden'].includes(post.imageLayout) ? post.imageLayout : 'column';
         const imageLayoutChoices = NEWS_POST_SUPPORTS.imageLayouts.length
@@ -431,7 +473,6 @@
             : [[imageLayout === 'hidden' ? 'column' : imageLayout, 'news.post_image_layout_show']];
         if (imageLayout !== 'hidden' && !imageLayoutChoices.some(([v]) => v === imageLayout)) imageLayoutChoices.push([imageLayout, 'news.post_image_layout_' + imageLayout]);
         imageLayoutChoices.push(['hidden', 'news.post_image_layout_hidden']);
-        const coverSrc = cover.src ? (cover.src.startsWith('/') ? '..' + escapeHtml(cover.src) : escapeHtml(cover.src)) : '';
         const container = document.getElementById('newsEditorForm');
         const toolsButton = editorRoot.querySelector('[data-page-tools]');
         const previousBackups = keepHistory && container.querySelector('#newsBackupsPanel');
@@ -470,6 +511,10 @@
                     <details class="nb-news-aside-panel" id="newsAsidePanel" ${NEWS_POST_SUPPORTS.aside ? '' : 'hidden '}${(keepHistory ? asideOpen : (post.aside || []).length) ? 'open' : ''}>
                         <summary><strong>${escapeHtml(t('news.aside_blocks'))}</strong> <span class="nb-news-aside-count"></span></summary>
                         <p class="form-hint">${escapeHtml(t('news.aside_blocks_hint'))}</p>
+                        <label class="editor-checkbox-label nb-news-sidebar">
+                            <input type="checkbox" id="newsSidebar" ${post.sidebar ? 'checked' : ''}>
+                            <span>${t('news.post_sidebar')}</span>
+                        </label>
                         <div class="nb-news-blocks nb-news-blocks--aside" id="newsBlocks-aside" data-field="aside" aria-label="${escapeHtml(t('news.aside_blocks'))}"></div>
                         <div class="nb-news-blocks-add" id="newsBlocksAdd-aside"></div>
                     </details>
@@ -556,29 +601,7 @@
                         </label>
                         ${AI_FEATURES_ENABLED ? `<p class="ai-field-hint"${dashboardAiImageUsable ? '' : ' hidden'}>${t('ai.image_field_hint')} <button type="button" class="btn btn-secondary btn-sm" onclick="openAiImageGenerator(getNewsImagePrompt(), '16:9')">${t('ai.open_image_generator')}</button></p>` : ''}
                     </section>
-                    <section class="nb-page-panel" aria-labelledby="newsCoverTitle" ${NEWS_POST_SUPPORTS.cover || NEWS_POST_SUPPORTS.aside ? '' : 'hidden'}>
-                        <h3 id="newsCoverTitle">${t(NEWS_POST_SUPPORTS.cover ? 'news.post_cover' : 'news.aside_blocks')}</h3>
-                        <div ${NEWS_POST_SUPPORTS.cover ? '' : 'hidden'}>
-                        <div class="ce-image-preview" id="newsCoverPreview">
-                            <img src="${coverSrc}" alt="" style="${cover.src ? '' : 'display:none;'}">
-                        </div>
-                        <div class="ce-image-input-row">
-                            <input type="text" id="newsCover" class="editor-input" value="${escapeHtml(cover.src || '')}" placeholder="/assets/images/cover.webp" aria-labelledby="newsCoverTitle">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="browseNewsCover()">${t('btn.browse')}</button>
-                        </div>
-                        <label for="newsCoverLabel" class="ce-field-label">${t('news.post_cover_label')}</label>
-                        <input type="text" id="newsCoverLabel" class="editor-input" value="${escapeHtml(cover.label || '')}" placeholder="2/2026" autocomplete="off">
-                        <label for="newsCoverAlt" class="ce-field-label">${t('news.post_cover_alt')}</label>
-                        <input type="text" id="newsCoverAlt" class="editor-input" value="${escapeHtml(cover.alt || '')}" autocomplete="off">
-                        </div>
-                        <div ${NEWS_POST_SUPPORTS.aside ? '' : 'hidden'}>
-                        <label class="editor-checkbox-label nb-news-sidebar">
-                            <input type="checkbox" id="newsSidebar" ${post.sidebar ? 'checked' : ''}>
-                            <span>${t('news.post_sidebar')}</span>
-                        </label>
-                        <small class="form-hint">${escapeHtml(t(NEWS_POST_SUPPORTS.cover ? 'news.post_sidebar_hint' : 'news.aside_blocks_hint'))}</small>
-                        </div>
-                    </section>
+                    ${newsSiteFieldPanels(post)}
                     <section class="nb-page-panel nb-backups-panel" id="newsBackupsPanel" aria-labelledby="newsBackupsTitle" ${editingPostId ? '' : 'hidden'}>
                         <h3 id="newsBackupsTitle">${escapeHtml(t('backups.title'))}</h3>
                         <div class="backup-list" id="newsBackupList"></div>
@@ -798,7 +821,7 @@
     }
 
     // ------------------------------------------------------------
-    // Blocks of a post: "sections" (reading column) and "aside" (sidebar below cover and excerpt).
+    // Blocks of a post: "sections" (reading column) and "aside" (sidebar below the excerpt).
     // Same block types and field markup as pages (window.BlockTypeRegistry, sectionFieldsHtml in
     // scripts/media.php); the image block carries the figure options (width, align, credit, lightbox)
     // rendered by includes/block-renderers/image.php.
@@ -1195,12 +1218,6 @@
         browseImageForField(inputEl, previewEl);
     }
 
-    function browseNewsCover() {
-        const inputEl = document.getElementById('newsCover');
-        const previewEl = document.getElementById('newsCoverPreview');
-        browseImageForField(inputEl, previewEl);
-    }
-
     function cancelPostEditor() {
         editingPostId = null;
         editingPost = null;
@@ -1213,7 +1230,8 @@
 
     // The post as it stands in the editor; also compared with newsSavedState to spot unsaved changes
     // Keys the form edits; everything else of the loaded record (imageAlt, wpId, ...) is passed through
-    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'cover', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision'];
+    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
+        ...NEWS_POST_FIELDS.map(field => field.key)];
 
     // A history snapshot also keeps unfinished input, e.g. a trailing comma in the tag field.
     function collectNewsPost(forHistory = false) {
@@ -1225,7 +1243,6 @@
         Object.keys(editingPost || {}).forEach((key) => {
             if (!NEWS_FORM_KEYS.includes(key)) extras[key] = editingPost[key];
         });
-        const coverSrc = text('newsCover');
         return {
             ...extras,
             id: editingPostId || '',
@@ -1240,11 +1257,7 @@
             image: text('newsImage'),
             imageLayout: document.getElementById('newsImageLayout')?.value || 'column',
             photoCredit: text('newsPhotoCredit'),
-            cover: (coverSrc || forHistory) ? {
-                src: coverSrc,
-                alt: text('newsCoverAlt'),
-                label: text('newsCoverLabel')
-            } : null,
+            ...collectNewsSiteFields(text, forHistory),
             sidebar: !!document.getElementById('newsSidebar')?.checked,
             sections: JSON.parse(JSON.stringify(collectNewsBlocks('sections', forHistory))),
             aside: JSON.parse(JSON.stringify(collectNewsBlocks('aside', forHistory))),

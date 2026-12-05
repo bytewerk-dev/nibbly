@@ -135,7 +135,6 @@ However, **missing fields are auto-generated**: when an admin visits a page, any
   "seo": { "title": "", "description": "" },
   "hidden": false,
   "subtitle": "Kicker above the title",
-  "cover": { "src": "assets/images/cover.webp", "alt": "", "label": "Issue 2/2026" },
   "sidebar": false,
   "imageLayout": "column",
   "comments": true,
@@ -148,8 +147,8 @@ The post is addressed by `slug` (file name and `id` are storage details). `categ
 `content/news-categories.json`, `tags` free slugs (names in `content/news-tags.json`), `flags` internal
 markers; `seo` is optional. The body is either one HTML string `content` (older posts) or the block
 list `sections` (block types as on pages, plus `gallery`); `aside` holds the sidebar blocks.
-`subtitle` is the kicker (cards, timeline, post page), `cover` the sidebar image with a label,
-`sidebar` shows the sidebar without a cover, `imageLayout` places the title image (`column`, `full`,
+`subtitle` is the kicker (cards, timeline, post page), `sidebar` shows the sidebar (with the
+excerpt) even without `aside` blocks, `imageLayout` places the title image (`column`, `full`,
 `hidden`), `comments: false` closes the comments of this post. `nibblyNewsBodyHtml()` returns the
 body of either form, `nibblyNewsRenderBlocks()` renders a block list, `nibblyNewsSanitizeBlocks()`
 cleans one on save. Text block styles come from `includes/text-styles.php` merged with
@@ -919,7 +918,7 @@ Full-site backups are created by `includes/backup-helper.php` and can be run fro
 | `load-news-post` | GET | Load one post for the editor |
 | `load-news-config` | GET | News settings, categories, tag names and counts |
 | `save-news-categories` | POST | Store the category list (admin) |
-| `save-news` | POST | Create or update news post (`content` or `sections`/`aside` blocks, `subtitle`, `cover`, `sidebar`, `imageLayout`, `comments`) |
+| `save-news` | POST | Create or update news post (`content` or `sections`/`aside` blocks, `subtitle`, `sidebar`, `imageLayout`, `comments`, post fields declared in `includes/site-news.php`) |
 | `toggle-news-status` | POST | Show/hide news post |
 | `trash-news` | POST | Move a post to `content/news-trash/` |
 | `list-news-trash` | GET | List trashed posts |
