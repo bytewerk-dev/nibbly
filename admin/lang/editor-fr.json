@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Image de couverture masquée dans l’article (aperçus uniquement)",
     "video.load_youtube": "Charger la vidéo YouTube",
     "video.youtube_notice": "Aucune donnée n’est envoyée à YouTube avant que vous ne cliquiez pour charger la vidéo.",
-    "video.preview_hint": "Saisissez un ID de vidéo YouTube valide pour l’aperçu."
+    "video.preview_hint": "Saisissez une adresse YouTube ou Vimeo, ou un ID de vidéo, pour l’aperçu."
 }

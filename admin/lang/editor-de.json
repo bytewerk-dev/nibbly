@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Titelbild nicht im Beitrag (nur in Vorschauen)",
     "video.load_youtube": "YouTube-Video laden",
     "video.youtube_notice": "Erst beim Anklicken werden Daten an YouTube übertragen.",
-    "video.preview_hint": "Gültige YouTube-Video-ID für die Vorschau eingeben."
+    "video.preview_hint": "Gültige YouTube- oder Vimeo-Adresse bzw. Video-ID für die Vorschau eingeben."
 }

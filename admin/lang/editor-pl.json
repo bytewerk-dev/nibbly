@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Bez obrazu okładki we wpisie (tylko w podglądach)",
     "video.load_youtube": "Wczytaj wideo z YouTube",
     "video.youtube_notice": "Dane są przesyłane do YouTube dopiero po kliknięciu w celu wczytania wideo.",
-    "video.preview_hint": "Wpisz prawidłowe ID wideo z YouTube, aby zobaczyć podgląd."
+    "video.preview_hint": "Wpisz adres YouTube lub Vimeo albo ID wideo, aby zobaczyć podgląd."
 }

@@ -215,6 +215,7 @@ Add a new content section to an existing page.
 | `card` | `title`, `content` |
 | `youtube` | `videoId` |
 | `soundcloud` | `trackId` |
+| `embed` | `url` |
 | `audio` | `src` |
 | `divider` | *(none)* |
 | `spacer` | `height` (sm/md/lg/xl) |

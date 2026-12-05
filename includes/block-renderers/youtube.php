@@ -10,12 +10,14 @@ $html = '';
 $title = $section['title'] ?? '';
 
 require_once dirname(__DIR__) . '/video-helper.php';
-$videoId = trim((string)($section['videoId'] ?? ''));
-if (preg_match('/\A[A-Za-z0-9_-]{11}\z/D', $videoId)) {
-    $html .= nibblyVideoPlaceholder('https://www.youtube-nocookie.com/embed/' . $videoId, $title);
+$embedSrc = nibblyResolveVideoEmbedUrl((string)($section['videoId'] ?? ''));
+// The placeholder checks the resolved address once more; an ID of the wrong length yields nothing.
+$placeholder = $embedSrc !== '' ? nibblyVideoPlaceholder($embedSrc, $title) : '';
+if ($placeholder !== '') {
+    $html .= $placeholder;
 } elseif ($editable) {
     $html .= '<div class="video-container video-container-placeholder">' . "\n";
-    $html .= '    <span class="placeholder-text">Enter YouTube Video ID</span>' . "\n";
+    $html .= '    <span class="placeholder-text">Enter YouTube or Vimeo URL / ID</span>' . "\n";
     $html .= '</div>' . "\n";
 }
 

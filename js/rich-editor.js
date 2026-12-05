@@ -117,6 +117,7 @@
     function cleanHtml(html) {
         const template = document.createElement('template');
         template.innerHTML = html;
+        window.NbBlockDetect?.preserveEmbeds(template.content);
         const clean = parent => [...parent.childNodes].forEach(node => {
             if (node.nodeType === 8) return node.remove();
             if (node.nodeType !== 1) return;
@@ -644,6 +645,8 @@
             }
         });
         source.addEventListener('input', () => review?.update());
+
+        window.NbBlockDetect?.dashboard(field, source, [toolbar, codeBar.bar]);
 
         // Hosts that fill the field later (the inline editor's block dialog) set the value through the API,
         // so the editing surface and the source stay in step

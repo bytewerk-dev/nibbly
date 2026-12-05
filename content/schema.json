@@ -15,7 +15,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["text", "heading", "quote", "list", "image", "card", "youtube", "soundcloud", "audio", "divider", "spacer", "person", "team"]
+          "enum": ["text", "heading", "quote", "list", "image", "card", "youtube", "soundcloud", "embed", "audio", "divider", "spacer", "person", "team"]
         },
         "hidden": {
           "type": "boolean",
@@ -165,7 +165,7 @@
           "properties": {
             "type": { "const": "youtube" },
             "title": { "type": "string", "default": "" },
-            "videoId": { "type": "string", "description": "YouTube video ID (e.g. 'dQw4w9WgXcQ')." }
+            "videoId": { "type": "string", "description": "YouTube video ID (e.g. 'dQw4w9WgXcQ'), or a full YouTube or Vimeo link." }
           },
           "required": ["videoId"]
         }
@@ -182,6 +182,20 @@
             "trackId": { "type": "string", "description": "SoundCloud track ID." }
           },
           "required": ["trackId"]
+        }
+      ]
+    },
+
+    "sectionEmbed": {
+      "allOf": [
+        { "$ref": "#/$defs/sectionBase" },
+        {
+          "properties": {
+            "type": { "const": "embed" },
+            "title": { "type": "string", "default": "" },
+            "url": { "type": "string", "description": "Link to a Spotify track, album, playlist, artist, episode or show, a Mixcloud show or a Dailymotion video." }
+          },
+          "required": ["url"]
         }
       ]
     },
@@ -270,6 +284,7 @@
         { "$ref": "#/$defs/sectionCard" },
         { "$ref": "#/$defs/sectionYoutube" },
         { "$ref": "#/$defs/sectionSoundcloud" },
+        { "$ref": "#/$defs/sectionEmbed" },
         { "$ref": "#/$defs/sectionAudio" },
         { "$ref": "#/$defs/sectionDivider" },
         { "$ref": "#/$defs/sectionSpacer" },

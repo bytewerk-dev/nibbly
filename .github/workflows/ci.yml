@@ -85,6 +85,9 @@ jobs:
       - run: python3 tests/seo-bulk-browser-check.py
       - run: python3 tests/video-activation-check.py
       - run: python3 tests/format-review-browser-check.py
+      - run: node tests/block-detect-check.js
+      - run: python3 tests/block-detect-browser-check.py
+      - run: python3 tests/embed-block-check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -9,6 +9,13 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- **Detect blocks** turns a long imported text block into separate blocks. One click in the text toolbar of the dashboard or the Visual Editor moves images, galleries, videos, players, headings, quotes, lists and dividers into blocks of their own; everything it does not recognise stays in the text, and the step can be undone. Sites register further providers with `NbBlockDetect.register()`.
+- The video block accepts Vimeo links as well as YouTube IDs and links.
+- A new block embeds Spotify, Mixcloud and Dailymotion. Like videos, the player loads only after a click.
+- News posts accept SoundCloud and the new embed block in the dashboard.
+
 ## [2.16.1] — 2026-12-05
 
 ### Added

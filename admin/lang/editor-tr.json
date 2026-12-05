@@ -290,5 +290,5 @@
     "post_image.layout_hidden": "Kapak görseli yazıda yok (yalnızca önizlemelerde)",
     "video.load_youtube": "YouTube videosunu yükle",
     "video.youtube_notice": "Veriler yalnızca videoyu yüklemek için tıkladığınızda YouTube'a gönderilir.",
-    "video.preview_hint": "Önizleme için geçerli bir YouTube video kimliği girin."
+    "video.preview_hint": "Önizleme için bir YouTube veya Vimeo adresi ya da video kimliği girin."
 }
