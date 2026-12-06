@@ -145,6 +145,12 @@ if ($uri === '/sitemap.xml' || $uri === '/robots.txt') {
 require_once $root . '/includes/redirect-helper.php';
 applyRedirects($_SERVER['REQUEST_URI'] ?? '/');
 
+// Load the configuration here, in the global scope. The maintenance check validates an existing
+// session, which would otherwise load config.php inside a function: $SITE_LANGUAGES would then be
+// a local variable, and route.php would no longer know the secondary languages.
+if (is_file($root . '/admin/config.php')) {
+    require_once $root . '/admin/config.php';
+}
 require_once $root . '/includes/access-guard.php';
 nibblyAccessEnforceMaintenance();
 

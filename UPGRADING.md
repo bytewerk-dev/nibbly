@@ -3,6 +3,10 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.17.1 to 2.17.2
+
+Patch release. Deploy the complete core; the only runtime change is `router.php`, the router of PHP's built-in development server. Existing content, configuration, and backups require no migration.
+
 ## Upgrading from 2.17.0 to 2.17.1
 
 Patch release. Deploy the complete core, including the updated handbook chapters under `includes/handbook/`, `includes/ai/nibbly-map.php`, `includes/backup-helper.php`, and all nine dashboard translation files under `admin/lang/`. Existing content, configuration, and backups require no migration.

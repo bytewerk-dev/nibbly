@@ -9,6 +9,12 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.17.2] — 2026-12-06
+
+### Fixed
+
+- Development router (`router.php`): signed-in editors got a 404 for posts and pages of secondary languages on PHP's built-in server. The maintenance check validated the session before the configuration was loaded, so `admin/config.php` was included inside a function and `$SITE_LANGUAGES` never reached the global scope; `route.php` then knew only the primary language. The router now loads the configuration in the global scope first. Apache installations were not affected, because `route.php` loads the configuration itself. Covered by `tests/news-routing-smoke.py`.
+
 ## [2.17.1] — 2026-12-06
 
 ### Changed
