@@ -35,6 +35,15 @@ def seed(site, pattern, archive_base="/news", page_param="page", per_page=5):
     write_json(site.root / "content/news-tags.json", {"tags": {"hosi-wien": "HOSI Wien"}})
 
 
+def check_signed_in_secondary_language(site):
+    """A session must not cost the router its language list: the post of a secondary language stays reachable."""
+    item = post("2026-08-18", "sprach-post", lang="de")
+    write_json(site.root / "content/news" / (item["id"] + "-de.json"), item)
+    for client in (Client(site), Client(site).login()):
+        status, _, body = client.request("/de/news/sprach-post")
+        assert status == 200 and b"Post sprach-post" in body, f"Secondary-language post failed: {status}"
+
+
 def location(headers):
     return urllib.parse.urlsplit(headers.get("Location", "")).path + (("?" + urllib.parse.urlsplit(headers["Location"]).query) if "?" in headers.get("Location", "") else "")
 
@@ -186,6 +195,7 @@ if __name__ == "__main__":
             check_archives(site)
             seed(site, "/news/{slug}")
             check_default_pattern(site)
+            check_signed_in_secondary_language(site)
             seed(site, "/news/{slug}", archive_base="")
             check_archive_off(site)
             seed(site, "/{yyyy}/{mm}/{dd}/{slug}")
@@ -194,4 +204,4 @@ if __name__ == "__main__":
             site.close()
     if args.apache:
         print(site.server_version + "; " + site.php_version)
-    print("PASS news routing: date pattern, wrong date/alias/slash 301s, pages beside posts, archives (category/tag/year/decade), pagination, sitemap, default pattern, archives off, editor API and settings")
+    print("PASS news routing: date pattern, wrong date/alias/slash 301s, pages beside posts, archives (category/tag/year/decade), pagination, sitemap, default pattern, secondary-language post with a session, archives off, editor API and settings")
