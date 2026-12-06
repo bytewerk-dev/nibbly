@@ -39,7 +39,7 @@
   <div><dt>Backup erstellen</dt><dd>Lädt eine ZIP-Datei der ganzen Website herunter und bewahrt eine Kopie auf dem Server auf. Manuell erstellte Backups löscht nibbly nie von selbst.</dd></div>
   <div><dt>Wiederherstellen</dt><dd>Aus einer ZIP-Datei oder einem gespeicherten Backup. <b>Nur Inhalte</b> ersetzt Seiten, Bilder und Vorlagen und lässt Programm und Benutzerkonten in Ruhe. <b>Vollständig</b> ersetzt alles; der aktuelle Stand wird vorher gesichert.</dd></div>
   <div><dt>Automatische Backups</dt><dd>Nach Zeitplan, mit Aufbewahrung (etwa 7 tägliche, 4 wöchentliche, 12 monatliche) und Speichergrenze. Dafür muss der Server regelmäßig einen Aufruf auslösen; die Anleitung dazu steht unter „Cron-Setup“.</dd></div>
-  <div><dt>Externe Ziele</dt><dd>Kopien landen zusätzlich bei Dropbox, Google Drive, OneDrive, auf einem SFTP- oder FTP-Server oder in einem S3-Speicher. So ist ein Backup auch dann sicher, wenn der Server ausfällt.</dd></div>
+  <div><dt>Externe Ziele</dt><dd>Kopien landen zusätzlich bei Dropbox, Google Drive, OneDrive, auf einem SFTP- oder FTP-Server, in einem S3-Speicher oder per WebDAV. So ist ein Backup auch dann sicher, wenn der Server ausfällt.</dd></div>
 </dl>
 <?php echo $hb->note('Vorsicht', 'Ganz unten im Bereich Backup steht „Komplett-Reset“. Er löscht die ganze Website und lässt sich nicht rückgängig machen. Lade vorher ein aktuelles Backup herunter.'); ?>
 <?php endif; ?>

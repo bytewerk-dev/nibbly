@@ -3,6 +3,10 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.17.0 to 2.17.1
+
+Patch release. Deploy the complete core, including the updated handbook chapters under `includes/handbook/`, `includes/ai/nibbly-map.php`, `includes/backup-helper.php`, and all nine dashboard translation files under `admin/lang/`. Existing content, configuration, and backups require no migration.
+
 ## Upgrading from 2.16.1 to 2.17.0
 
 Feature release. Sites on the core post template without issue covers only need step 1. Sites with their own post template, and sites that show an issue cover, have work to do in steps 2 and 3. Content files require no migration.

@@ -9,9 +9,19 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.17.1] — 2026-12-06
+
+### Changed
+
+- Editorial handbook (`includes/handbook/`): updated the German and English chapters for `v2.17.0`, including page drafts and private-page controls in the save box, Page Tools and Undo/Redo in the sidebar, **Detect blocks**, Vimeo/SoundCloud/Spotify/Mixcloud/Dailymotion embeds, post title-image layout names and side-column controls without the removed core issue cover, list min/max item limits, post settings (`Settings → Post settings`), AI image-label language and remembered public theme settings, form filtering/sorting and **Comments & guestbook** moderation, WebDAV remote backups, page history retention defaults, and icon manager field order. Added the `comment` icon to `NibblyHandbook::svg()` and aligned default handbook module flags (`comments`, `newsletter`) with the dashboard.
+- AI dashboard navigation map (`includes/ai/nibbly-map.php`): updated area and settings-tab descriptions for `area_pages`, `area_media`, `area_icons`, `area_backup`, `tab_modules` and `tab_language` to reflect `v2.17.0` capabilities.
+
 ### Fixed
 
+- Content-only backup restore (`includes/backup-helper.php`, `tests/backup-restore-policy-smoke.php`): allow the documented site-owned files `includes/site-media-states.php`, `includes/site-media-hooks.php` and `css/lock.css` in `backupRestoreContentEntryAllowed()`.
+- Dashboard translations (`admin/dashboard.php`, `admin/dashboard/scripts/page-actions.php`, `admin/lang/*.json`): removed the untranslated English suffix in the weak-password warning banner and localized the empty backup-preview notice via `backups.preview_empty` across all 9 dashboard languages (`cs`, `de`, `en`, `es`, `fr`, `it`, `pl`, `pt`, `tr`).
 - Tests: the test server checks PHP files for changes on every request (`opcache.revalidate_freq=0` in `tests/support.py`). Tests that rewrite a PHP file while the server runs could be served the cached previous version for up to two seconds, which made `news-post-supports-browser-check.py` fail now and then and `news-backups-media-folders-smoke.py` fail on sites that already have an `includes/site-news.php`.
+- Tests (`tests/server-lifecycle-smoke.py`): reset inherited `SIGINT`, `SIGTERM` and `SIGHUP` dispositions to `SIG_DFL` at the start of `main()` so spawned test owners do not inherit `SIG_IGN` from non-interactive parent shells.
 
 ## [2.17.0] — 2026-12-05
 

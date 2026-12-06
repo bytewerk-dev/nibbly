@@ -386,6 +386,7 @@
     "backups.title": "Zálohy",
     "backups.no_backups": "Žádné zálohy nejsou k dispozici",
     "backups.view": "Zobrazit",
+    "backups.preview_empty": "V záloze nebyl nalezen žádný obsah.",
     "backups.restore": "Obnovit",
     "backups.delete": "Smazat",
     "toast.saved": "Úspěšně uloženo!",

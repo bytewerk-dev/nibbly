@@ -196,7 +196,7 @@
         var rows = [];
         flattenBackupPreviewFields(data, '', rows);
         if (!rows.length) {
-            return '<div class="backup-preview-modal"><p class="backup-preview-empty">Keine Inhalte im Backup gefunden.</p></div>';
+            return '<div class="backup-preview-modal"><p class="backup-preview-empty">' + escapeHtml(t('backups.preview_empty')) + '</p></div>';
         }
         return '<div class="backup-preview-modal">' + rows.map(function(row) {
             return '<article class="backup-preview-field">' +

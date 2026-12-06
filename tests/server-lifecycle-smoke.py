@@ -114,6 +114,10 @@ def main():
     if os.name != 'posix':
         print('SKIP PHP process groups: requires macOS/Linux')
         return
+    # Reset inherited SIGINT/SIGTERM/SIGHUP dispositions so spawned owners do not inherit SIG_IGN.
+    for sig_name in ('SIGINT', 'SIGTERM', 'SIGHUP'):
+        if hasattr(signal, sig_name):
+            signal.signal(getattr(signal, sig_name), signal.SIG_DFL)
     os.environ['PHP_CLI_SERVER_WORKERS'] = '8'
     os.environ['NIBBLY_TEST_PYTHON'] = sys.executable
     pcntl = subprocess.check_output(['php', '-r', "echo function_exists('pcntl_async_signals') ? 'yes' : 'no';"], text=True) == 'yes'

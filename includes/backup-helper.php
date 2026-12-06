@@ -1640,8 +1640,11 @@ function backupRestoreContentEntryAllowed(string $entry): bool {
         'includes/site-maintenance.php',
         'includes/site-menus.php',
         'includes/site-news.php',
+        'includes/site-media-states.php',
+        'includes/site-media-hooks.php',
         'css/fonts.css',
         'css/website.css',
+        'css/lock.css',
         'js/main.js',
     ], true)) {
         return true;

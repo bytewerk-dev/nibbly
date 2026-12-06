@@ -30,11 +30,11 @@
   <li><span>Enter a <b>title</b>. For a subpage, choose the <b>parent page</b>. Also choose the appropriate <b>content type</b> if several are available. nibbly fills in the <b>slug</b>, the last part of the address, from the title; the resulting address is shown below, such as <code>/services/consulting</code>.</span></li>
   <li><span><?php echo $hb->btn('Create Page', 'primary'); ?>. The new page is publicly reachable right away. Which menu it appears in you set in the Content Editor under <b>Navigation</b><?php if ($hb->module('menus') && $hb->isAdmin): ?> or under <?php echo $hb->ref('menus'); ?><?php endif; ?>.</span></li>
 </ol>
-<?php echo $hb->note('Drafts', 'Pages have no draft status. If a page shouldn’t be public yet, set it to “Private, password protected” in the page settings. Signed-in users still see it without a password.'); ?>
+<?php echo $hb->note('Drafts and private pages', 'Tick <b>Draft</b> under “Save page” to keep a page hidden while it is still being written; in the page list you can filter by ' . $hb->ui('Draft') . '. For published pages protected by a page password, tick <b>Private</b> right next to it. Signed-in users see drafts and private pages without a password.'); ?>
 
 <h3>The Content Editor</h3>
 <div class="hb-prose">
-  <p>The Content Editor shows a page as a form: title and text at the top, the sections below to expand and the description, and at the very bottom, set apart by a line, the SEO fields. On the right are <?php echo $hb->btn('Save', 'primary'); ?>, <?php echo $hb->ui('View'); ?> and the languages, below them section &amp; content type, page image, page settings, access and backups. Changes in the Content Editor apply only after saving.</p>
+  <p>The Content Editor shows a page as a form: title at the top, navigation and breadcrumb collapsible below it, then the sections, the description, and at the very bottom, set apart by a line, the SEO fields. On the right are <?php echo $hb->ui('Page tools…'); ?> and Undo/Redo at the top, then the <b>Save page</b> box with <?php echo $hb->btn('Save', 'primary'); ?>, <?php echo $hb->ui('View'); ?>, the languages, and the <b>Draft</b> and <b>Private</b> options, followed by page image, page settings and backups. Changes in the Content Editor apply only after saving.</p>
 </div>
 <div class="hb-prose">
   <p>The section list on the left collapses with the symbol beside its heading, which gives the fields the full width. Pages with their own template show their field groups instead of sections; fields that allow formatting on the website get the same text toolbar as a text section.</p>
@@ -49,7 +49,7 @@
   <div><dt>Page image</dt><dd>In the sidebar: the page's title image with alt text. It also appears on the overview cards of the parent page.</dd></div>
   <div><dt>Description</dt><dd>Below the sections, ahead of SEO / AEO: the card text on the parent page and the meta description at once. The field takes bold, italic and links, but no paragraphs; <?php echo $hb->ui('Code'); ?> shows the HTML. The meta tags get the plain text.</dd></div>
   <div><dt>Page settings</dt><dd>In the sidebar: the address. <?php echo $hb->ui('Move / rename …'); ?> gives the page a new address or moves it below another page: subpages move along, internal links are rewritten, and the old address redirects permanently to the new one.</dd></div>
-  <div><dt>Access</dt><dd>In the sidebar: <?php echo $hb->ui('Public'); ?> or <?php echo $hb->ui('Private, password protected'); ?> with its own page password and text for the password page.</dd></div>
+  <div><dt>Draft and Private</dt><dd>In the sidebar right under “Save page”: <b>Draft</b> hides unfinished pages from visitors. <b>Private</b> reveals the fields for a page-specific password and the text on the password page.</dd></div>
   <div><dt>SEO / AEO</dt><dd>At the end of the page, below the sections: SEO title, meta description (the text below the link in Google), a short answer for AI search and the image for shared links. The SEO rating at the top shows what's missing.</dd></div>
 </dl>
 
@@ -63,5 +63,5 @@
 
 <h3>SEO rating</h3>
 <div class="hb-prose">
-  <p>The rating next to each page title and in the bar on the website reads <?php echo $hb->ui('SEO looks good'); ?>, <?php echo $hb->ui('Review SEO'); ?> or <?php echo $hb->ui('SEO needs attention'); ?>, with points up to 100. Move the mouse over it on the website to see the list of hints, such as a missing meta description or images without alt text. A click opens the Content Editor.</p>
+  <p>The rating next to each page title and in the bar on the website reads <?php echo $hb->ui('SEO looks good'); ?>, <?php echo $hb->ui('Review SEO'); ?> or <?php echo $hb->ui('SEO needs attention'); ?>, with points up to 100. Move the mouse over it on the website to see the list of hints, such as a missing meta description or images without alt text. A click in the website bar opens the Content Editor; there, clicking the rating opens Page tools at SEO.</p>
 </div>

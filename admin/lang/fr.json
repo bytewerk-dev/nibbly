@@ -386,6 +386,7 @@
     "backups.title": "Sauvegardes",
     "backups.no_backups": "Aucune sauvegarde disponible",
     "backups.view": "Voir",
+    "backups.preview_empty": "Aucun contenu trouvé dans la sauvegarde.",
     "backups.restore": "Restaurer",
     "backups.delete": "Supprimer",
     "toast.saved": "Enregistré avec succès !",

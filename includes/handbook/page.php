@@ -19,7 +19,7 @@ $radius = max(0, min(24, (int)$theme['buttonRadius']));
 $flat = $theme['buttonGlow'] === false;
 
 $modules = array_replace(
-    ['news' => true, 'events' => true, 'people' => true, 'messages' => true, 'menus' => true, 'iconManager' => true, 'ai' => true, 'handbook' => true],
+    ['news' => true, 'events' => true, 'people' => true, 'messages' => true, 'comments' => true, 'menus' => true, 'iconManager' => true, 'ai' => true, 'handbook' => true, 'newsletter' => false],
     is_array($settings['modules'] ?? null) ? $settings['modules'] : []
 );
 $isAdmin = ($_SESSION['admin_role'] ?? 'editor') === 'admin';
