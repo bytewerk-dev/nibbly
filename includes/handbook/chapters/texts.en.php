@@ -14,6 +14,7 @@
   <div><dt>Remove link</dt><dd>Turns the link at the caret or in the selection back into plain text.</dd></div>
   <div><dt>Footnote</dt><dd>Select the text of the note and click the footnote symbol. Visitors see a small number there; the text appears on hover or tap. A second click on an existing footnote turns it back into normal text.</dd></div>
   <div><dt>Split block here</dt><dd>In text blocks of pages and posts: splits the block in two at the caret. The way back is “Merge with next block” in the block’s toolbar. Both save at once and reload the page.</dd></div>
+  <div><dt>Detect blocks</dt><dd>In text blocks of pages and posts: turns recognised headings, quotes, lists, images and audio, video (YouTube / Vimeo), SoundCloud or embed links (Spotify, Mixcloud, Dailymotion) inside one text block into separate blocks on click, leaving all other text in the block untouched.</dd></div>
   <div><dt>Text box style</dt><dd>In text blocks of pages and posts: a menu with the looks your website knows for a text block, for example “Highlight”. It applies to the whole block, not to selected text, and saves at once. Which styles exist is defined by the website in <code>content/text-styles.json</code>.</dd></div>
   <div><dt>Clean formatting</dt><dd>Removes bold, italic and other markup from the selected text.</dd></div>
   <div><dt>&lt;/&gt; HTML</dt><dd>Shows the paragraph as HTML code. Only needed if you know exactly what you're doing.</dd></div>

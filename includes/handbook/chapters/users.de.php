@@ -4,7 +4,7 @@
 </div>
 <div class="hb-cards">
   <div class="hb-card"><h4>Admin</h4><p>Darf alles: auch Menüs, Mediathek, Einstellungen, Benutzer, Backups und Systemstatus.</p></div>
-  <div class="hb-card"><h4>Editor</h4><p>Für die Redaktion: Seiten, News, Termine, Personen und Nachrichten, der Visuelle Editor und Bilder hochladen. Von den Einstellungen nur „Mein Konto“.</p></div>
+  <div class="hb-card"><h4>Editor</h4><p>Für die Redaktion: Seiten, News, Termine, Personen, Nachrichten<?php if ($hb->module('comments')): ?>, Kommentare<?php endif; ?>, der Visuelle Editor und Bilder hochladen. Von den Einstellungen nur „Mein Konto“.</p></div>
 </div>
 <?php echo $hb->shot('users.webp', 'Einstellungen, Bereich Benutzer, mit der Liste der Konten', '<b>Benutzer.</b> Name, E-Mail, Rolle und letzte Anmeldung jedes Kontos.'); ?>
 <h3>Benutzer anlegen</h3>

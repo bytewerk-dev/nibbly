@@ -30,11 +30,11 @@
   <li><span>Gib einen <b>Titel</b> ein. Soll die Seite eine Unterseite werden, wähle die <b>übergeordnete Seite</b>. Wähle auch den passenden <b>Inhaltstyp</b>, falls mehrere angeboten werden. Den <b>Slug</b>, also den letzten Teil der Adresse, füllt nibbly aus dem Titel aus; die fertige Adresse steht darunter, etwa <code>/leistungen/beratung</code>.</span></li>
   <li><span><?php echo $hb->btn('Seite erstellen', 'primary'); ?>. Die neue Seite ist sofort öffentlich erreichbar. In welchem Menü sie erscheint, legst du im Inhaltseditor unter <b>Navigation</b> fest<?php if ($hb->module('menus') && $hb->isAdmin): ?> oder unter <?php echo $hb->ref('menus'); ?><?php endif; ?>.</span></li>
 </ol>
-<?php echo $hb->note('Entwürfe', 'Seiten haben keinen Entwurfsstatus. Soll eine Seite noch nicht öffentlich sein, stell sie in den Seiteneinstellungen auf „Privat, passwortgeschützt“. Angemeldete Benutzer sehen sie trotzdem ohne Passwort.'); ?>
+<?php echo $hb->note('Entwürfe und private Seiten', 'Mit dem Häkchen <b>Entwurf</b> unter „Seite speichern“ bleibt eine Seite unsichtbar, solange sie noch entsteht; in der Liste filterst du nach ' . $hb->ui('Entwurf') . '. Für freigegebene Seiten mit eigenem Passwortschutz nutzt du direkt daneben <b>Privat</b>. Angemeldete Benutzer sehen Entwürfe und private Seiten ohne Passwort.'); ?>
 
 <h3>Der Inhaltseditor</h3>
 <div class="hb-prose">
-  <p>Der Inhaltseditor zeigt eine Seite als Formular: oben Titel und Text, darunter die Abschnitte zum Aufklappen und die Beschreibung, ganz unten, durch eine Linie abgesetzt, die SEO-Felder. Rechts stehen <?php echo $hb->btn('Speichern', 'primary'); ?>, <?php echo $hb->ui('Ansehen'); ?> und die Sprachen, darunter Rubrik &amp; Inhaltstyp, Seitenbild, Seiteneinstellungen, Zugriff und Backups. Änderungen im Inhaltseditor gelten erst nach dem Speichern.</p>
+  <p>Der Inhaltseditor zeigt eine Seite als Formular: oben Titel, darunter zum Aufklappen Navigation und Breadcrumb, dann die Abschnitte, die Beschreibung und ganz unten, durch eine Linie abgesetzt, die SEO-Felder. Rechts stehen oben <?php echo $hb->ui('Seitenwerkzeuge …'); ?> samt Rückgängig/Wiederholen, darunter das Feld <b>Seite speichern</b> mit <?php echo $hb->btn('Speichern', 'primary'); ?>, <?php echo $hb->ui('Ansehen'); ?>, den Sprachen sowie den Optionen <b>Entwurf</b> und <b>Privat</b>, gefolgt von Seitenbild, Seiteneinstellungen und Backups. Änderungen im Inhaltseditor gelten erst nach dem Speichern.</p>
 </div>
 <div class="hb-prose">
   <p>Die Abschnittsliste links klappst du über das Symbol neben ihrer Überschrift ein, dann haben die Felder die volle Breite. Seiten mit eigener Vorlage zeigen statt der Abschnitte ihre Feldgruppen; Felder, die auf der Website Formatierungen erlauben, bekommen dieselbe Textleiste wie ein Textabschnitt.</p>
@@ -49,7 +49,7 @@
   <div><dt>Seitenbild</dt><dd>In der Seitenleiste: das Titelbild der Seite mit Alt-Text. Es erscheint auch auf den Übersichtskarten der übergeordneten Seite.</dd></div>
   <div><dt>Beschreibung</dt><dd>Unter den Abschnitten, vor SEO / AEO: der Kartentext auf der übergeordneten Seite und zugleich die Meta-Beschreibung. Das Feld kennt Fett, Kursiv und Links, aber keine Absätze; über <?php echo $hb->ui('Code'); ?> siehst du das HTML. In den Meta-Angaben landet der reine Text.</dd></div>
   <div><dt>Seiteneinstellungen</dt><dd>In der Seitenleiste: die Adresse. Mit <?php echo $hb->ui('Verschieben / umbenennen …'); ?> gibst du der Seite eine neue Adresse oder hängst sie unter eine andere Seite: Unterseiten ziehen mit, interne Links werden umgeschrieben, und die alte Adresse leitet dauerhaft auf die neue weiter.</dd></div>
-  <div><dt>Zugriff</dt><dd>In der Seitenleiste: <?php echo $hb->ui('Öffentlich'); ?> oder <?php echo $hb->ui('Privat, passwortgeschützt'); ?> mit eigenem Seitenpasswort und Text für die Passwortseite.</dd></div>
+  <div><dt>Entwurf und Privat</dt><dd>In der Seitenleiste direkt unter „Seite speichern“: <b>Entwurf</b> verbirgt unfertige Seiten vor Besuchern. <b>Privat</b> blendet die Felder für das eigene Seitenpasswort und den Hinweistext der Passwortseite ein.</dd></div>
   <div><dt>SEO / AEO</dt><dd>Am Ende der Seite, unter den Abschnitten: SEO-Titel, Meta Description (der Text unter dem Link in Google), eine Kurzantwort für KI-Suchen und das Bild für geteilte Links. Die SEO-Bewertung oben zeigt, was noch fehlt.</dd></div>
 </dl>
 
@@ -63,5 +63,5 @@
 
 <h3>SEO-Bewertung</h3>
 <div class="hb-prose">
-  <p>Die Bewertung neben jedem Seitentitel und in der Leiste auf der Website lautet <?php echo $hb->ui('SEO gut'); ?>, <?php echo $hb->ui('SEO prüfen'); ?> oder <?php echo $hb->ui('SEO kritisch'); ?>, mit Punkten bis 100. Fährst du auf der Website darüber, siehst du die Liste der Hinweise, etwa eine fehlende Meta-Beschreibung oder Bilder ohne Alternativtext. Ein Klick öffnet den Inhaltseditor.</p>
+  <p>Die Bewertung neben jedem Seitentitel und in der Leiste auf der Website lautet <?php echo $hb->ui('SEO gut'); ?>, <?php echo $hb->ui('SEO prüfen'); ?> oder <?php echo $hb->ui('SEO kritisch'); ?>, mit Punkten bis 100. Fährst du auf der Website darüber, siehst du die Liste der Hinweise, etwa eine fehlende Meta-Beschreibung oder Bilder ohne Alternativtext. Ein Klick in der Leiste auf der Website öffnet den Inhaltseditor; dort öffnet ein Klick auf die Bewertung die Seitenwerkzeuge unter „SEO“.</p>
 </div>

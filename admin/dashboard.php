@@ -410,7 +410,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 <strong class="info-banner__title"><?php echo t('security.warning'); ?></strong>
                 <span class="info-banner__body">
                     <?php echo t('security.weak_password'); ?>
-                    <strong><?php echo t('security.change_now'); ?></strong> &mdash; this is a significant security risk.
+                    <strong><?php echo t('security.change_now'); ?>.</strong>
                 </span>
             </span>
             <button type="button" class="info-banner__cta info-banner__cta-button" onclick="switchTab('settings'); document.querySelector('[data-settings-tab=&quot;my-account&quot;]').click(); return false;"><?php echo t('security.change_link'); ?> &rarr;</button>

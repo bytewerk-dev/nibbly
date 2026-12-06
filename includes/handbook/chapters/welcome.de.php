@@ -12,6 +12,7 @@
         $hb->module('events') ? 'Termine' : '',
         $hb->module('people') ? 'Personen' : '',
         $hb->module('messages') ? 'Nachrichten' : '',
+        $hb->module('comments') ? 'Kommentare' : '',
     ]);
     echo $lists ? ', ' . $hb::esc(implode(', ', $lists)) : '';
   ?> und die Einstellungen.</p></div>

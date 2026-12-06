@@ -386,6 +386,7 @@
     "backups.title": "Yedekler",
     "backups.no_backups": "Yedek bulunmuyor",
     "backups.view": "Görüntüle",
+    "backups.preview_empty": "Yedekte içerik bulunamadı.",
     "backups.restore": "Geri Yükle",
     "backups.delete": "Sil",
     "toast.saved": "Başarıyla kaydedildi!",
