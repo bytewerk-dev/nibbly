@@ -217,6 +217,8 @@
     "settings.font_size_default": "Výchozí",
     "settings.font_size_large": "Velké",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "Šířka obsahu (px)",
+    "settings.content_width_hint": "Zadejte 800 až 1400 px. Strom stránek a složky médií mají vlastní sloupec.",
     "settings.density": "Hustota",
     "settings.density_hint": "„Automaticky“ se řídí šířkou okna: kompaktní na malých obrazovkách, vzdušnější na velkých.",
     "settings.density_auto": "Automaticky",

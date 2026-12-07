@@ -217,6 +217,8 @@
     "settings.font_size_default": "Standard",
     "settings.font_size_large": "Groß",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "Inhaltsbreite (px)",
+    "settings.content_width_hint": "800 bis 1400 px. Seitenbaum und Medienordner haben eine eigene Spalte.",
     "settings.density": "Dichte",
     "settings.density_hint": "„Automatisch“ richtet sich nach der Fensterbreite: kompakt auf kleinen, luftiger auf großen Bildschirmen.",
     "settings.density_auto": "Automatisch",

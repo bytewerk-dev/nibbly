@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-legacy-paths-") as folder:
 
         # The dashboard sends every group along with the change of one tab
         settings = load()
+        assert settings["theme"]["contentWidth"] == 1200
         assert settings["favicon"] == "favicon.svg", "the stored value is what the dashboard gets back"
         settings["theme"]["accentColor"] = "#0b5cad"
         settings["theme"]["buttonRadius"] = 12
@@ -44,6 +45,13 @@ with tempfile.TemporaryDirectory(prefix="nibbly-legacy-paths-") as folder:
         assert stored["seo"]["defaultOgImage"] == "not-an-image" and stored["seo"]["siteUrl"] == "example.org", stored["seo"]
 
         # A changed value has to be valid, whatever else is saved
+        for width in (800, 1027, 1400, "full"):
+            assert save({"theme": {"contentWidth": width}})["success"]
+            assert load()["theme"]["contentWidth"] == width
+        for invalid_width in (799, 1401, 900.5, None, "auto", True):
+            assert not save({"theme": {"contentWidth": invalid_width}})["success"]
+            assert load()["theme"]["contentWidth"] == "full"
+
         for group, key, value, message in [
             (None, "favicon", "other.svg", "Invalid favicon path"),
             (None, "favicon", "/assets/images/../../admin/config.php", "Invalid favicon path"),

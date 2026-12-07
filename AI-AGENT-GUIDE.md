@@ -629,6 +629,10 @@ languages.
 
 ## Admin UI Conventions Added in 1.4.x
 
+Use title case for English dashboard navigation and the corresponding view titles
+(for example, **Media Library**, **Post Settings** and **System Status**).
+Use sentence case for help text and notifications.
+
 Recent dashboard work tightened several admin surfaces. Preserve these patterns
 when adding related UI:
 
@@ -669,6 +673,10 @@ them when adding admin UI:
   viewport or the user's "Dichte" setting via `data-density` on `<html>`)
   multiplies spacing and control heights. Do not reintroduce fixed widths for
   the sidebar, topbar or container.
+  Overview content uses the administrator's width setting in
+  `theme.contentWidth` (800–1400 CSS pixels, default 1200, or `"full"`).
+  Apply `--nb-list-content-max` to the content and allow separate space for
+  the page tree or media folders.
 - **One base colour.** `theme.primaryColor` is the base; the stylesheet derives
   primary, hover, tints, the accent (`--nb-accent-base`, overridable through
   `theme.accentColor`) and, per preset, the surfaces in OKLCH relative colour

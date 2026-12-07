@@ -217,6 +217,8 @@
     "settings.font_size_default": "Estándar",
     "settings.font_size_large": "Grande",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "Ancho del contenido (px)",
+    "settings.content_width_hint": "Introduce un valor entre 800 y 1400 px. El árbol de páginas y las carpetas multimedia tienen su propia columna.",
     "settings.density": "Densidad",
     "settings.density_hint": "«Automático» sigue el ancho de la ventana: compacto en pantallas pequeñas, más amplio en grandes.",
     "settings.density_auto": "Automático",

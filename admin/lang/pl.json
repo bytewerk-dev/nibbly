@@ -217,6 +217,8 @@
     "settings.font_size_default": "Standardowy",
     "settings.font_size_large": "Duży",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "Szerokość treści (px)",
+    "settings.content_width_hint": "Wpisz wartość od 800 do 1400 px. Drzewo stron i foldery multimediów mają osobną kolumnę.",
     "settings.density": "Gęstość",
     "settings.density_hint": "„Automatycznie” zależy od szerokości okna: kompaktowo na małych ekranach, przestronniej na dużych.",
     "settings.density_auto": "Automatycznie",

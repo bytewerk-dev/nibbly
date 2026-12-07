@@ -217,6 +217,8 @@
     "settings.font_size_default": "Varsayılan",
     "settings.font_size_large": "Büyük",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "İçerik genişliği (px)",
+    "settings.content_width_hint": "800 ile 1400 px arasında bir değer girin. Sayfa ağacı ve medya klasörleri için ayrı bir sütun ayrılır.",
     "settings.density": "Yoğunluk",
     "settings.density_hint": "“Otomatik” pencere genişliğine uyar: küçük ekranlarda sıkışık, büyüklerde daha ferah.",
     "settings.density_auto": "Otomatik",

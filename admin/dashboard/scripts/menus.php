@@ -1304,8 +1304,8 @@
             const bar = form.querySelector('.mf-save-bar');
             const marker = form.querySelector('.mf-save-sentinel');
             if (!bar || !marker || !bar.getClientRects().length) return;
-            // Full width of the content area: bleed from the form's edges to those of .admin-main.
-            const main = document.getElementById('adminMain');
+            // Extend the bar into the gutters of the menu editor.
+            const main = document.getElementById('menusTab');
             if (main) {
                 const outer = main.getBoundingClientRect();
                 const inner = form.getBoundingClientRect();

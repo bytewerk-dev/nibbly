@@ -406,8 +406,11 @@
 }
 
 /* Finder-style folder sidebar */
+:root {
+    --nb-imgmgr-sidebar-width: 200px;
+}
 .nb-imgmgr-sidebar {
-    flex: 0 0 200px;
+    flex: 0 0 var(--nb-imgmgr-sidebar-width);
     display: flex;
     flex-direction: column;
     min-height: 0;
