@@ -78,9 +78,11 @@ const assert = require('node:assert/strict');
                     }, neighbour);
                     assert.deepEqual(bellStyle, { matchesSize: true, matchesColor: true,
                         stroke: surface === 'Dashboard' ? '1.5px' : '2px', target: 32 }, where + ' toolbar bell');
+                    const toastIcons = {};
                     for (const type of Object.keys(messages)) {
                         await page.evaluate(([msg, type]) => window.NibblyNotifications.show(msg, type), [messages[type], type]);
                         const toast = page.locator('.nb-notice-toast');
+                        toastIcons[type] = await toast.locator(':scope > svg').innerHTML();
                         const result = await toast.evaluate(paint, ['.toast-message', ':scope > svg', 'button']);
                         assert.equal(result.bg[3], 255, where);
                         contrast('text', result.ratios[0], 4.5, where + ' ' + type);
@@ -95,13 +97,19 @@ const assert = require('node:assert/strict');
                     }
                     await page.locator('.nb-notice-bell').click();
                     const panel = page.locator('.nb-notice-panel');
-                    await panel.locator('.nb-notice-kind[data-type="error"]').first().waitFor();
-                    const result = await panel.evaluate(paint, ['.nb-notice-text', '.nb-notice-source', 'time',
-                        '.nb-notice-kind[data-type="warning"]', '.nb-notice-kind[data-type="error"]']);
-                    assert.equal(result.bg[3], 255, where);
-                    for (const [i, name] of ['entry', 'source', 'time', 'warningLabel', 'errorLabel'].entries()) {
-                        contrast(name, result.ratios[i], 4.5, where);
+                    const backgrounds = new Set();
+                    for (const type of Object.keys(messages)) {
+                        const row = panel.locator('.nb-notice-entry[data-type="' + type + '"]').first();
+                        const icon = row.getByRole('img', {name: await page.evaluate(t => window.NB_LANG['notifications.' + t], type)});
+                        assert.equal(await icon.locator('svg').innerHTML(), toastIcons[type], where + ' history icon ' + type);
+                        const result = await row.evaluate(paint, ['.nb-notice-text', '.nb-notice-source', 'time', '.nb-notice-kind']);
+                        assert.equal(result.bg[3], 255, where);
+                        backgrounds.add(result.bg.join(','));
+                        for (const [i, name] of ['entry', 'source', 'time', 'historyIcon'].entries()) {
+                            contrast(name, result.ratios[i], name === 'historyIcon' ? 3 : 4.5, where + ' ' + type);
+                        }
                     }
+                    assert.ok(backgrounds.size >= 3, where + ' category backgrounds');
                     await page.keyboard.press('Escape');
                 }
             }
