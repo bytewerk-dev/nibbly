@@ -51,7 +51,7 @@ $nibblyBlockTypes = [
             ['key' => 'style',    'type' => 'select',   'label' => t('field.style'), 'options' => textStyleOptions()],
             // optional image rendered by the text renderer: floated right/left in the text, or at the
             // bottom right as tall as the text (for boxed styles); sites style .block-text__image
-            ['key' => 'image',         'type' => 'image',  'label' => t('field.image_optional')],
+            ['key' => 'image',         'type' => 'image',  'label' => t('field.image_optional'), 'required' => false],
             ['key' => 'imageAlt',      'type' => 'input',  'label' => t('field.alt_text')],
             ['key' => 'imagePosition', 'type' => 'select', 'label' => t('field.image_position'), 'options' => [
                 ['value' => 'right', 'label' => t('option.image_right')],
@@ -131,7 +131,7 @@ $nibblyBlockTypes = [
         'fields'   => [
             ['key' => 'title',   'type' => 'input',    'label' => t('field.title')],
             ['key' => 'content', 'type' => 'textarea', 'label' => t('field.description')],
-            ['key' => 'image',   'type' => 'image',    'label' => t('block.image')],
+            ['key' => 'image',   'type' => 'image',    'label' => t('field.image_optional'), 'required' => false],
         ],
     ],
 

@@ -28,6 +28,11 @@ const assert = require('node:assert/strict');
         await page.locator('#username').fill('admin'); await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
         await Promise.all([page.waitForURL('**/admin/dashboard.php'), page.locator('button[type=submit]').click()]);
         await load();
+        assert.equal(await page.locator('#section-0 .section-issue-badge').count(), 0, 'Text block accepts an omitted image');
+        const mediaIssues = await page.evaluate(() => [
+            {type: 'card', image: ''}, {type: 'image', src: ''}, {type: 'audio', src: ''}
+        ].map(block => getSectionIssues(block, 0, [block]).includes(t('editor.missing_media'))));
+        assert.deepEqual(mediaIssues, [false, true, true]);
         assert.equal(await page.locator('#pageDraft').isChecked(), false); await checkPublic(true);
         // Wheel over the inspector reaches lower panels without moving the article.
         const aside = page.locator('#editorContainer .nb-page-sidebar');

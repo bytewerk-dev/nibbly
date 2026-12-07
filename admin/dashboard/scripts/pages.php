@@ -1779,6 +1779,7 @@
         const def = window.BlockTypeRegistry?.[section?.type];
         if (def?.fields) {
             def.fields.forEach(field => {
+                if (field.required === false) return;
                 const value = section?.[field.key];
                 if ((field.type === 'image' || field.type === 'audio') && (!value || !String(value).trim())) {
                     issues.push(t('editor.missing_media'));

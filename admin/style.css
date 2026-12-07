@@ -12839,6 +12839,10 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 .nb-page-save .ce-visibility-grid :is(input,textarea){width:100%;box-sizing:border-box;background:var(--nb-bg-elevated)}
 .nb-page-save .ce-visibility-grid .form-hint{margin:0}
 
+.nb-news-writing :is(.nb-page-publication-options, .nb-news-categories) {
+    font-size: 0.875rem;
+}
+
 .nb-news-writing .nb-page-publication-options {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
