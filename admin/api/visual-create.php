@@ -64,6 +64,13 @@ $lang = (string)($input['lang'] ?? SITE_LANG_DEFAULT);
 $title = trim((string)($input['title'] ?? ''));
 if ($title === '' || !isset($SITE_LANGUAGES[$lang])) jsonResponse(false, null, t('create.required'));
 $kind = $type['kind'];
+// The public router resolves migration redirects before it looks for content.
+$checkRedirect = static function (string $url): void {
+    require_once dirname(__DIR__, 2) . '/includes/redirect-helper.php';
+    foreach (loadRedirects() as $rule) {
+        if (matchRedirect($rule, $url) !== null) jsonResponse(false, null, t('create.invalid_address'));
+    }
+};
 // Forward only the inputs belonging to this creation. No existing record can become the target.
 $_POST = ['csrf_token' => $_POST['csrf_token']];
 switch ($kind) {
@@ -81,6 +88,12 @@ switch ($kind) {
             || is_file(nibblyPageTemplatePath($root, $lang, $slug)) || in_array($first, ['admin','login','home','index'], true)) {
             jsonResponse(false, null, t('create.invalid_address'));
         }
+        $url = nibblyPageUrlPath($lang, $slug);
+        $checkRedirect($url);
+        $archive = nibblyNewsMatchArchiveUrl(trim($url, '/'));
+        if (($archive && $archive['type'] !== 'list') || nibblyNewsRoute(trim($url, '/'), $url)) {
+            jsonResponse(false, null, t('create.invalid_address'));
+        }
         $_POST += compact('title', 'lang', 'slug', 'parentId') + ['contentType' => $input['contentType'] ?? 'page', 'asDraft' => '1'];
         $action = 'create-page';
         break;
@@ -89,7 +102,16 @@ switch ($kind) {
         if (!isset($type['category']) && $category !== '' && !in_array($category, array_column(nibblyNewsCategories(), 'slug'), true)) jsonResponse(false, null, t('create.required'));
         $date = (new DateTimeImmutable('now', nibblyNewsTimezone()))->format('Y-m-d');
         $slug = rtrim(substr(nibblyNewsSlugify($title), 0, 180), '-') ?: 'post-' . substr($token, 0, 8);
-        $_POST['post'] = json_encode(compact('title','lang','slug','date') + ['hidden' => true, 'sections' => [], 'categories' => $category === '' ? [] : [$category]]);
+        $post = compact('title', 'lang', 'slug', 'date') + ['hidden' => true, 'sections' => [], 'categories' => $category === '' ? [] : [$category]];
+        $url = nibblyNewsUrl($post);
+        $checkRedirect($url);
+        $path = trim($url, '/');
+        if ($lang !== SITE_LANG_DEFAULT) $path = substr($path, strlen($lang) + 1);
+        $root = dirname(__DIR__, 2);
+        if (is_file(nibblyPageJsonPath($root, $lang, $path)) || is_file(nibblyPageTemplatePath($root, $lang, $path))) {
+            jsonResponse(false, null, t('create.invalid_address'));
+        }
+        $_POST['post'] = json_encode($post);
         $action = 'save-news';
         break;
     case 'events':

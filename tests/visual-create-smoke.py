@@ -71,6 +71,10 @@ def check(site, browser=False):
     status, result = editor.api('create-visual-draft', type='page', title='Collision', segment='editorial-draft-page',
                                 lang='en', requestId=secrets.token_hex(16))
     assert status >= 400 and not result['success']
+    write_json(site.root / 'content/redirects.json', {'redirects':[{'from':'^/old-address/?$', 'to':'/'}]})
+    assert editor.api('create-visual-draft', type='page', title='Moved page', segment='old-address',
+                      lang='en', requestId=secrets.token_hex(16))[0] >= 400
+    assert not (site.root / 'content/pages/en_old-address.json').exists()
     for kind in news:
         post = next(p for p in (json.loads(f.read_text()) for f in (site.root / 'content/news').glob('*.json'))
                     if p['title'] == 'Editorial draft ' + kind.replace('/', '-'))
