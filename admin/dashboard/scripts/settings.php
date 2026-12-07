@@ -1586,6 +1586,41 @@
     // Apply saved theme immediately on page load (server-rendered)
     applyTheme(<?php echo json_encode($siteSettings['theme'] ?? []); ?>);
 
+    // Lift the closed assistant only where its usual corner intersects visible feedback.
+    const actionResults = document.querySelectorAll('.settings-actions > .settings-test-result');
+    let feedbackFrame = 0;
+    function placeFeedbackAssistant() {
+        const assistant = document.querySelector('body > .nb-copilot:not([hidden], .nb-copilot--embedded)');
+        if (!assistant) return;
+        const feedback = Array.from(actionResults).find(box => !box.hidden && box.getClientRects().length);
+        if (!feedback) {
+            assistant.style.removeProperty('--nb-feedback-offset');
+            return;
+        }
+        const rect = feedback.getBoundingClientRect();
+        const toggle = assistant.querySelector('.nb-copilot-toggle').getBoundingClientRect();
+        const inset = parseFloat(getComputedStyle(assistant).getPropertyValue('--nb-copilot-inset'));
+        const bottom = document.documentElement.clientHeight - inset;
+        const gap = 8;
+        const overlaps = rect.right > toggle.left - gap && rect.left < toggle.right + gap
+            && rect.top < bottom + gap && rect.bottom > bottom - toggle.height - gap;
+        assistant.style.setProperty('--nb-feedback-offset', (overlaps ? bottom - rect.top + gap : 0) + 'px');
+    }
+    function scheduleFeedbackPlacement() {
+        if (feedbackFrame) return;
+        feedbackFrame = requestAnimationFrame(() => {
+            feedbackFrame = 0;
+            placeFeedbackAssistant();
+        });
+    }
+    if (actionResults.length) {
+        const observer = new ResizeObserver(scheduleFeedbackPlacement);
+        actionResults.forEach(result => observer.observe(result));
+        window.addEventListener('nibbly:copilot-ready', scheduleFeedbackPlacement);
+        window.addEventListener('resize', scheduleFeedbackPlacement);
+        document.addEventListener('scroll', scheduleFeedbackPlacement, { capture: true, passive: true });
+    }
+
     function setSettingsResult(box, message = '', success = false) {
         if (message) {
             const sources = { emailTestResult: 'settings.email', aiSettingsResult: 'ai.settings', formsAdminResult: 'forms.title' };
@@ -1595,6 +1630,7 @@
         box.textContent = message;
         box.classList.toggle('settings-test-result--success', !!message && success);
         box.classList.toggle('settings-test-result--error', !!message && !success);
+        placeFeedbackAssistant();
     }
 
     var aiSettingsForm = document.getElementById('aiSettingsForm');

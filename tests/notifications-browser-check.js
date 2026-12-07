@@ -99,23 +99,30 @@ const assert = require('node:assert/strict');
         await checkContrast(page, false);
         const editor = await context.newPage();
         await editor.goto(base + '/services/test');
+        // A first admin visit may announce newly created fields after editor startup.
+        // Finish that notification before testing the save toast's own lifetime.
+        if (await editor.evaluate(() => Boolean(window.NB_AUTO_GENERATED?.length))) {
+            await editor.locator('.editor-toast .nb-notice-close').click();
+        }
         await bell(editor).click();
         await exact(editor, smtp).waitFor();
         await editor.keyboard.press('Escape');
         await editor.locator('#admin-btn-edit').click();
+        await editor.clock.install();
         await editor.locator('#admin-btn-save').click();
         const editorToast = editor.locator('.editor-toast');
         await editorToast.waitFor();
         const editorMessage = await editorToast.locator('.toast-message').textContent();
         await editorToast.hover();
-        await editor.waitForTimeout(6200);
+        await editor.clock.fastForward(6200);
         assert.equal(await editorToast.count(), 1, 'hover pauses the timer');
         await editorToast.locator('button').focus();
         await editor.mouse.move(1, 200);
-        await editor.waitForTimeout(6200);
+        await editor.clock.fastForward(6200);
         assert.equal(await editorToast.count(), 1, 'keyboard focus also pauses the timer');
         await bell(editor).focus();
-        await editorToast.waitFor({state: 'detached', timeout: 7500});
+        await editor.clock.fastForward(6200);
+        await editorToast.waitFor({state: 'detached'});
         await editor.setViewportSize({width: 360, height: 780});
         await bell(editor).click();
         await exact(editor, editorMessage).waitFor();

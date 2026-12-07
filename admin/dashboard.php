@@ -2224,10 +2224,12 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </div>
 
                     <div class="settings-actions settings-actions-row">
-                        <button type="submit" class="btn btn-primary" id="saveEmailBtn"><?php echo t('settings.save_email'); ?></button>
-                        <button type="button" class="btn btn-secondary" id="testEmailBtn">
-                            <?php echo t('settings.test_email'); ?>
-                        </button>
+                        <div class="settings-action-buttons">
+                            <button type="button" class="btn btn-secondary" id="testEmailBtn">
+                                <?php echo t('settings.test_email'); ?>
+                            </button>
+                            <button type="submit" class="btn btn-primary" id="saveEmailBtn"><?php echo t('settings.save_email'); ?></button>
+                        </div>
                         <div id="emailTestResult" class="settings-test-result" role="status" hidden></div>
                     </div>
                 </form>
@@ -2322,7 +2324,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </fieldset>
 
                         <div class="settings-actions settings-actions-row">
-                            <button type="submit" class="btn btn-primary" id="saveFormBtn"><?php echo t('forms.save'); ?></button>
+                            <div class="settings-action-buttons">
+                                <button type="submit" class="btn btn-primary" id="saveFormBtn"><?php echo t('forms.save'); ?></button>
+                            </div>
                             <div id="formsAdminResult" class="settings-test-result" role="status" hidden></div>
                         </div>
                     </form>
@@ -2781,8 +2785,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </fieldset>
 
                     <div class="settings-actions settings-actions-row">
-                        <button type="submit" class="btn btn-primary" id="saveAiSettingsBtn"><?php echo t('ai.save_settings'); ?></button>
-                        <button type="button" class="btn btn-secondary" id="testAiBtn"><?php echo t('ai.test_connection'); ?></button>
+                        <div class="settings-action-buttons">
+                            <button type="button" class="btn btn-secondary" id="testAiBtn"><?php echo t('ai.test_connection'); ?></button>
+                            <button type="submit" class="btn btn-primary" id="saveAiSettingsBtn"><?php echo t('ai.save_settings'); ?></button>
+                        </div>
                         <div id="aiSettingsResult" class="settings-test-result" role="status" hidden></div>
                     </div>
                 </form>

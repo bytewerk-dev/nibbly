@@ -20,7 +20,7 @@ const assert = require('node:assert/strict');
         await page.locator('#username').fill('admin');
         await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
         await Promise.all([page.waitForURL('**/admin/dashboard.php'), page.locator('form button[type=submit]').first().click()]);
-        for (const width of [1440, 360]) {
+        for (const width of [1440, 768, 390, 360]) {
             await page.setViewportSize({ width, height: 800 });
             for (const [tab, button, result] of [
                 ['email', 'testEmailBtn', 'emailTestResult'],
@@ -35,13 +35,26 @@ const assert = require('node:assert/strict');
                     const status = page.locator('#' + result + '.settings-test-result--' + (success ? 'success' : 'error'));
                     await status.waitFor();
                     if (!success) assert.equal(await status.textContent(), message);
-                    const geometry = await status.evaluate(el => {
+                    // Sticky geometry and ResizeObserver callbacks settle at paint after the button label is restored.
+                    const geometry = await status.evaluate(async el => {
+                        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                         const rect = el.getBoundingClientRect();
                         const buttons = [...el.parentElement.querySelectorAll('button')];
-                        const bubble = document.querySelector('.nb-copilot-toggle').getBoundingClientRect();
+                        const bubble = document.querySelector('body > .nb-copilot .nb-copilot-toggle').getBoundingClientRect();
+                        const bounds = buttons.map(btn => btn.getBoundingClientRect());
+                        const field = document.getElementById('settingsRecipientEmail').getBoundingClientRect();
+                        const stacked = bounds.length > 1 && bounds[1].top >= bounds[0].bottom;
+                        const form = el.closest('form').getBoundingClientRect();
                         return {
                             directChild: el.parentElement.classList.contains('settings-actions'),
-                            below: buttons.every(btn => btn.getBoundingClientRect().bottom <= rect.top),
+                            buttonGap: bounds.every(b => rect.top - b.bottom >= 15.9),
+                            fullWidth: Math.abs(form.right - rect.right) < 1 && Math.abs(rect.left - form.left) < 1,
+                            fieldEdges: el.id !== 'emailTestResult' || innerWidth > 390 ||
+                                (Math.abs(rect.right - field.right) < 1 && Math.abs(rect.left - field.left) < 1),
+                            compact: bounds.every(b => b.width < 0.75 * rect.width),
+                            mobileStack: innerWidth > 390 || bounds.length === 1 || stacked,
+                            equalStack: !stacked || Math.abs(bounds[0].width - bounds[1].width) < 1,
+                            buttonsClear: bounds.every(b => b.right <= bubble.left || b.left >= bubble.right || b.bottom <= bubble.top || b.top >= bubble.bottom),
                             fits: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight,
                             wraps: el.scrollWidth <= el.clientWidth,
                             clear: rect.right <= bubble.left || rect.bottom <= bubble.top || rect.top >= bubble.bottom,
@@ -55,12 +68,28 @@ const assert = require('node:assert/strict');
                         await page.screenshot({path: process.env.REVIEW_SCREENSHOTS + '/smtp-' + width + '.png'});
                     }
                 }
+                if (width === 360 && tab === 'email') {
+                    const assistant = page.locator('body > .nb-copilot .nb-copilot-toggle');
+                    async function bubbleTop() {
+                        return assistant.evaluate(async el => {
+                            await new Promise(resolve => requestAnimationFrame(resolve));
+                            return el.getBoundingClientRect().top;
+                        });
+                    }
+                    const raised = await bubbleTop();
+                    await page.locator('.nb-notice-bell').click();
+                    const normal = await bubbleTop();
+                    const history = await page.locator('.nb-notice-panel').boundingBox();
+                    assert.ok(raised < normal && history.y + history.height <= normal, 'history clears the assistant');
+                    await page.keyboard.press('Escape');
+                    assert.ok(Math.abs((await bubbleTop()) - raised) < 1, 'closing history clears the feedback again');
+                }
             }
             await page.evaluate(message => showToast(message, 'error'), message);
             assert.ok(await page.locator('.toast.error').evaluate(el =>
                 el.getBoundingClientRect().left >= 0 && el.scrollWidth <= el.clientWidth));
         }
         assert.deepEqual(errors, []);
-        console.log('PASS dashboard feedback: SMTP, AI and form actions, success and long errors, sticky buttons, floating assistant and toasts at 1440 and 360 px');
+        console.log('PASS dashboard feedback: SMTP, AI and form actions, success and long errors, sticky buttons, floating assistant and toasts at 1440, 768, 390 and 360 px');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

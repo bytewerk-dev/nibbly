@@ -5483,13 +5483,6 @@ input.color-hex-input,
     flex: 1;
 }
 
-.settings-actions-row {
-    display: flex;
-    gap: var(--nb-space-3);
-    align-items: center;
-    margin-top: var(--nb-space-4);
-}
-
 .settings-test-result {
     margin-top: var(--nb-space-3);
     padding: var(--nb-space-3) var(--nb-space-4);
@@ -9845,7 +9838,7 @@ button.icon-manager-card__preview,
 
 .settings-panels, .settings-panel { min-width: 0; }
 .settings-panel { container-type: inline-size; container-name: settings; }
-.settings-actions-row, .color-input-group { flex-wrap: wrap; }
+.color-input-group { flex-wrap: wrap; }
 .forms-admin-list__head { grid-template-columns: minmax(0, 1fr) auto; }
 .forms-fields-table { display: block; }
 .forms-fields-table td { grid-template-rows: auto minmax(38px, auto); }
@@ -9873,7 +9866,6 @@ button.icon-manager-card__preview,
     .forms-admin-list__head { grid-template-columns: minmax(0, 1fr); }
     .forms-admin-list { padding: 12px; }
     .branding-main-grid, .branding-main-column, .theme-settings-grid { grid-template-columns: minmax(0, 1fr); }
-    .settings-actions-row .btn { flex: 1 1 12rem; }
     .users-table-wrap { overflow-x: auto; }
 }
 @container settings (min-width: 60rem) {
@@ -10357,23 +10349,54 @@ button.icon-manager-card__preview,
     order: 10;
 }
 
-.settings-actions > :not(.btn) {
+.settings-actions:not(.settings-actions-row) > :not(.btn) {
     margin-right: auto;
 }
 
+.settings-actions-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: max(16px, var(--nb-space-4));
+}
+
+.settings-action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--nb-space-2);
+}
+
+@container settings (max-width: 28rem) {
+    .settings-action-buttons {
+        display: grid;
+        grid-template-columns: fit-content(100%);
+        justify-content: start;
+    }
+
+    .settings-action-buttons .btn {
+        height: auto;
+        min-height: var(--nb-control-h);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
 .settings-actions > .settings-test-result {
-    margin-top: 0;
+    margin: 0;
     min-width: 0;
     max-height: 35vh;
     overflow: auto;
-    order: 11;
-    flex-basis: 100%;
     overflow-wrap: anywhere;
 }
 
-/* Keep inline feedback clear of the floating assistant at the right edge. */
-body:has(> .nb-copilot:not([hidden], .nb-copilot--embedded)) .settings-actions {
+/* Leave space beside the buttons while feedback uses the entire form width. */
+body:has(> .nb-copilot:not([hidden], .nb-copilot--embedded)) :is(.settings-actions:not(.settings-actions-row), .settings-action-buttons) {
     padding-right: calc(var(--nb-copilot-toggle-size) + var(--nb-copilot-inset));
+}
+
+/* An open notification history already reserves the assistant's usual corner. */
+body:not(:has(.nb-notice-panel:not([hidden]))) > .nb-copilot:has(.nb-copilot-panel[hidden]):not(.nb-copilot--embedded) {
+    bottom: calc(var(--nb-copilot-inset) + var(--nb-feedback-offset, 0px));
 }
 
 /* --- List rows: one height, everything centred, actions on hover and focus --- */
