@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "Henüz kampanya yok. İlkini “Yeni kampanya” ile oluşturun.",
     "newsletter.import_followup": "Tekrar Gönderim",
     "newsletter.import_setup": "İlk Gönderim Bilgileri",
+    "newsletter.import_csv_dates": "Seçilen {count} abone için kayıtlı onay tarihi CSV içe aktarma tarihidir. İlk gönderim bu kişilere ulaşmış olabilir.",
     "newsletter.import_date": "İlk Gönderim Tarihi",
     "newsletter.import_audience": "İlk Alıcı Grubu",
     "newsletter.import_all": "Tüm Onaylı Aboneler",

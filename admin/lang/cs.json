@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "Zatím žádné kampaně. První vytvoříte tlačítkem „Nová kampaň“.",
     "newsletter.import_followup": "Dodatečné odeslání",
     "newsletter.import_setup": "Údaje o původní rozesílce",
+    "newsletter.import_csv_dates": "U vybraných odběratelů ({count}) odpovídá datum potvrzení datu importu CSV. Původní vydání již mohli obdržet.",
     "newsletter.import_date": "Datum původní rozesílky",
     "newsletter.import_audience": "Původní příjemci",
     "newsletter.import_all": "Všichni potvrzení odběratelé",

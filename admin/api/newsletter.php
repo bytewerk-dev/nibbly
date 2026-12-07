@@ -62,7 +62,7 @@ $campaignDetail = static function (array $campaign): array {
         $subscribers = nibblyNewsletterSubscribers();
         $audience = nibblyNewsletterFollowupAudience($campaign, $rcpt, $subscribers);
         if ($audience) {
-            $data['followup'] = ['count' => count($audience['new']), 'revision' => $audience['revision'], 'paused' => !empty($rcpt['followupPaused'])];
+            $data['followup'] = ['count' => count($audience['new']), 'importDates' => $audience['importDates'], 'revision' => $audience['revision'], 'paused' => !empty($rcpt['followupPaused'])];
         }
         $query = trim((string)($_GET['recipient'] ?? ''));
         $rows = [];

@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "Noch keine Kampagnen. Lege mit „Neue Kampagne“ die erste an.",
     "newsletter.import_followup": "Nachversand",
     "newsletter.import_setup": "Angaben zum Erstversand",
+    "newsletter.import_csv_dates": "Bei {count} ausgewählten Abonnenten ist der CSV-Import als Bestätigungsdatum erfasst. Sie könnten die ursprüngliche Aussendung bereits erhalten haben.",
     "newsletter.import_date": "Ursprüngliches Versanddatum",
     "newsletter.import_audience": "Ursprünglicher Verteiler",
     "newsletter.import_all": "Alle bestätigten Abonnenten",

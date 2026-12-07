@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "No campaigns yet. Create the first one with “New campaign”.",
     "newsletter.import_followup": "Follow-up Delivery",
     "newsletter.import_setup": "Original Mailing Details",
+    "newsletter.import_csv_dates": "For {count} selected subscribers, the recorded confirmation date is their CSV import date. They may already have received the original mailing.",
     "newsletter.import_date": "Original Send Date",
     "newsletter.import_audience": "Original Audience",
     "newsletter.import_all": "All Confirmed Subscribers",

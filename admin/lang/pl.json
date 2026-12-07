@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "Brak kampanii. Utwórz pierwszą przyciskiem „Nowa kampania”.",
     "newsletter.import_followup": "Ponowna wysyłka",
     "newsletter.import_setup": "Dane pierwotnej wysyłki",
+    "newsletter.import_csv_dates": "U {count} wybranych subskrybentów zapisana data potwierdzenia to data importu CSV. Mogli już otrzymać pierwotną wysyłkę.",
     "newsletter.import_date": "Data pierwotnej wysyłki",
     "newsletter.import_audience": "Pierwotni odbiorcy",
     "newsletter.import_all": "Wszyscy potwierdzeni subskrybenci",

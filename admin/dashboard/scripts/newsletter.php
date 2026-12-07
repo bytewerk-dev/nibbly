@@ -354,6 +354,7 @@ window.NbNewsletter = (() => {
                     <button type="button" class="btn btn-secondary btn-sm" data-nl="duplicate" data-id="${c.id}">${esc(tr('duplicate'))}</button>
                 </div></div>
             ${imported ? `<p class="form-hint">${esc(tr('import_report_hint'))}</p>` : ''}
+            ${detail.followup?.importDates ? `<p class="form-hint">${esc(tr('import_csv_dates', {count: detail.followup.importDates}))}</p>` : ''}
             ${imported && setup ? `<p><b>${esc(tr('import_date'))}</b> ${esc(setup.date)} (${esc(setup.timezone)}) · <b>${esc(tr('import_audience'))}</b> ${esc(setup.scope === 'all' ? tr('import_all') : setup.lists.map(id => listName(id) || id).join(', '))}</p>` : ''}
             ${c.status === 'sent' && !detail.followup ? `<p class="form-hint">${esc(tr('followup_no_history'))}</p>` : ''}
             ${c.status === 'sending' ? `<div class="nl-progress" role="status"><div class="nl-progress__bar"><span style="width:${stats.total ? Math.round(done / stats.total * 100) : 0}%"></span></div>
@@ -622,7 +623,8 @@ window.NbNewsletter = (() => {
             });
             if (mode === 'resume') return queue();
             const message = row ? tr(row.unrecorded ? 'import_confirm_single' : 'followup_confirm_single', {email: row.email}) : tr('followup_confirm_new', {count: detail.followup.count});
-            return showModal(title, message, () => { closeModal(); queue(); }, {confirmText: tr('send'), confirmClass: 'btn btn-primary'});
+            const csvNote = !row && detail.followup.importDates ? ' ' + tr('import_csv_dates', {count: detail.followup.importDates}) : '';
+            return showModal(title, message + csvNote, () => { closeModal(); queue(); }, {confirmText: tr('send'), confirmClass: 'btn btn-primary'});
         }
         if (action === 'duplicate') return act('newsletter-duplicate-campaign', {id}, result => { dirty = false; editCampaign(result.id); });
         if (action === 'delete-campaign') return showModal(t('btn.delete'), tr('confirm_delete_campaign'), () => { closeModal(); act('newsletter-delete-campaign', {id}, () => render()); });

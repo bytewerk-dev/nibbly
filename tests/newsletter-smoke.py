@@ -313,6 +313,7 @@ with tempfile.TemporaryDirectory(prefix='nibbly-newsletter-') as folder:
         for person in store['subscribers'].values():
             name = person['email'].split('-archive@')[0]
             if name in newcomers: person['confirmedAt'] = newcomers[name]
+            if name == 'new': person.update(source='import', createdAt=newcomers[name])
         write_json(root / 'subscribers.json', store)
         initial = report()
         assert 'followup' not in initial and queue('new', '')[0] >= 400
@@ -324,6 +325,7 @@ with tempfile.TemporaryDirectory(prefix='nibbly-newsletter-') as folder:
                                   ('2024-03-31','lists',[]), ('2024-03-31','lists',['missing']), ('2024-03-31','all',[archive_list])]:
             assert configure(day, scope, lists)[0] >= 400
         assert configure('2024-03-31','all',[])[0] == 200 and report()['followup']['count'] > 1
+        assert report()['followup']['importDates'] >= 1
         status, details = configure('2024-03-31','lists',[archive_list])
         assert status == 200 and details['data']['followup']['count'] == 1, details
         assert configure('2024-03-31','all',[],initial['importRevision'])[0] >= 400

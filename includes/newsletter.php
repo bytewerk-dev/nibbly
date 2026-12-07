@@ -563,9 +563,15 @@ function nibblyNewsletterFollowupAudience(array $campaign, array $receipt, array
     }
     foreach ($receipt['queue'] as $sid) unset($new[$sid]);
     ksort($new);
+    // CSV signup records can only carry the import time, not the historical opt-in date.
+    $importDates = 0;
+    if ($import) foreach ($new as $sid => $_) {
+        $person = $subscribers[$sid];
+        if (($person['source'] ?? '') === 'import' && $person['confirmedAt'] === ($person['createdAt'] ?? null)) $importDates++;
+    }
     $context = $import ? hash('sha256', serialize([$campaign['importDelivery'], nibblyNewsletterContentRevision($campaign)])) : $campaign['id'];
-    return ['eligible' => $eligible, 'new' => $new, 'context' => $context,
-        'revision' => hash('sha256', serialize([$context, $new]))];
+    return ['eligible' => $eligible, 'new' => $new, 'context' => $context, 'importDates' => $importDates,
+        'revision' => hash('sha256', serialize([$context, $new, $importDates]))];
 }
 
 /** A second click on a stale report cannot request another copy after the first has been delivered. */

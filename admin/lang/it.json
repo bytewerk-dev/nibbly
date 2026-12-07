@@ -2846,6 +2846,7 @@
     "newsletter.no_campaigns": "Nessuna campagna ancora. Crea la prima con «Nuova campagna».",
     "newsletter.import_followup": "Invio successivo",
     "newsletter.import_setup": "Dati del primo invio",
+    "newsletter.import_csv_dates": "Per {count} iscritti selezionati la data di conferma registrata corrisponde a quella di importazione del CSV. Potrebbero aver già ricevuto il primo invio.",
     "newsletter.import_date": "Data del primo invio",
     "newsletter.import_audience": "Destinatari originali",
     "newsletter.import_all": "Tutti gli iscritti confermati",
