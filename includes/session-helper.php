@@ -36,7 +36,7 @@ function nibblySessionDevLoginAllowed(): bool {
 function nibblySessionForgetLogin(): void {
     foreach (['admin_logged_in', 'admin_login_time', 'admin_user_id', 'admin_username',
         'admin_role', 'admin_password_fingerprint', 'nibbly_dev_login', 'csrf_token',
-        'password_warning', 'email_missing'] as $key) {
+        'password_warning', 'email_missing', 'notification_history'] as $key) {
         unset($_SESSION[$key]);
     }
 }

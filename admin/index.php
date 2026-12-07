@@ -164,6 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($user) {
             resetAttempts();
             session_regenerate_id(true);
+            unset($_SESSION['notification_history']);
             nibblySessionForgetLogin();
             $_SESSION['admin_logged_in'] = true;
             $_SESSION['admin_login_time'] = time();

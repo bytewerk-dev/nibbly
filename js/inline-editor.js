@@ -1088,6 +1088,9 @@
             </div>
         `;
         document.body.insertBefore(bar, document.body.firstChild);
+        window.NibblyNotifications.mount(bar.querySelector('.admin-bar-right'), {
+            editor: true, theme: applyAdminBarTheme, source: () => t('visual_editor') + ' · ' + document.title
+        });
         const barLogo = bar.querySelector('.admin-bar-logo-icon');
         if (barLogo) markAdminBarLogo(barLogo, brandLogo);
         document.body.classList.add('has-admin-bar');
@@ -4786,26 +4789,8 @@
     // TOAST NACHRICHTEN
     // ============================================================
 
-    let toastTimeout = null;
-
     function showToast(message, type = 'success') {
-        const existing = document.querySelector('.editor-toast');
-        if (existing) existing.remove();
-        if (toastTimeout) clearTimeout(toastTimeout);
-
-        const toast = document.createElement('div');
-        toast.className = `editor-toast editor-toast-${type}`;
-        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-        toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-        toast.setAttribute('aria-atomic', 'true');
-        const label = document.createElement('span');
-        label.className = 'toast-message';
-        label.textContent = message;
-        toast.appendChild(label);
-        if (type === 'success') toast.insertAdjacentHTML('afterbegin', Icons.check);
-        toastTimeout = setTimeout(() => toast.remove(), 3000);
-
-        document.body.appendChild(toast);
+        window.NibblyNotifications.show(message, type, type === 'success' ? Icons.check : '');
     }
 
     // ============================================================

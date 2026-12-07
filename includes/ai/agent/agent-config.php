@@ -168,10 +168,12 @@ function nibblyAgentSettingsForPublic(array $settings): array {
 function nibblyAgentStatusForAdmin(): array {
     $reason = '';
     $ai = nibblyAiLoadSettings(false);
+    $toolStatus = nibblyAiToolStatus($ai);
     return [
         'available' => nibblyAgentAvailable($reason),
         'reason' => $reason,
-        'toolCalling' => nibblyAiSupportsToolCalling($ai),
+        'toolCalling' => $toolStatus === 'ready',
+        'toolStatus' => $toolStatus,
         'gd' => extension_loaded('gd'),
         'webp' => function_exists('imagewebp'),
         'limits' => ['maxInputTokens' => (int)$ai['limits']['maxInputTokens'], 'dailyRequests' => (int)$ai['limits']['dailyRequests'], 'dailyTextRequests' => (int)$ai['limits']['dailyTextRequests']],
@@ -209,7 +211,7 @@ function nibblyAgentAvailable(?string &$reason = null): bool {
         return false;
     }
     if (!nibblyAiSupportsToolCalling($ai)) {
-        $reason = 'The configured AI provider does not support tool calling.';
+        $reason = 'The selected model is unavailable for agent tool calling.';
         return false;
     }
     return true;

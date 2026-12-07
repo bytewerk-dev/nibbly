@@ -12,6 +12,10 @@
 
 <?php echo $hb->note('Don’t forget', 'If you click a link to another page in edit mode, nibbly asks whether you want to leave edit mode. When you close the tab, the browser warns you. Adding or deleting sections and list items, on the other hand, nibbly saves at once.'); ?>
 
+<div class="hb-prose">
+  <p>Use the bell at the top right of the dashboard or visual editor to read the last 30 notifications from your current login. A dot marks new warnings or errors. The × dismisses a toast. Its text stays in the history until logout or until 30 newer notifications have arrived.</p>
+</div>
+
 <h3>When two people work at the same time</h3>
 <div class="hb-prose">
   <p>If someone else edits the same page and saves before you, nibbly doesn't silently overwrite their work. The window <?php echo $hb->ui('Changed in the meantime'); ?> appears with your unsaved version and the currently saved version side by side. You can <?php echo $hb->ui('Keep editing'); ?>, save your changes as a file (<?php echo $hb->ui('Download my changes'); ?>) or discard them and load the new version. The easiest way: copy your text from the left box, reload and paste it again.</p>

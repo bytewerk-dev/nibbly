@@ -270,10 +270,18 @@ Comet `GET /api/models`, entries of `model_type` image) feeds the model suggesti
 `ai-image-models`; add a service with a documented list endpoint to `NIBBLY_AI_IMAGE_LIVE_SERVICES` with a
 parser. Tests redirect the list hosts with `NIBBLY_AGENT_TEST_NET.imageListBases`.
 
+The Kie.ai image picker reads `GET /api/v1/models` and groups compatible text-to-image and image-to-image operations by provider. Adding references selects the editing operation for the same model family when available. Edit-only models require references.
+The same picker serves an inherited or explicitly selected Kie image service. The five fallback presets keep
+their stored IDs. In `image-services.json`, Kie's `taskProfiles` record the generator parameters checked against
+the provider's OpenAPI schemas. A null profile identifies a task that the generator cannot submit with a prompt.
+For a new catalog ID, the CMS reads its schema from `/api/v1/models/{id}/schema`. The catalog and discovered
+parameters are cached for a day. If only some schemas could be read, the CMS retries after a minute.
+The chosen operation supplies the reference count, scalar or list input, resolution, quality and format.
+
 Prices per image: `nibblyAiImagePrice()` takes the admin's price for the model
 (`pricing.imageModels["<service>|<model>"]`), then the registry's, then the default price per image
 (`pricing.imageCentsPerRequest`), otherwise the cost is unknown (reservation 0, `priced:false`). An entry is
-`{perImage?, currency, byResolution?: {1K, 2K, 4K}, byQuality?: {low, medium, high}}`; a request is priced by
+`{perImage?, currency, byResolution?: {1K, 2K, 3K, 4K}, byQuality?: {low, medium, high}}`; a request is priced by
 its resolution step (`nibblyAiImageRequestResolution()`), then its quality, then `perImage`.
 
 Generated images are validated and saved under `assets/images/generated/`, are
@@ -298,7 +306,11 @@ and learns per model (content/ai-model-quirks.json) when a provider rejects
 (`nibblyAiChatWithTools()`) use the Responses API (`/responses`, `store: false`,
 encrypted reasoning items carried in the assistant message as `reasoningItems`)
 for api.openai.com and for models a host refused on chat/completions with
-"use /v1/responses"; everything else stays on chat/completions.
+"use /v1/responses". Kie.ai uses its model-specific Responses, Messages or Chat Completions endpoint.
+The admin action `ai-kie-models` reads `GET /api/v1/models?taskType=Chat` using the saved Kie.ai key.
+Chat and text have separate selectors. Both offer compatible active models with a supported endpoint.
+The list is cached for one day in `content/ai-kie-models-cache.json`. A manual refresh fetches it immediately.
+If the provider fails, the dashboard shows the refresh error and keeps the last successful list.
 
 Every gateway call serves a purpose (`purpose` option: `chat` for assistant, agent and full
 drafts, `text` for field suggestions, rewrites and SEO; `nibblyAiGenerateText()` defaults to
@@ -471,14 +483,19 @@ goal in the chat; the server works through it with a fixed set of tools, stages
 all changes in a **change set** (a package of operations) and presents it. The
 editor reviews it (before/after, images, sources, checks), can open a preview
 and applies it with one confirmed click. Nothing is written live by the agent.
-Classic Copilot flows stay available through the Agent/Classic switch and are
-the fallback when the provider cannot call tools.
+When the agent is enabled, the “show classic chat” setting controls both the Agent/Classic switch
+and the Classic fallback. With Classic disabled and no verified agent, the chat stays hidden.
 
 The agent is off by default. Admins enable it in Dashboard → Settings → AI
 Settings → "AI agent" (limits per run, what editors may do, Brave and Pexels
 keys, media folder, credit behaviour, "clear page scan cache"). It needs a
-provider/model with tool calling (OpenAI-compatible and Anthropic are
-supported; Kie.ai is not) and the agent code reads only the `agent`, `research` and `stock`
+provider/model with tool calling. For Kie.ai, Nibbly checks the selected chat model's
+published schema for the functions that Nibbly can send over the chosen protocol. Built-in search tools
+alone do not qualify. The `ai-kie-model-tools` dashboard action previews the selected model before saving.
+The saved chat model determines runtime availability. Verified results are cached per host and model for
+one day. Unresolved schemas and temporary failures are checked again after a minute. Models marked
+“Chat only” remain available for regular chat.
+The agent code reads the `agent`, `research` and `stock`
 sections through `nibblyAiReadStoredSettings()` (settings file with `content/ai-secrets.json`
 merged in; never read the files directly). API keys of these sections are never
 returned by `load-ai-settings`; an empty key field on save keeps the saved key.
@@ -775,6 +792,11 @@ When the AI module is enabled, multilingual editor tabs show a translation
 button for the active source language. The generated translations are written
 only into the still-open dialog fields and are persisted only if the editor uses
 the normal Save action.
+
+Dashboard and visual-editor toasts use `js/notifications.js`. The bell shows the latest 30
+messages of the authenticated PHP session, including inline SMTP, AI and form results. It
+marks new errors and warnings and works across tabs. Each toast can be dismissed independently
+of its history entry. Text and backgrounds use opaque theme surfaces for both colour modes.
 
 ## Accessibility Best Practices
 

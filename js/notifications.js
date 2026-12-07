@@ -1,0 +1,247 @@
+/* Dashboard and visual editor notifications share the current login's PHP session. */
+(() => {
+    'use strict';
+    const {api, token, lang} = document.currentScript.dataset;
+    const channel = typeof BroadcastChannel === 'function'
+        ? new BroadcastChannel('nibbly-notifications:' + new URL(api, document.baseURI).pathname) : null;
+    const pending = new Map();
+    const writing = new Set();
+    const marking = new Set();
+    let entries = [], revision = -1, lastTime = 0;
+    let bell, panel, list, empty, closePanel, surface, layer, dismissToast;
+    let ended = false;
+    const label = key => window.NB_LANG[key] || key;
+    const types = ['success', 'info', 'warning', 'error'];
+
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    async function request(fields = {}) {
+        if (ended) return false;
+        const body = new FormData();
+        body.set('action', 'notifications');
+        body.set('csrf_token', token);
+        for (const [key, value] of Object.entries(fields)) {
+            if (key === 'seen') value.forEach(id => body.append('seen[]', id));
+            else body.set(key, value);
+        }
+        try {
+            const response = await fetch(api, {method: 'POST', body, keepalive: true, cache: 'no-store'});
+            if (response.status === 401 || response.status === 403) {
+                ended = true;
+                entries = [];
+                pending.clear();
+                dismissToast?.();
+                if (panel) { panel.hidden = true; list.replaceChildren(); }
+                if (bell) { bell.hidden = true; bell.setAttribute('aria-expanded', 'false'); }
+                return false;
+            }
+            const result = await response.json();
+            if (ended || !result.success) return false;
+            if (fields.id) pending.delete(fields.id);
+            if (result.data.revision >= revision) {
+                revision = result.data.revision;
+                entries = result.data.entries;
+            }
+            render();
+            if (fields.id || fields.seen) channel?.postMessage(revision);
+            return true;
+        } catch {
+            // Keep unsent entries available in the current page and retry when connectivity returns.
+            return false;
+        }
+    }
+
+    function send(entry) {
+        if (writing.has(entry.id)) return;
+        writing.add(entry.id);
+        request(entry).finally(() => writing.delete(entry.id));
+    }
+
+    function refresh() {
+        if (!bell || ended) return;
+        pending.forEach(send);
+        request();
+    }
+
+    function record(message, type = 'success', source = surface?.source()) {
+        if (ended || !message) return;
+        const time = lastTime = Math.max(Date.now(), lastTime + 1);
+        const id = time.toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
+        const entry = {id, time, type: types.includes(type) ? type : 'info',
+            message: String(message).slice(0, 12000), source: String(source || '').slice(0, 240)};
+        pending.set(id, entry);
+        if (pending.size > 30) pending.delete(pending.keys().next().value);
+        render();
+        send(entry);
+    }
+
+    function render() {
+        if (!bell) return;
+        const recent = [...pending.values(), ...entries].sort((a, b) => b.time - a.time || b.id.localeCompare(a.id)).slice(0, 30);
+        const unread = recent.filter(e => e.unread ?? (e.type === 'error' || e.type === 'warning'));
+        bell.classList.toggle('has-unread', unread.length > 0);
+        bell.setAttribute('aria-label', label(unread.length ? 'notifications.unread' : 'notifications.title'));
+        if (panel.hidden) return;
+        empty.hidden = recent.length > 0;
+        list.replaceChildren(...recent.map(entry => {
+            const row = element('li', 'nb-notice-entry');
+            const meta = element('div', 'nb-notice-meta');
+            const date = new Date(entry.time);
+            const time = element('time', '', date.toLocaleTimeString(lang, {hour: '2-digit', minute: '2-digit'}));
+            time.dateTime = date.toISOString();
+            time.title = date.toLocaleString(lang);
+            const kind = element('span', 'nb-notice-kind', label('notifications.' + entry.type));
+            kind.dataset.type = entry.type;
+            meta.append(kind, element('span', 'nb-notice-source', entry.source), time);
+            row.append(meta, element('p', 'nb-notice-text', entry.message));
+            return row;
+        }));
+        // Acknowledge only records already saved and displayed in this panel.
+        const seen = unread.filter(e => e.unread && !marking.has(e.id)).map(e => e.id);
+        if (seen.length && !document.hidden) {
+            seen.forEach(id => marking.add(id));
+            request({seen}).finally(() => seen.forEach(id => marking.delete(id)));
+        }
+    }
+
+    function position() {
+        if (!panel || panel.hidden) return;
+        const rect = bell.getBoundingClientRect();
+        const top = Math.max(8, Math.min(rect.bottom + 8, innerHeight - 80));
+        panel.style.setProperty('--nb-notice-top', top + 'px');
+        const width = document.documentElement.clientWidth;
+        panel.style.right = Math.max(8, Math.min(width - rect.right, width - panel.offsetWidth - 8)) + 'px';
+    }
+
+    function toggle(open, restoreFocus = true) {
+        panel.hidden = !open;
+        bell.setAttribute('aria-expanded', String(open));
+        if (open) {
+            dismissToast?.();
+            render();
+            position();
+            closePanel.focus({preventScroll: true});
+            refresh();
+        } else if (restoreFocus) bell.focus({preventScroll: true});
+    }
+
+    function closeButton(className) {
+        const button = element('button', className);
+        button.type = 'button';
+        button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+        button.setAttribute('aria-label', label('btn.close'));
+        button.title = label('btn.close');
+        return button;
+    }
+
+    function mount(host, options) {
+        if (!host) return;
+        if (bell) { host.prepend(bell); return; }
+        surface = options;
+        layer = document.body;
+        if (options.theme) {
+            layer = element('div', 'nb-notice-layer');
+            options.theme(layer);
+            document.body.append(layer);
+        }
+        bell = element('button', 'nb-notice-bell');
+        bell.type = 'button';
+        bell.title = label('notifications.title');
+        bell.setAttribute('aria-haspopup', 'dialog');
+        bell.setAttribute('aria-controls', 'nb-notice-panel');
+        bell.setAttribute('aria-expanded', 'false');
+        bell.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 20a2 2 0 0 0 4 0"/></svg>';
+        host.prepend(bell);
+        panel = element('section', 'nb-notice-panel');
+        panel.id = 'nb-notice-panel';
+        panel.hidden = true;
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-labelledby', 'nb-notice-title');
+        const heading = element('div', 'nb-notice-heading');
+        const title = element('h2', '', label('notifications.title'));
+        title.id = 'nb-notice-title';
+        closePanel = closeButton('nb-notice-close');
+        heading.append(title, closePanel);
+        empty = element('p', 'nb-notice-empty', label('notifications.empty'));
+        list = element('ol', 'nb-notice-list');
+        list.tabIndex = 0;
+        list.setAttribute('aria-labelledby', title.id);
+        panel.append(heading, empty, list);
+        layer.append(panel);
+        bell.addEventListener('click', () => toggle(panel.hidden));
+        closePanel.addEventListener('click', () => toggle(false));
+        document.addEventListener('pointerdown', e => {
+            if (!panel.hidden && !panel.contains(e.target) && !bell.contains(e.target)) toggle(false, false);
+        });
+        document.addEventListener('focusin', e => {
+            if (!panel.hidden && !panel.contains(e.target) && e.target !== bell) toggle(false, false);
+        });
+        document.addEventListener('keydown', e => {
+            if (!panel.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); toggle(false); }
+        }, true);
+        window.addEventListener('resize', position);
+        window.addEventListener('scroll', position, {passive: true});
+        render();
+        refresh();
+    }
+
+    function show(message, type = 'success', icon = '') {
+        record(message, type);
+        dismissToast?.();
+        if (ended || (panel && !panel.hidden)) return;
+        const toast = element('div', surface?.editor ? 'editor-toast editor-toast-' + type : 'toast ' + type);
+        toast.classList.add('nb-notice-toast');
+        const text = element('span', 'toast-message', message);
+        text.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        const paths = { success: '<path d="m4 12 5 5L20 6"/>', error: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+            warning: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3h.01"/>',
+            info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>' };
+        toast.dataset.type = type;
+        toast.insertAdjacentHTML('afterbegin', icon || '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (paths[type] || paths.info) + '</svg>');
+        const close = closeButton('nb-notice-close');
+        toast.append(text, close);
+        (layer || document.body).append(toast);
+        let remaining = 6000, started, timer;
+        const dismiss = () => {
+            clearTimeout(timer);
+            if (toast.contains(document.activeElement)) bell?.focus({preventScroll: true});
+            toast.remove();
+            dismissToast = null;
+        };
+        function pause() {
+            if (timer === null) return;
+            clearTimeout(timer);
+            remaining -= performance.now() - started;
+            timer = null;
+        }
+        function resume() {
+            if (timer !== null || toast.matches(':hover, :focus-within')) return;
+            started = performance.now();
+            timer = setTimeout(dismiss, Math.max(0, remaining));
+        }
+        timer = null;
+        dismissToast = dismiss;
+        close.addEventListener('click', dismiss);
+        toast.addEventListener('pointerenter', pause);
+        toast.addEventListener('pointerleave', resume);
+        toast.addEventListener('focusin', pause);
+        toast.addEventListener('focusout', () => queueMicrotask(resume));
+        resume();
+    }
+
+    let syncTimer;
+    channel?.addEventListener('message', e => {
+        if (e.data <= revision) return;
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(refresh, 60);
+    });
+    window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    window.NibblyNotifications = {mount, show, record};
+})();

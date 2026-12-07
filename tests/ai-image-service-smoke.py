@@ -75,6 +75,28 @@ class Mock(BaseHTTPRequestHandler):
     def do_GET(self):
         log.append(("GET", self.path, dict(self.headers), None))
         port = self.server.server_port
+        if self.path == "/api/v1/models":
+            rows = [
+                ("gpt-image-2-5-flare-text-to-image", "Text to Image", "OpenAI"),
+                ("gpt-image-2-6/flare-text-to-image", "Text to Image", "OpenAI"),
+                ("brand/new", "Image to Image", "New vendor"),
+                ("brand/new", "Text to Image", "New vendor"),
+                ("gpt-image-2-6/flare-image-to-image", "Image to Image", "OpenAI"),
+                ("qwen/image-edit", "Image to Image", "Qwen"),
+                ("brand/video", "Text to Video", "New vendor"),
+                ("recraft/crisp-upscale", "Text to Image", "Recraft"),
+                ("grok-imagine-image-2-0/segment-map", "Text to Image", "Grok"),
+            ]
+            return reply(self, 200, {"code": 200, "data": {"models": [
+                {"model": model, "taskType": [task], "provider": vendor, "title": model} for model, task, vendor in rows
+            ]}})
+        if self.path == "/api/v1/models/brand/new/schema":
+            fields = {"prompt": {"type": "string"}, "aspect_ratio": {"enum": ["1:1", "3:2"]}}
+            fields["image_urls"] = {"type": "array", "items": {"format": "uri"}, "maxItems": 3}
+            model = {"model": {"enum": ["brand/new"]}, "input": {"$ref": "#/components/schemas/Input"}}
+            post = {"requestBody": {"content": {"application/json": {"schema": {"properties": model}}}}}
+            schema = {"paths": {"/api/v1/jobs/createTask": {"post": post}}, "components": {"schemas": {"Input": {"properties": fields, "required": ["prompt", "aspect_ratio"]}}}}
+            return reply(self, 200, {"code": 200, "data": {"model": "brand/new", "openapi": schema}})
         if self.path.startswith("/v1/models") or self.path == "/api/models":
             headers = {k.lower(): v for k, v in self.headers.items()}
             if state["list_fail"] or (state["list_reject_key"] and "authorization" in headers):
@@ -134,8 +156,8 @@ with tempfile.TemporaryDirectory(prefix="nibbly-image-service-") as folder:
     os.environ["PHP_CLI_SERVER_WORKERS"] = "8"
     os.environ["NIBBLY_AGENT_TEST_NET"] = json.dumps({
         "imageBases": {"fal": base, "comet": base},
-        "imageListBases": {"fal": f"http://api.fal.test:{mock.server_port}", "comet": f"http://api.comet.test:{mock.server_port}"}, "imagePollMs": 10, "ports": [mock.server_port, internal.server_port],
-        "resolve": {"cdn.fal.test": ["93.184.216.34"], "api.fal.test": ["93.184.216.34"], "api.comet.test": ["93.184.216.34"]}, "connectMap": {"93.184.216.34": "127.0.0.1"}})
+        "imageListBases": {"fal": f"http://api.fal.test:{mock.server_port}", "comet": f"http://api.comet.test:{mock.server_port}", "kie": f"http://api.kie.test:{mock.server_port}"}, "imagePollMs": 10, "ports": [mock.server_port, internal.server_port],
+        "resolve": {"cdn.fal.test": ["93.184.216.34"], "api.fal.test": ["93.184.216.34"], "api.comet.test": ["93.184.216.34"], "api.kie.test": ["93.184.216.34"]}, "connectMap": {"93.184.216.34": "127.0.0.1"}})
     site = Site(folder)
     root = site.root
     write_json(root / "content/settings.json", {"modules": {"ai": True}, "privacy": {"analyticsEnabled": False}})
@@ -424,7 +446,30 @@ with tempfile.TemporaryDirectory(prefix="nibbly-image-service-") as folder:
         state["list_reject_key"] = False
         comet = json.loads(php("echo json_encode(nibblyAiImageLiveModels(nibblyAiLoadSettings(false), 'comet'));"))
         assert [m["id"] for m in comet["models"]] == ["gpt-image-2"], "only image models with a valid id: %s" % comet
-        assert "no model list" in fails("nibblyAiImageLiveModels(nibblyAiLoadSettings(false), 'kie');")
+        assert "API key" in fails("nibblyAiImageLiveModels(nibblyAiLoadSettings(false), 'kie');")
+        configure(keys={"kie": "fixture-kie-key"})
+        kie_list = "echo json_encode(nibblyAiImageLiveModels(nibblyAiLoadSettings(false), 'kie'));"
+        kie = json.loads(php(kie_list))
+        assert [m["id"] for m in kie["models"]] == ["brand/new", "gpt-image-2-5-flare", "gpt-image-2-6/flare-text-to-image", "qwen/image-edit"], kie
+        assert kie["models"][2]["editLabel"] == "gpt-image-2-6/flare-image-to-image" and kie["models"][2]["maxReferences"] == 16
+        assert kie["models"][0]["maxReferences"] == 3 and kie["models"][0]["textLabel"] and kie["models"][0]["editLabel"]
+        assert kie["models"][3]["textLabel"] is None and kie["models"][3]["maxReferences"] == 1
+        assert last("GET", "/api/v1/models")[2]["Authorization"] == "Bearer fixture-kie-key"
+        assert json.loads(php(kie_list))["cached"]
+        spec = json.loads(php("echo json_encode(nibblyAiImageModelSpec('kie','brand/new'));"))
+        assert spec["known"] and spec["aspects"] == ["1:1", "3:2"]
+        cache_path = root / "content/ai-image-models-cache.json"
+        def schema_reads():
+            return sum(path.endswith("/brand/new/schema") for _, path, _, _ in log)
+        assert schema_reads() == 1
+        kie_refresh = "$s=nibblyAiLoadSettings(false); $s['providerCredentials']['kie']=['baseUrl'=>'https://api.kie.ai','apiKey'=>'fixture-chat-key']; nibblyAiImageLiveModels($s, 'kie', true, "
+        php(kie_refresh + "true);")
+        assert last("GET", "/api/v1/models")[2]["Authorization"] == "Bearer fixture-chat-key" and schema_reads() == 1
+        expired = json.loads(cache_path.read_text())
+        expired["kieSchemaCheckedAt"]["brand/new"] = 0
+        write_json(cache_path, expired)
+        php(kie_refresh + "false);")
+        assert last("GET", "/api/v1/models")[2]["Authorization"] == "Bearer fixture-kie-key" and schema_reads() == 2
 
         # ---- the agent over HTTP: OpenAI chat, fal.ai images ------------------------------------------------------------------------------------
         configure(chat="openai")

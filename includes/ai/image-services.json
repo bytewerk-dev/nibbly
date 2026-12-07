@@ -39,6 +39,418 @@
                 "references": null,
                 "price": null
             },
+            "editVariants": {
+                "google/nano-banana": "google/nano-banana-edit",
+                "bytedance/seedream-v4-text-to-image": "bytedance/seedream-v4-edit",
+                "seedream/4.5-text-to-image": "seedream/4.5-edit",
+                "grok-imagine-image-2-0/text-to-image": "grok-imagine-image-2-0/image-edit"
+            },
+            "taskProfiles": {
+                "4o-image-api": null,
+                "ai-music-api/cover-generate": null,
+                "bytedance/seedream": {},
+                "bytedance/seedream-v4-edit": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "requiresReference": true,
+                    "resolutionParam": "image_resolution",
+                    "resolutions": ["1K", "2K", "4K"]
+                },
+                "bytedance/seedream-v4-text-to-image": {
+                    "resolutionParam": "image_resolution",
+                    "resolutions": ["1K", "2K", "4K"]
+                },
+                "flux-2/flex-image-to-image": {
+                    "references": {"param": "input_urls", "max": 8, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"]
+                },
+                "flux-2/flex-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"]
+                },
+                "flux-2/pro-image-to-image": {
+                    "references": {"param": "input_urls", "max": 8, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"]
+                },
+                "flux-2/pro-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"]
+                },
+                "flux-3/klein-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9", "9:21"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg", "webp"]
+                },
+                "flux1-kontext": null,
+                "google/imagen4": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "9:16", "3:4", "4:3"],
+                    "aspectAuto": true
+                },
+                "google/imagen4-fast": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "9:16", "3:4", "4:3"],
+                    "aspectAuto": true
+                },
+                "google/imagen4-ultra": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "9:16", "3:4", "4:3"],
+                    "aspectAuto": true
+                },
+                "google/nano-banana": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "9:16", "16:9", "3:4", "4:3", "3:2", "2:3", "5:4", "4:5", "21:9"],
+                    "aspectAuto": true,
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "google/nano-banana-edit": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "9:16", "16:9", "3:4", "4:3", "3:2", "2:3", "5:4", "4:5", "21:9"],
+                    "aspectAuto": true,
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "gpt-image-2-6/economy-image-to-image": {
+                    "references": {"param": "input_urls", "max": 16, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "9:16", "3:2", "2:3", "21:9", "4:3"],
+                    "aspectAuto": true,
+                    "formatParam": "output_format",
+                    "formats": ["png"]
+                },
+                "gpt-image-2-6/economy-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "9:16", "3:2", "2:3", "21:9", "4:3"],
+                    "aspectAuto": true,
+                    "formatParam": "output_format",
+                    "formats": ["png"]
+                },
+                "gpt-image-2-6/flare-image-to-image": {
+                    "references": {"param": "input_urls", "max": 16, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg", "webp"],
+                    "qualities": ["auto", "low", "medium", "high"]
+                },
+                "gpt-image-2-6/flare-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg", "webp"],
+                    "qualities": ["auto", "low", "medium", "high"]
+                },
+                "gpt-image-2-6/sunburst-image-to-image": {
+                    "references": {"param": "input_urls", "max": 16, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg", "webp"],
+                    "qualities": ["auto", "low", "medium", "high"]
+                },
+                "gpt-image-2-6/sunburst-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg", "webp"],
+                    "qualities": ["auto", "low", "medium", "high"]
+                },
+                "gpt-image/1.5-image-to-image": {
+                    "references": {"param": "input_urls", "max": 16, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "2:3", "3:2"],
+                    "aspectAuto": false,
+                    "qualities": ["medium", "high"]
+                },
+                "gpt-image/1.5-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "2:3", "3:2"],
+                    "aspectAuto": false,
+                    "qualities": ["medium", "high"]
+                },
+                "grok-imagine-image-2-0/image-edit": {
+                    "references": {"param": "image_urls", "max": 5, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "2:3", "3:2", "16:9", "9:16"],
+                    "aspectAuto": true
+                },
+                "grok-imagine-image-2-0/segment-map": null,
+                "grok-imagine-image-2-0/text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "2:3", "3:2", "16:9", "9:16"],
+                    "aspectAuto": false
+                },
+                "grok-imagine/image-to-image": {
+                    "references": {"param": "image_urls", "max": 5, "transport": "url"},
+                    "requiresReference": true
+                },
+                "grok-imagine/text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["2:3", "3:2", "1:1", "16:9", "9:16"],
+                    "aspectAuto": false
+                },
+                "ideogram/character": {
+                    "references": {"param": "reference_image_urls", "max": 1, "transport": "url"},
+                    "requiresReference": true
+                },
+                "ideogram/character-edit": null,
+                "ideogram/character-remix": null,
+                "kling-4-0/image": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["9:16", "2:3", "3:4", "1:1", "4:3", "3:2", "16:9", "21:9"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["2K", "4K"],
+                    "resolutionMap": {"2K": "2k", "4K": "4k"}
+                },
+                "kling-4-0/long-image": null,
+                "minimax-h3/text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "5:4", "4:3", "3:2", "16:9", "21:9", "4:5", "3:4", "2:3", "9:16"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "nano-banana-2-lite": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"],
+                    "aspectAuto": true
+                },
+                "qwen/image-edit": {
+                    "references": {"param": "image_url", "max": 1, "scalar": true, "transport": "url"},
+                    "requiresReference": true,
+                    "formatParam": "output_format",
+                    "formats": ["jpeg", "png"]
+                },
+                "qwen/image-to-image": {
+                    "references": {"param": "image_url", "max": 1, "scalar": true, "transport": "url"},
+                    "requiresReference": true,
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "qwen/text-to-image": {
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "qwen2-1/image-to-image": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9", "9:21"],
+                    "aspectAuto": true,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "webp", "jpeg"]
+                },
+                "qwen2-1/text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9", "9:21"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "webp", "jpeg"]
+                },
+                "qwen2/text-to-image": {
+                    "aspectParam": "image_size",
+                    "aspects": ["1:1", "3:4", "4:3", "9:16", "16:9"],
+                    "aspectAuto": false,
+                    "formatParam": "output_format",
+                    "formats": ["jpeg", "png"]
+                },
+                "qwen3/image-to-image": {
+                    "references": {"param": "image_urls", "max": 3, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "image_size",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "qwen3/pro-image-to-image": {
+                    "references": {"param": "image_urls", "max": 3, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "image_size",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "qwen3/pro-text-to-image": {
+                    "aspectParam": "image_size",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "qwen3/text-to-image": {
+                    "aspectParam": "image_size",
+                    "aspects": ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "recraft/crisp-upscale": null,
+                "recraft/remove-background": null,
+                "seedream/4.5-edit": {
+                    "references": {"param": "image_urls", "max": 14, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "quality",
+                    "resolutions": ["2K", "4K"],
+                    "resolutionMap": {"2K": "basic", "4K": "high"}
+                },
+                "seedream/4.5-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "quality",
+                    "resolutions": ["2K", "4K"],
+                    "resolutionMap": {"2K": "basic", "4K": "high"}
+                },
+                "seedream/5-5-image-to-image": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": true,
+                    "resolutionParam": "size",
+                    "resolutions": ["1K", "2K", "3K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "seedream/5-5-layer-decomposition": null,
+                "seedream/5-5-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "size",
+                    "resolutions": ["1K", "2K", "3K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "seedream/5-flash-image-to-image": {
+                    "references": {"param": "image_urls", "max": 10, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "size",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "seedream/5-flash-layer-decomposition": null,
+                "seedream/5-flash-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "resolutionParam": "size",
+                    "resolutions": ["1K", "2K"],
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"]
+                },
+                "seedream/5-lite-image-to-image": {
+                    "references": {"param": "image_urls", "max": 14, "transport": "url"},
+                    "requiresReference": true,
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"],
+                    "resolutionParam": "quality",
+                    "resolutions": ["2K", "3K", "4K"],
+                    "resolutionMap": {"2K": "basic", "3K": "high", "4K": "ultra"}
+                },
+                "seedream/5-lite-text-to-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"],
+                    "aspectAuto": false,
+                    "formatParam": "output_format",
+                    "formats": ["png", "jpeg"],
+                    "resolutionParam": "quality",
+                    "resolutions": ["2K", "3K", "4K"],
+                    "resolutionMap": {"2K": "basic", "3K": "high", "4K": "ultra"}
+                },
+                "seedream/5-pro-layer-decomposition": null,
+                "topaz/image-upscale": null,
+                "wan/2-7-image": {
+                    "references": {"param": "input_urls", "max": 9, "transport": "url"},
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "4:3", "21:9", "3:4", "9:16", "8:1", "1:8"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K"]
+                },
+                "wan/2-7-image-pro": {
+                    "references": {"param": "input_urls", "max": 9, "transport": "url"},
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "16:9", "4:3", "21:9", "3:4", "9:16", "8:1", "1:8"],
+                    "aspectAuto": false,
+                    "resolutionParam": "resolution",
+                    "resolutions": ["1K", "2K", "4K"]
+                },
+                "wan/2-7-r2v": null,
+                "z-image": {
+                    "aspectParam": "aspect_ratio",
+                    "aspects": ["1:1", "4:3", "3:4", "16:9", "9:16"],
+                    "aspectAuto": false
+                }
+            },
             "models": [
                 {
                     "id": "nano-banana-pro",

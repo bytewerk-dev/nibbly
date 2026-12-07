@@ -232,6 +232,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </select>
             <button class="btn btn-primary btn-sm" onclick="loadContent()"><?php echo t('btn.load'); ?></button>
         </div>
+        <span data-nb-notifications></span>
         <div class="topbar-actions">
             <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" rel="noopener" hidden>
                 <?php echo nbIcon('eye'); ?>
@@ -1132,9 +1133,17 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 </div>
                                 <div class="ai-image-column ai-image-column--settings">
                                     <div class="ai-image-model-row ai-image-model-picker-row">
+                                        <div class="form-group" id="aiImageVendorGroup" hidden>
+                                            <label for="aiImageVendor"><?php echo t('ai.provider'); ?></label>
+                                            <select id="aiImageVendor" class="topbar-select"></select>
+                                        </div>
                                         <div class="form-group">
                                             <label for="aiImageModelPicker"><?php echo t('ai.image_model'); ?></label>
                                             <select id="aiImageModelPicker" class="topbar-select" disabled></select>
+                                        </div>
+                                        <div id="aiImageCatalogTools" hidden>
+                                            <?php if ($isAdminUser): ?><button type="button" class="btn btn-secondary btn-sm" id="aiRefreshImageCatalog"><?php echo t('ai.refresh_model_list'); ?></button><?php endif; ?>
+                                            <small class="form-hint" id="aiImageCatalogHint" aria-live="polite"></small>
                                         </div>
                                     </div>
                                     <div class="ai-image-options-grid ai-image-options-grid--primary">
@@ -2215,13 +2224,14 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </div>
 
                     <div class="settings-actions settings-actions-row">
-                        <button type="submit" class="btn btn-primary" id="saveEmailBtn"><?php echo t('settings.save_email'); ?></button>
-                        <button type="button" class="btn btn-secondary" id="testEmailBtn">
-                            <?php echo t('settings.test_email'); ?>
-                        </button>
+                        <div class="settings-action-buttons">
+                            <button type="button" class="btn btn-secondary" id="testEmailBtn">
+                                <?php echo t('settings.test_email'); ?>
+                            </button>
+                            <button type="submit" class="btn btn-primary" id="saveEmailBtn"><?php echo t('settings.save_email'); ?></button>
+                        </div>
+                        <div id="emailTestResult" class="settings-test-result" role="status" hidden></div>
                     </div>
-
-                    <div id="emailTestResult" class="settings-test-result" style="display: none;"></div>
                 </form>
             </div>
 
@@ -2314,8 +2324,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </fieldset>
 
                         <div class="settings-actions settings-actions-row">
-                            <button type="submit" class="btn btn-primary" id="saveFormBtn"><?php echo t('forms.save'); ?></button>
-                            <div id="formsAdminResult" class="settings-test-result" style="display:none;"></div>
+                            <div class="settings-action-buttons">
+                                <button type="submit" class="btn btn-primary" id="saveFormBtn"><?php echo t('forms.save'); ?></button>
+                            </div>
+                            <div id="formsAdminResult" class="settings-test-result" role="status" hidden></div>
                         </div>
                     </form>
                 </div>
@@ -2482,9 +2494,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.models'); ?></legend>
                         <div class="ai-model-toolbar" id="aiModelToolbar" hidden>
-                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadOpenRouterModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadAiModelCatalog(aiCurrentProvider(), true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
                             <label class="checkbox-label" title="Anthropic, OpenAI, Google, Mistral">
-                                <input type="checkbox" id="aiImportantVendorsOnly" checked onchange="aiModelComboboxes.forEach(function(box) { box.refresh(); })">
+                                <input type="checkbox" id="aiImportantVendorsOnly" checked onchange="aiModelFilterChanged()">
                                 <span><?php echo t('ai.important_vendors_only'); ?></span>
                             </label>
                         </div>
@@ -2663,7 +2675,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 <summary><?php echo t('ai.image_price_tables'); ?></summary>
                                 <p class="form-hint"><?php echo t('ai.image_price_tables_hint'); ?></p>
                                 <div class="form-row-inline">
-                                    <?php foreach (['1K', '2K', '4K'] as $_step): ?>
+                                    <?php foreach (['1K', '2K', '3K', '4K'] as $_step): ?>
                                     <div class="form-group"><label for="aiPriceRes_<?php echo $_step; ?>"><?php echo $_step; ?></label><input type="number" id="aiPriceRes_<?php echo $_step; ?>" min="0" step="any" inputmode="decimal"></div>
                                     <?php endforeach; ?>
                                 </div>
@@ -2773,10 +2785,12 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </fieldset>
 
                     <div class="settings-actions settings-actions-row">
-                        <button type="submit" class="btn btn-primary" id="saveAiSettingsBtn"><?php echo t('ai.save_settings'); ?></button>
-                        <button type="button" class="btn btn-secondary" id="testAiBtn"><?php echo t('ai.test_connection'); ?></button>
+                        <div class="settings-action-buttons">
+                            <button type="button" class="btn btn-secondary" id="testAiBtn"><?php echo t('ai.test_connection'); ?></button>
+                            <button type="submit" class="btn btn-primary" id="saveAiSettingsBtn"><?php echo t('ai.save_settings'); ?></button>
+                        </div>
+                        <div id="aiSettingsResult" class="settings-test-result" role="status" hidden></div>
                     </div>
-                    <div id="aiSettingsResult" class="settings-test-result" style="display: none;"></div>
                 </form>
             </div>
             <?php endif; ?>
@@ -3516,6 +3530,8 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
     <?php endif; ?>
 
+    <link rel="stylesheet" href="../css/notifications.css?v=<?php echo filemtime(__DIR__ . '/../css/notifications.css'); ?>">
+    <script src="../js/notifications.js?v=<?php echo filemtime(__DIR__ . '/../js/notifications.js'); ?>" data-api="api.php" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>
     <script src="../js/session-activity.js?v=<?php echo filemtime(__DIR__ . '/../js/session-activity.js'); ?>" data-api="api.php" data-lifetime="<?php echo (int)SESSION_LIFETIME; ?>"></script>
     <link rel="stylesheet" href="../css/revision-client.css?v=<?php echo filemtime(__DIR__ . '/../css/revision-client.css'); ?>">
     <script src="../js/revision-client.js?v=<?php echo filemtime(__DIR__ . '/../js/revision-client.js'); ?>"></script>
@@ -3573,6 +3589,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 'maxUploadBytes' => function_exists('getMediaConfig') ? (int)(getMediaConfig('image')['maxSize'] ?? 10485760) : 10485760,
             ];
         }
+    }
+    if ($_aiDashboardAgentConfig === null && !empty($_aiDashboardPublicSettings['agent']['enabled']) && ($_aiDashboardPublicSettings['agent']['classicMode'] ?? true) === false) {
+        $_aiDashboardCopilotAvailable = false;
     }
     ?>
     <?php if ($_aiDashboardAgentConfig !== null): ?>

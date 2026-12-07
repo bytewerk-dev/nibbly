@@ -1,7 +1,12 @@
+:root {
+    --nb-copilot-toggle-size: 58px;
+    --nb-copilot-inset: 20px;
+}
+
 .nb-copilot {
     position: fixed;
-    right: 20px;
-    bottom: 20px;
+    right: var(--nb-copilot-inset);
+    bottom: var(--nb-copilot-inset);
     z-index: 100050;
     font-family: var(--nb-font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     color: var(--nb-text, #172033);
@@ -53,8 +58,8 @@ body:not(.visual-editing) .nb-copilot-selected-field {
     align-items: center;
     justify-content: center;
     gap: var(--nb-space-1-5, 6px);
-    width: 58px;
-    height: 58px;
+    width: var(--nb-copilot-toggle-size);
+    height: var(--nb-copilot-toggle-size);
     border: 0;
     border-radius: 50%;
     background: var(--editor-primary, var(--nb-primary, #2563eb));
@@ -1297,9 +1302,8 @@ body:not(.visual-editing) .nb-copilot-selected-field {
 }
 
 @media (max-width: 520px) {
-    .nb-copilot {
-        right: 12px;
-        bottom: 12px;
+    :root {
+        --nb-copilot-inset: 12px;
     }
 
     .nb-copilot-panel {

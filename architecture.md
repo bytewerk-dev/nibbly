@@ -368,8 +368,10 @@ Kie. fal.ai tasks and Comet calls follow the same ledger rules as Kie (tasks wit
 uncertain submissions are never repeated). Prices: `pricing.imageModels` per service and model, the
 registry, then `pricing.imageCentsPerRequest` as the default; without any the price is not on file. A price
 may carry tables by resolution step and by quality, looked up with the resolution and quality of the request.
-The model lists of fal.ai and Comet are fetched by the server (`ai-image-models`) and cached for a day in
-`content/ai-image-models-cache.json`. The agent can pass reference images (a run's `mediaRef` or a library path)
+The server fetches the image catalogs of Kie.ai, fal.ai and Comet through `ai-image-models` and caches them
+for a day in `content/ai-image-models-cache.json`. Kie.ai can publish separate generation and editing
+operations for a family. The reference count selects the operation and its schema determines the request
+fields. The agent can pass reference images (a run's `mediaRef` or a library path)
 to `generate_image` where the service supports them.
 The agent's chat is also embedded in the "Assistant" card of the dashboard home tab (`NibblyAiCopilot.embed()`); the Kie.ai, fal.ai and Comet
 models (five each) and their parameters are listed in `includes/ai/image-services.json`.
@@ -1289,7 +1291,10 @@ Polling errors can requeue the same job (60-second backoff, at most ten attempts
 the dashboard and existing CLI runner use the same implementation. Provider
 changes cannot redirect a resumed task. `includes/ai/model-catalog.json` is the
 shared source for provider capabilities, image aliases and UI model presets.
-OpenRouter's existing live catalog cache remains available.
+OpenRouter and Kie.ai have separate live chat catalogs. Kie.ai's agent gateway resolves the selected
+model's OpenAPI request schema through `includes/ai/kie-schema.php`. It sends custom functions, calls
+and results in the format of the model's Chat Completions, Responses or Messages endpoint. An
+unverified model remains unavailable for agent runs.
 
 Analytics format 2 stores the active day in `content/analytics/days/YYYY-MM-DD.json`.
 Historical days older than 90 days lose visitor/session hashes and move into

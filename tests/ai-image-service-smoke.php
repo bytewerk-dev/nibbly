@@ -209,6 +209,19 @@ imgSame(['nano-banana-2-1', ['prompt' => 'p', 'aspect_ratio' => '1:4', 'resoluti
 imgSame(['gpt-image-2-5-flare-text-to-image', ['prompt' => 'p', 'aspect_ratio' => '3:2', 'resolution' => '2K']], [$task, $input], 'GPT Image 2.5 Flare: text-to-image id, no format parameter');
 [$task, $input] = $kie('gpt-image-2-5-sunburst', ['aspectRatio' => 'auto', 'size' => 'auto'], ['https://x.example/a.png', 'https://x.example/b.png']);
 imgSame(['gpt-image-2-5-sunburst-image-to-image', 'auto', ['https://x.example/a.png', 'https://x.example/b.png']], [$task, $input['aspect_ratio'], $input['input_urls']], 'Sunburst with references: the image-to-image id and input_urls');
+$reference = 'https://x.example/reference.png';
+$flare = 'gpt-image-2-6/flare-text-to-image';
+[$task, $input] = $kie($flare, []);
+imgSame([$flare, false], [$task, array_key_exists('input_urls', $input)], 'Flare uses the text task without a reference');
+[$task, $input] = $kie($flare, ['quality' => 'high'], [$reference]);
+imgSame(['gpt-image-2-6/flare-image-to-image', [$reference], 'high'], [$task, $input['input_urls'], $input['quality']], 'a reference switches the saved Flare model to its editing task');
+[$task, $input] = $kie('qwen/image-edit', [], [$reference]);
+imgSame(['qwen/image-edit', $reference], [$task, $input['image_url']], 'Qwen Image Edit takes exactly one URL as a string');
+foreach ([['qwen/image-edit', []], ['qwen/image-edit', [$reference, $reference]], [$flare, array_fill(0, 17, $reference)]] as [$model, $references]) {
+    $failed = false;
+    try { $kie($model, [], $references); } catch (RuntimeException $e) { $failed = true; }
+    imgAssert($failed, $model . ' must refuse an unsupported reference count of ' . count($references));
+}
 [$task, $input] = $kie('seedream-5-0-pro', ['aspectRatio' => 'auto', 'size' => 'auto', 'imageScale' => 2048, 'outputFormat' => 'webp']);
 imgSame(['seedream/5-pro-text-to-image', ['prompt' => 'p', 'aspect_ratio' => '1:1', 'quality' => 'high', 'output_format' => 'png']], [$task, $input], 'Seedream: a ratio is required, the resolution is the quality');
 [$task, $input] = $kie('seedream-5-0-pro', ['aspectRatio' => '16:9', 'imageScale' => 1024, 'outputFormat' => 'jpeg'], ['https://x.example/a.png']);
@@ -228,8 +241,9 @@ imgAssert($cometFor('gemini-3-pro-image')['spec']['references']['max'] === 14, '
 
 // ---- Live model lists ------------------------------------------------------------------------------------------------------------------------
 $failed = false;
-try { nibblyAiImageLiveModels($base, 'kie'); } catch (RuntimeException $e) { $failed = true; }
-imgAssert($failed, 'only fal and Comet have a model list');
+try { nibblyAiImageLiveModels($base, 'custom'); } catch (RuntimeException $e) { $failed = true; }
+imgAssert($failed, 'custom endpoints do not have a model catalog');
+imgSame('https://api.kie.ai', nibblyAiImageLiveBase('kie'), 'Kie image catalog host');
 imgSame('https://api.fal.ai', nibblyAiImageLiveBase('fal'), 'fal list host');
 imgSame('https://api.cometapi.com', nibblyAiImageLiveBase('comet'), 'Comet list host');
 imgSame([['id' => 'a/B', 'label' => 'x'], ['id' => 'c/d', 'label' => 'y']], nibblyAiImageLiveSorted(['c/d' => ['id' => 'c/d', 'label' => 'y'], 'a/B' => ['id' => 'a/B', 'label' => 'x']]), 'lists are sorted');

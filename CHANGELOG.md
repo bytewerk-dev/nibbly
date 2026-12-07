@@ -9,6 +9,22 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.17.3] — 2026-12-07
+
+### Added
+
+- The bell in the dashboard and visual editor opens the last 30 notifications from the current login session. Errors and warnings are marked as unread. Dismissed toasts and feedback from email, AI and form settings remain available after navigating or switching tabs.
+- Kie.ai chat and text settings now have separate model pickers with filtered provider lists, caching and manual refresh. A failed refresh keeps the last successful list. Requests use the selected model’s Chat Completions, Responses or Messages endpoint.
+- The image generator lists compatible Kie.ai models for both inherited and separately configured providers. Adding or removing reference images selects the matching generation or editing variant. Each request uses that variant’s input fields and reference-image limits.
+- The Kie.ai model picker previews support for custom functions from the published model schema. The agent uses the saved model when support is verified and sends tool calls and results in its protocol. The Classic chat switch and fallback respect the administrator’s setting.
+
+### Fixed
+
+- SMTP, AI and form feedback now uses the full width below the sticky action buttons. On narrow screens the buttons stack at the same compact width, and the floating assistant moves clear of the message.
+- Toasts have opaque backgrounds and legible status icons across all six themes in light and dark mode. The bell matches the size, colour and stroke of its neighbouring toolbar icons.
+
+Existing installations can update the core files in place. Model caches are created on demand, and the notification history uses the existing login session.
+
 ## [2.17.2] — 2026-12-06
 
 ### Fixed

@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 return [
+    'notifications' => 'notifications',
     'load-newsletter' => 'newsletter',
     'load-newsletter-subscribers' => 'newsletter',
     'load-newsletter-campaign' => 'newsletter',
@@ -107,6 +108,8 @@ return [
     'page-tools-review' => 'page-tools',
     'ai-generate-seo' => 'ai',
     'ai-openrouter-models' => 'ai',
+    'ai-kie-models' => 'ai',
+    'ai-kie-model-tools' => 'ai',
     'ai-image-models' => 'ai',
     'ai-list-models' => 'ai',
     'ai-content-audit' => 'ai',

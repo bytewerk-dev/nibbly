@@ -750,13 +750,14 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
     $aspectRatio = nibblyAiCleanAspectRatio((string)($options['aspectRatio'] ?? 'auto'));
 
     // The price follows what the request asks for: resolution step and quality (a model may price them differently).
+    $referencePaths = nibblyAiCollectReferenceImagePaths($options);
+    if ($referencePaths && isset($service['spec']['editSpec'])) $service['spec'] = $service['spec']['editSpec'];
     $resolution = nibblyAiImageRequestResolution($service, $model, ['imageScale' => $options['imageScale'] ?? null, 'size' => $size, 'aspectRatio' => $aspectRatio]);
     $price = nibblyAiImagePrice($settings, $service, $model, ['resolution' => $resolution, 'quality' => $quality]);
     $cost = $price ? nibblyAiRoundCents($price['cents'] * $count) : 0.0;
     $priceBasis = $price ? ['priced' => true, 'source' => $price['source'], 'currency' => $price['currency'], 'centsPerImage' => $price['cents'], 'basis' => $price['basis'], 'count' => $count] : ['priced' => false];
     nibblyAiAssertWithinLimits($img, 'image', $cost, ['model' => $model, 'priced' => $price !== null, 'service' => $service['id']]);
     $started = microtime(true);
-    $referencePaths = nibblyAiCollectReferenceImagePaths($options);
     nibblyAiAudit('image-references-collected', true, [
         'service' => $service['id'],
         'usesOpenRouter' => $service['adapter'] === 'openrouter-chat',
@@ -1415,7 +1416,7 @@ function nibblyAiListProviderModels(array $settings): array {
     $baseUrl = rtrim((string)($settings['baseUrl'] ?? ''), '/');
     if ($baseUrl === '') throw new RuntimeException('AI base URL is missing.');
     nibblyAiValidateBaseUrl($baseUrl, !empty($settings['allowLocalProvider']));
-    if (nibblyAiIsKieSettings($settings)) return [];
+    if (nibblyAiIsKieSettings($settings)) return array_column(nibblyAiKieModels($settings)['textModels'], 'id');
     $headers = ['Accept: application/json'];
     $key = trim((string)($settings['apiKey'] ?? ''));
     if (nibblyAiIsAnthropicSettings($settings)) {
@@ -1461,22 +1462,122 @@ function nibblyAiIsKieSettings(array $settings): bool {
         || stripos((string)($settings['baseUrl'] ?? ''), 'api.kie.ai') !== false;
 }
 
-/** Translate Kie.ai's provider-specific chat APIs to Nibbly's completion shape. */
-function nibblyAiKieChatRequest(array $settings, array $body): array {
-    $model = trim((string)($body['model'] ?? '')) ?: 'gpt-5-6-luna';
+/** Kie's marketplace uses model-specific paths for chat completions and shared paths for Messages and Responses. */
+function nibblyAiKieChatPath(string $model): ?string {
+    if (!preg_match('/^[a-z0-9][a-z0-9.-]{0,119}$/D', $model)) return null;
+    if (str_starts_with($model, 'claude-')) return '/claude/v1/messages';
+    if (in_array($model, ['gpt-5-2', 'gemini-3-pro', 'gemini-3.1-pro'], true)) {
+        return '/' . $model . '/v1/chat/completions';
+    }
+    if (str_starts_with($model, 'gemini-')) {
+        return '/' . $model . (str_ends_with($model, '-openai') ? '' : '-openai') . '/v1/chat/completions';
+    }
+    if (str_starts_with($model, 'gpt-')) return '/codex/v1/responses';
+    if (str_starts_with($model, 'grok-')) return '/grok/v1/responses';
+    if (str_starts_with($model, 'kimi-') || str_starts_with($model, 'deepseek-')) return '/openai/v1/responses';
+    return null;
+}
+
+/** Check the selected model by an authenticated metadata GET. Cache only the result, scoped to host and model. */
+function nibblyAiKieToolStatus(array $settings, string $model): string {
+    if ($model === 'gpt-5-5') return 'no_tools';
+    if (nibblyAiKieChatPath($model) === null) return 'unverified';
+    $known = nibblyAiKnownQuirks($settings, $model)['kieTools'] ?? [];
+    if (time() < ($known['expires'] ?? 0)) return $known['status'];
+    $key = nibblyAiImageChatKey($settings, 'kie');
+    if ($key === '' && nibblyAiBaseUrlHost((string)($settings['baseUrl'] ?? '')) === 'api.kie.ai') {
+        $key = trim((string)($settings['apiKey'] ?? ''));
+    }
+    if ($key === '') return 'unverified';
+    $status = 'unverified';
+    try {
+        $base = nibblyAiImageLiveBase('kie') . '/api/v1/models';
+        $schema = nibblyAiKieModelSchema($base, $model, ['Authorization: Bearer ' . $key]);
+        $status = nibblyAiKieToolSchemaStatus($model, $schema);
+    } catch (RuntimeException $error) {
+        // A temporary catalog failure can be checked again shortly.
+    }
+    nibblyAiStoreQuirk($settings, $model, ['kieTools' => ['status' => $status, 'expires' => time() + ($status === 'unverified' ? 60 : 86400)]]);
+    return $status;
+}
+
+/** Return interactive models with a supported route, once per endpoint/model pair. */
+function nibblyAiKieCatalogEntries(array $response): array {
+    if (($response['code'] ?? null) !== 200 || !is_array($response['data']['models'] ?? null)) {
+        throw new RuntimeException('Kie.ai did not return a chat model catalog.');
+    }
+    $models = [];
+    foreach ($response['data']['models'] as $row) {
+        if (!is_string($row['model'] ?? null) || !in_array('Chat', (array)($row['taskType'] ?? []), true)) continue;
+        $id = $row['model'];
+        // Kie's catalog still lists GPT 5.5 after its API endpoint was retired.
+        if ($id === 'gpt-5-5' || !empty($row['deprecated'])) continue;
+        $path = nibblyAiKieChatPath($id);
+        if ($path === null) continue;
+        // Native Gemini entries require a different protocol. Its OpenAI-compatible variant has its own catalog ID.
+        if (str_starts_with($id, 'gemini-') && $path !== '/' . $id . '/v1/chat/completions') continue;
+        $name = is_string($row['title'] ?? null) ? trim($row['title']) : '';
+        $models[$id] = ['id' => $id, 'name' => $name === '' ? $id : mb_substr($name, 0, 120)];
+    }
+    if (!$models) throw new RuntimeException('Kie.ai returned no compatible chat models.');
+    return array_values(array_reverse($models));
+}
+
+function nibblyAiKieModels(array $settings, bool $refresh = false): array {
+    $key = nibblyAiImageChatKey($settings, 'kie');
+    if ($key === '') throw new RuntimeException('Save the Kie.ai API key for api.kie.ai to load its models.');
+    $path = dirname(NIBBLY_AI_SETTINGS_PATH) . '/ai-kie-models-cache.json';
+    $cache = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+    $hasCache = is_int($cache['fetchedAt'] ?? null) && !empty($cache['textModels']) && is_array($cache['textModels']);
+    if (!$refresh && $hasCache && time() - $cache['fetchedAt'] < 86400) return $cache + ['cached' => true];
+    try {
+        $response = nibblyAiImageLiveGet(nibblyAiImageLiveBase('kie') . '/api/v1/models?taskType=Chat', ['Authorization: Bearer ' . $key]);
+        $entry = ['fetchedAt' => time(), 'textModels' => nibblyAiKieCatalogEntries($response)];
+    } catch (RuntimeException $error) {
+        if ($hasCache) return $cache + ['cached' => true, 'refreshError' => $error->getMessage()];
+        throw $error;
+    }
+    nibblyJsonAtomicWrite($path, $entry);
+    return $entry + ['cached' => false];
+}
+
+/** Kie sometimes returns an error envelope with HTTP 200 on chat endpoints. */
+function nibblyAiKieChatPost(array $settings, string $url, array $headers, array $request): array {
+    $result = nibblyAiExecuteJsonRequest($settings, $url, $headers, $request);
+    if (isset($result['error']) || (isset($result['code']) && (int)$result['code'] !== 200)) {
+        throw new NibblyAiProviderRejected(nibblyAiProviderErrorMessage($result), (int)($result['code'] ?? 400));
+    }
+    return $result;
+}
+
+function nibblyAiKieChatTarget(array $settings, string $path): array {
     $baseUrl = rtrim((string)($settings['baseUrl'] ?? 'https://api.kie.ai'), '/');
     $headers = ['Content-Type: application/json', 'Accept: application/json'];
     $key = trim((string)($settings['apiKey'] ?? ''));
     if ($key !== '') $headers[] = 'Authorization: Bearer ' . $key;
+    return [$baseUrl . $path, $headers];
+}
 
-    if ($model === 'claude-sonnet-5') {
-        return nibblyAiKieClaudeChatRequest($settings, $headers, $body, $baseUrl . '/claude/v1/messages');
+function nibblyAiKieGrokTextFormat(): array {
+    return ['format' => ['type' => 'json_schema', 'name' => 'reply', 'strict' => true,
+        'schema' => ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']],
+            'required' => ['answer'], 'additionalProperties' => false]]];
+}
+
+/** Translate Kie.ai's provider-specific chat APIs to Nibbly's completion shape. */
+function nibblyAiKieChatRequest(array $settings, array $body): array {
+    $model = trim((string)($body['model'] ?? '')) ?: 'gpt-5-6-luna';
+    $path = nibblyAiKieChatPath($model);
+    if ($path === null) throw new RuntimeException('Unknown Kie.ai chat endpoint for the selected model.');
+    [$url, $headers] = nibblyAiKieChatTarget($settings, $path);
+    if ($path === '/claude/v1/messages') {
+        return nibblyAiKieClaudeChatRequest($settings, $headers, $body, $url);
     }
-    if ($model === 'gemini-3-5-flash') {
+    if (str_ends_with($path, '/chat/completions')) {
         $request = $body;
         $request['model'] = $model;
         $request['stream'] = false;
-        return nibblyAiExecuteJsonRequest($settings, $baseUrl . '/gemini-3-5-flash-openai/v1/chat/completions', $headers, $request);
+        return nibblyAiKieChatPost($settings, $url, $headers, $request);
     }
 
     $input = [];
@@ -1485,27 +1586,32 @@ function nibblyAiKieChatRequest(array $settings, array $body): array {
         $content = [];
         foreach (is_array($message['content'] ?? null) ? $message['content'] : [['type' => 'text', 'text' => (string)($message['content'] ?? '')]] as $part) {
             if (!is_array($part)) continue;
-            if (($part['type'] ?? '') === 'text') $content[] = ['type' => 'input_text', 'text' => (string)($part['text'] ?? '')];
+            if (($part['type'] ?? '') === 'text') $content[] = ['type' => ($message['role'] ?? '') === 'assistant' ? 'output_text' : 'input_text', 'text' => (string)($part['text'] ?? '')];
             if (($part['type'] ?? '') === 'image_url') {
-                $url = is_array($part['image_url'] ?? null) ? (string)($part['image_url']['url'] ?? '') : (string)($part['image_url'] ?? '');
-                if ($url !== '') $content[] = ['type' => 'input_image', 'image_url' => $url];
+                $imageUrl = is_array($part['image_url'] ?? null) ? (string)($part['image_url']['url'] ?? '') : (string)($part['image_url'] ?? '');
+                if ($imageUrl !== '') $content[] = ['type' => 'input_image', 'image_url' => $imageUrl];
             }
         }
         if ($content) $input[] = ['role' => (string)($message['role'] ?? 'user'), 'content' => $content];
     }
-    $response = nibblyAiExecuteJsonRequest($settings, $baseUrl . '/codex/v1/responses', $headers, [
-        'model' => $model,
-        'input' => $input,
-        'max_output_tokens' => max(1, (int)($body['max_tokens'] ?? $settings['limits']['maxOutputTokens'] ?? 4096)),
-        'reasoning' => ['effort' => 'low'],
-        'stream' => false
-    ]);
+    $request = ['model' => $model, 'input' => $input, 'stream' => false];
+    $request['max_output_tokens'] = max(1, (int)($body['max_tokens'] ?? $settings['limits']['maxOutputTokens'] ?? 4096));
+    if ($path === '/codex/v1/responses') $request['reasoning'] = ['effort' => 'low'];
+    if ($path === '/grok/v1/responses') {
+        // Kie's Grok endpoint requires a structured output format. Unwrap the reply for the CMS below.
+        $request['text'] = nibblyAiKieGrokTextFormat();
+    }
+    $response = nibblyAiKieChatPost($settings, $url, $headers, $request);
     $text = '';
     foreach ((array)($response['output'] ?? []) as $output) {
         if (!is_array($output) || ($output['type'] ?? '') !== 'message') continue;
         foreach ((array)($output['content'] ?? []) as $part) {
             if (is_array($part) && ($part['type'] ?? '') === 'output_text') $text .= (string)($part['text'] ?? '');
         }
+    }
+    if ($path === '/grok/v1/responses') {
+        $reply = json_decode($text, true);
+        if (is_string($reply['answer'] ?? null)) $text = $reply['answer'];
     }
     return ['object' => 'chat.completion', 'model' => $model,
         'choices' => [['message' => ['role' => 'assistant', 'content' => $text], 'finish_reason' => 'stop']],
@@ -1522,13 +1628,13 @@ function nibblyAiKieClaudeChatRequest(array $settings, array $headers, array $bo
         if ($role === 'system') { $system[] = is_string($content) ? $content : ''; continue; }
         if (in_array($role, ['user', 'assistant'], true) && $content !== '') $messages[] = ['role' => $role, 'content' => $content];
     }
-    $request = ['model' => 'claude-sonnet-5', 'messages' => $messages,
+    $request = ['model' => $body['model'], 'messages' => $messages,
         'max_tokens' => max(1, (int)($body['max_tokens'] ?? 4096)), 'stream' => false];
     if ($system) $request['system'] = implode("\n\n", array_filter($system));
-    $response = nibblyAiExecuteJsonRequest($settings, $url, $headers, $request);
+    $response = nibblyAiKieChatPost($settings, $url, $headers, $request);
     $text = '';
     foreach ((array)($response['content'] ?? []) as $part) if (is_array($part) && ($part['type'] ?? '') === 'text') $text .= (string)($part['text'] ?? '');
-    return ['object' => 'chat.completion', 'model' => (string)($response['model'] ?? 'claude-sonnet-5'),
+    return ['object' => 'chat.completion', 'model' => (string)($response['model'] ?? $request['model']),
         'choices' => [['message' => ['role' => 'assistant', 'content' => $text], 'finish_reason' => ($response['stop_reason'] ?? '') === 'max_tokens' ? 'length' : 'stop']],
         'usage' => ['prompt_tokens' => (int)($response['usage']['input_tokens'] ?? 0), 'completion_tokens' => (int)($response['usage']['output_tokens'] ?? 0)]];
 }
@@ -1989,8 +2095,11 @@ function nibblyAiGenerateKieImages(array $settings, array $options): array {
     if (!empty($entry['outputs']) && !array_filter($entry['outputs'], fn($path) => !is_file(dirname(__DIR__, 2) . $path))) return [$entry['outputs'], []];
     $savedTasks = $entry['tasks'] ?? [];
     $references = $entry['references'] ?? [];
+    $spec = nibblyAiImageModelSpec('kie', $model);
     if (!$savedTasks && !$references) {
-        foreach (array_slice((array)($options['referencePaths'] ?? []), 0, 10) as $path) $references[] = nibblyAiKieUploadReference($settings, (string)$path);
+        $paths = (array)($options['referencePaths'] ?? []);
+        nibblyAiKieValidateReferenceCount($spec, count($paths));
+        foreach ($paths as $path) $references[] = nibblyAiKieUploadReference($settings, (string)$path);
         if ($requestId !== '') nibblyAiRequestPatch($requestId, ['references' => $references]);
     }
     $tasks = [];
@@ -2000,7 +2109,7 @@ function nibblyAiGenerateKieImages(array $settings, array $options): array {
             $tasks[$savedTasks[$index]['id']] = $index;
             continue;
         }
-        [$taskModel, $input] = nibblyAiKieTaskInput(nibblyAiImageModelSpec('kie', $model), $model, $prompt, $options, $references, (array)($settings['imageExtraParams'] ?? []));
+        [$taskModel, $input] = nibblyAiKieTaskInput($spec, $model, $prompt, $options, $references, (array)($settings['imageExtraParams'] ?? []));
         $savedTasks[$index] = ['state' => 'submitting', 'model' => $taskModel];
         if ($requestId !== '') nibblyAiRequestPatch($requestId, ['tasks' => $savedTasks]);
         $response = nibblyAiExecuteJsonRequest($settings, $baseUrl . '/api/v1/jobs/createTask', $headers, ['model' => $taskModel, 'input' => $input]);
@@ -2042,6 +2151,14 @@ function nibblyAiGenerateKieImages(array $settings, array $options): array {
 }
 
 function nibblyAiKieResolution($scale): string { $scale = (int)$scale; return $scale >= 3072 ? '4K' : ($scale >= 1536 ? '2K' : '1K'); }
+
+function nibblyAiKieValidateReferenceCount(array $spec, int $count): void {
+    if (!$count && !empty($spec['requiresReference'])) throw new RuntimeException('Choose a reference image for this Kie.ai editing model.');
+    if (!$count) return;
+    $refs = $spec['references'] ?? [];
+    if (!$refs) throw new RuntimeException('This Kie.ai model requires a text prompt without reference images.');
+    if ($count < ($refs['min'] ?? 1) || $count > $refs['max']) throw new RuntimeException('The number of reference images is not supported by this Kie.ai model.');
+}
 /**
  * The model and input of one Kie.ai task, from the spec of the model: the id (a separate one when reference images are
  * sent), the aspect ratio, the resolution step (or the quality that stands for it), the output format and the images.
@@ -2051,6 +2168,8 @@ function nibblyAiKieResolution($scale): string { $scale = (int)$scale; return $s
 function nibblyAiKieTaskInput(array $spec, string $model, string $prompt, array $options, array $references, array $extra = []): array {
     $kie = (array)($spec['kie'] ?? []);
     $taskModel = $references && !empty($kie['editModel']) ? (string)$kie['editModel'] : (string)($kie['model'] ?? $model);
+    if ($references && isset($spec['editSpec'])) $spec = $spec['editSpec'];
+    nibblyAiKieValidateReferenceCount($spec, count($references));
     $input = ['prompt' => $prompt];
     $aspects = (array)($spec['aspects'] ?? []);
     if (!empty($spec['aspectParam'])) {
@@ -2063,20 +2182,25 @@ function nibblyAiKieTaskInput(array $spec, string $model, string $prompt, array 
         $step = nibblyAiImageResolutionFor($options['imageScale'] ?? 2048, (array)$spec['resolutions']);
         $input[$spec['resolutionParam']] = (string)($spec['resolutionMap'][$step] ?? $step);
     }
+    if (!empty($spec['qualities'])) {
+        $quality = $options['quality'] ?? 'auto';
+        $input['quality'] = in_array($quality, $spec['qualities'], true) ? $quality : $spec['qualities'][0];
+    }
     if (!empty($spec['formatParam']) && !empty($spec['formats'])) {
         $format = strtolower(trim((string)($options['outputFormat'] ?? 'webp')));
         $input[$spec['formatParam']] = in_array($format, $spec['formats'], true)
             ? $format
             : (string)($spec['formatAliases'][$format] ?? (in_array('png', $spec['formats'], true) ? 'png' : $spec['formats'][0]));
     }
-    if ($references) $input[(string)($spec['references']['param'] ?? 'image_urls')] = array_values($references);
+    if ($references) $input[$spec['references']['param']] = empty($spec['references']['scalar']) ? array_values($references) : reset($references);
     return [$taskModel, $input + $extra];
 }
 function nibblyAiKieUploadReference(array $settings, string $path): string {
     $headers = ['Content-Type: application/json', 'Accept: application/json'];
     $key = trim((string)($settings['apiKey'] ?? ''));
     if ($key !== '') $headers[] = 'Authorization: Bearer ' . $key;
-    $response = nibblyAiExecuteJsonRequest($settings, 'https://kieai.redpandaai.co/api/file-base64-upload', $headers, ['base64Data' => nibblyAiReferenceImageDataUrl($path), 'uploadPath' => 'nibbly-references', 'fileName' => 'reference-' . bin2hex(random_bytes(6)) . '.png']);
+    $base = nibblyNetTestConfig()['raw']['imageBases']['kieUpload'] ?? 'https://kieai.redpandaai.co';
+    $response = nibblyAiExecuteJsonRequest($settings, $base . '/api/file-base64-upload', $headers, ['base64Data' => nibblyAiReferenceImageDataUrl($path), 'uploadPath' => 'nibbly-references', 'fileName' => 'reference-' . bin2hex(random_bytes(6)) . '.png']);
     $url = trim((string)($response['data']['fileUrl'] ?? $response['data']['downloadUrl'] ?? ''));
     if (!filter_var($url, FILTER_VALIDATE_URL)) throw new RuntimeException('Kie.ai could not upload the reference image.');
     return $url;

@@ -2,6 +2,7 @@
 """Tool calling in the AI gateway, against a loopback mock (no paid provider calls)."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,11 +11,23 @@ from support import copy_core, write_json
 
 requests = []   # (path, headers, body)
 queue = []      # scripted (status, payload) answers, consumed in order
+schemas = {}
+schema_reads = []
 
 
 class Provider(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        model = self.path.split("/")[-2]
+        schema_reads.append((self.path, self.headers.get("Authorization")))
+        data = json.dumps({"code": 200, "data": {"model": model, "openapi": schemas[model]}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -211,11 +224,81 @@ with tempfile.TemporaryDirectory(prefix="nibbly-gateway-smoke-") as folder:
         assert php("try { nibblyAiChatWithTools([['role'=>'user','content'=>'x']], [['name'=>'bad name!']]); } catch (Throwable $e) { echo get_class($e); }") == "InvalidArgumentException"
         assert php("try { nibblyAiChatWithTools([['role'=>'user','content'=>'x']], []); } catch (Throwable $e) { echo get_class($e); }") == "InvalidArgumentException"
 
-        # ---- Kie has no tool calling ------------------------------------------------------
-        configure("kie", "gpt-5-6-luna")
+        # ---- Kie per-model discovery and protocol-specific tool turns ---------------------
+        port = server.server_port
+        os.environ["NIBBLY_AGENT_TEST_NET"] = json.dumps({
+            "imageListBases": {"kie": f"http://catalog.kie.test:{port}"}, "ports": [port],
+            "resolve": {"catalog.kie.test": ["93.184.216.34"]}, "connectMap": {"93.184.216.34": "127.0.0.1"},
+        })
+        def schema(path, tool, description=""):
+            components = {
+                "Request": {"properties": {"tools": {"$ref": "#/components/schemas/Tools"}}},
+                "Tools": {"type": "array", "items": {"oneOf": [{"$ref": "#/components/schemas/Function"}]}},
+                "Function": {"properties": tool},
+            }
+            body = {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Request"}}}}
+            post = {"description": description, "requestBody": {"$ref": "#/components/requestBodies/Chat"}}
+            return {"paths": {path: {"post": post}}, "components": {"schemas": components, "requestBodies": {"Chat": body}}}
+
+        function = {"type": {"enum": ["function"]}, "name": {"type": "string"}, "parameters": {"type": "object"}}
+        schemas.update({
+            "gpt-6-2-sol": schema("/codex/v1/responses", function),
+            "grok-4-7": schema("/grok/v1/responses", function),
+            "claude-sonnet-5-5": schema("/claude/v1/messages", {"name": {"type": "string"}, "input_schema": {"type": "object"}}),
+            "gpt-5-2": schema("/gpt-5-2/v1/chat/completions", {"type": {"enum": ["function"]}, "function": {"properties": {
+                "name": {"type": "string", "enum": ["web_search"]}, "parameters": {"type": "object"}}}}),
+            "kimi-k3": schema("/openai/v1/responses", function, "Chat only"),
+        })
+        chat_model = "gemini-fixture-openai"
+        chat_path = "/" + chat_model + "/v1/chat/completions"
+        nested = {"properties": {"name": {"type": "string"}, "parameters": {"type": "object"}}}
+        chat_schema = schema(chat_path, {"type": {"const": "function"}, "function": {"$ref": "#/components/schemas/Custom"}})
+        chat_schema["components"]["schemas"]["Custom"] = nested
+        schemas[chat_model] = chat_schema
+        schemas["gpt-loop"] = schema("/codex/v1/responses", function)
+        schemas["gpt-loop"]["components"]["schemas"]["Tools"] = {"$ref": "#/components/schemas/Tools"}
+        schemas["gpt-malformed"] = schema("/codex/v1/responses", function)
+        schemas["gpt-malformed"]["components"]["schemas"]["Tools"]["items"] = {"oneOf": [False]}
+        configure("kie", "gpt-6-2-sol")
+        status = php_json("""$s=nibblyAiLoadSettings(false);
+            $s['providerCredentials']['kie']=['baseUrl'=>'https://api.kie.ai','apiKey'=>'fixture'];
+            echo json_encode(array_map(fn($m)=>nibblyAiToolStatus($s,$m), $in));""", list(schemas))
+        assert status == ["ready", "ready", "ready", "no_tools", "chat_only", "ready", "unverified", "unverified"], status
+        assert schema_reads == [(f"/api/v1/models/{m}/schema", "Bearer fixture") for m in schemas]
+        call = {"type": "function_call", "name": "list_content", "call_id": "call_K", "arguments": "{}"}
+        queue[:] = [(200, {"output": [call]})]
+        first = turn(conversation)
+        path, _, body = requests[-1]
+        assert path == "/codex/v1/responses" and body["stream"] is False and body["tools"][0]["type"] == "function"
+        assert body["input"][0] == {"role": "system", "content": [{"type": "input_text", "text": conversation[0]["content"]}]}
+        assert first["toolCalls"][0]["id"] == "call_K" and first["toolCalls"][0]["error"] is None
+        output = lambda value: {"type": "message", "content": [{"type": "output_text", "text": value}]}
+        queue[:] = [(200, {"output": [output("finished")]})]
+        second = turn(conversation + [first["message"], {"role": "tool", "toolCallId": "call_K", "content": "[]"}])
+        assert second["text"] == "finished" and requests[-1][2]["input"][-2:] == [call, {"type": "function_call_output", "call_id": "call_K", "output": "[]"}]
+        queue[:] = [anthropic_reply([{"type": "tool_use", "id": "toolu_K", "name": "list_content", "input": {}}], stop="tool_use")]
+        claude = {"model": "claude-sonnet-5-5"}
+        first = turn(conversation, options=claude)
+        assert first["toolCalls"][0]["id"] == "toolu_K"
+        assert requests[-1][0] == "/claude/v1/messages" and requests[-1][2]["stream"] is False
+        queue[:] = [anthropic_reply([{"type": "text", "text": "finished"}])]
+        second = turn(conversation + [first["message"], {"role": "tool", "toolCallId": "toolu_K", "content": "[]"}], options=claude)
+        assert second["text"] == "finished"
+        assert requests[-1][2]["messages"][-1]["content"] == [{"type": "tool_result", "tool_use_id": "toolu_K", "content": "[]"}]
+        queue[:] = [openai_reply(calls=[("chat_K", "list_content", "{}")], finish="tool_calls")]
+        first = turn(conversation, options={"model": chat_model})
+        assert requests[-1][0] == chat_path and requests[-1][2]["tools"][0]["function"]["name"] == TOOLS[0]["name"]
+        queue[:] = [openai_reply(content="finished")]
+        second = turn(conversation + [first["message"], {"role": "tool", "toolCallId": "chat_K", "content": "[]"}], options={"model": chat_model})
+        assert second["text"] == "finished" and requests[-1][2]["messages"][-1] == {"role": "tool", "tool_call_id": "chat_K", "content": "[]"}
+        queue[:] = [(200, {"output": [output('{"answer":"finished"}')]})]
+        assert turn(conversation, options={"model": "grok-4-7"})["text"] == "finished"
+        assert requests[-1][0] == "/grok/v1/responses" and requests[-1][2]["text"]["format"]["type"] == "json_schema"
         before = len(requests)
-        message = php("try { nibblyAiChatWithTools([['role'=>'user','content'=>'x']], $in); } catch (Throwable $e) { echo $e->getMessage(); }", TOOLS)
-        assert "does not support tool calling" in message and len(requests) == before, "Kie must be refused before any request"
+        for model in ["gpt-5-2", "kimi-k3", "gpt-loop"]:
+            message = php("try { nibblyAiChatWithTools([['role'=>'user','content'=>'x']], $in['tools'], ['model'=>$in['model']]); } catch (Throwable $e) { echo $e->getMessage(); }", {"tools": TOOLS, "model": model})
+            assert "tool calling" in message and len(requests) == before, "Ineligible models never receive a tool POST"
+        assert len(schema_reads) == len(schemas), "The live findings are reused for subsequent turns"
         supports = php_json("echo json_encode(array_map(fn($p) => nibblyAiSupportsToolCalling(['provider'=>$p, 'baseUrl'=>'http://localhost:1/v1']), ['openai-compatible','openrouter','anthropic','kie']));")
         assert supports == [True, True, True, False], supports
         assert php_json("echo json_encode([nibblyAiSupportsToolCalling(['provider'=>'openai-compatible','baseUrl'=>'https://openrouter.ai/api/v1']), nibblyAiProviderKey(['provider'=>'openai-compatible','baseUrl'=>'https://api.kie.ai']), nibblyAiProviderKey(['provider'=>'openai-compatible','baseUrl'=>'http://127.0.0.1:11434/v1'])]);") == [True, "kie", "openai-compatible"]
@@ -284,4 +367,4 @@ with tempfile.TemporaryDirectory(prefix="nibbly-gateway-smoke-") as folder:
     finally:
         server.shutdown()
         server.server_close()
-print("PASS gateway tools: OpenAI and Anthropic round trips, argument errors, paired history, Kie refused, legacy bodies unchanged, ledger per turn, audit without content")
+print("PASS gateway tools: OpenAI and Anthropic round trips, per-model Kie discovery, Kie tool results, argument errors, paired history, ledger and audit")

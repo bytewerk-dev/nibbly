@@ -1586,6 +1586,53 @@
     // Apply saved theme immediately on page load (server-rendered)
     applyTheme(<?php echo json_encode($siteSettings['theme'] ?? []); ?>);
 
+    // Lift the closed assistant only where its usual corner intersects visible feedback.
+    const actionResults = document.querySelectorAll('.settings-actions > .settings-test-result');
+    let feedbackFrame = 0;
+    function placeFeedbackAssistant() {
+        const assistant = document.querySelector('body > .nb-copilot:not([hidden], .nb-copilot--embedded)');
+        if (!assistant) return;
+        const feedback = Array.from(actionResults).find(box => !box.hidden && box.getClientRects().length);
+        if (!feedback) {
+            assistant.style.removeProperty('--nb-feedback-offset');
+            return;
+        }
+        const rect = feedback.getBoundingClientRect();
+        const toggle = assistant.querySelector('.nb-copilot-toggle').getBoundingClientRect();
+        const inset = parseFloat(getComputedStyle(assistant).getPropertyValue('--nb-copilot-inset'));
+        const bottom = document.documentElement.clientHeight - inset;
+        const gap = 8;
+        const overlaps = rect.right > toggle.left - gap && rect.left < toggle.right + gap
+            && rect.top < bottom + gap && rect.bottom > bottom - toggle.height - gap;
+        assistant.style.setProperty('--nb-feedback-offset', (overlaps ? bottom - rect.top + gap : 0) + 'px');
+    }
+    function scheduleFeedbackPlacement() {
+        if (feedbackFrame) return;
+        feedbackFrame = requestAnimationFrame(() => {
+            feedbackFrame = 0;
+            placeFeedbackAssistant();
+        });
+    }
+    if (actionResults.length) {
+        const observer = new ResizeObserver(scheduleFeedbackPlacement);
+        actionResults.forEach(result => observer.observe(result));
+        window.addEventListener('nibbly:copilot-ready', scheduleFeedbackPlacement);
+        window.addEventListener('resize', scheduleFeedbackPlacement);
+        document.addEventListener('scroll', scheduleFeedbackPlacement, { capture: true, passive: true });
+    }
+
+    function setSettingsResult(box, message = '', success = false) {
+        if (message) {
+            const sources = { emailTestResult: 'settings.email', aiSettingsResult: 'ai.settings', formsAdminResult: 'forms.title' };
+            window.NibblyNotifications.record(message, success ? 'success' : 'error', t(sources[box.id]));
+        }
+        box.hidden = !message;
+        box.textContent = message;
+        box.classList.toggle('settings-test-result--success', !!message && success);
+        box.classList.toggle('settings-test-result--error', !!message && !success);
+        placeFeedbackAssistant();
+    }
+
     var aiSettingsForm = document.getElementById('aiSettingsForm');
 
     async function saveAiSettingsForm() {
@@ -1593,6 +1640,8 @@
         btn.disabled = true;
         btn.textContent = t('btn.saving');
         var previous = currentAiSettings;
+        const box = document.getElementById('aiSettingsResult');
+        setSettingsResult(box);
         try {
             var formData = new FormData();
             formData.append('action', 'save-ai-settings');
@@ -1604,12 +1653,21 @@
             if (!result.success) throw new Error(result.message);
             currentAiSettings = result.data.settings;
             aiLiveModels = {}; // the key or provider may have changed: ask the provider again
+            if (aiLiveImageModels.kie?.failed) delete aiLiveImageModels.kie;
             populateAiSettings(currentAiSettings);
             updateAiUsage(result.data.usage);
+            // PHP mounts the embedded agent with its saved availability and mode switch.
+            var agentAvailable = !!currentAiSettings.agentStatus?.available;
+            var agentModeChanged = previous?.agent?.classicMode !== currentAiSettings.agent?.classicMode;
+            if ((previous?.provider === 'kie' || currentAiSettings.provider === 'kie') &&
+                (!!previous?.agentStatus?.available !== agentAvailable || agentModeChanged)) {
+                window.location.reload();
+                return;
+            }
             showToast(t('ai.settings_saved'), 'success');
             maybeOfferAiAgent(previous, currentAiSettings);
         } catch (error) {
-            showToast(error.message, 'error');
+            setSettingsResult(box, error.message || t('toast.error'));
         } finally {
             btn.disabled = false;
             btn.textContent = t('ai.save_settings');
@@ -1628,6 +1686,8 @@
         testAiBtn.addEventListener('click', async function() {
             testAiBtn.disabled = true;
             testAiBtn.textContent = t('ai.testing');
+            const box = document.getElementById('aiSettingsResult');
+            setSettingsResult(box);
             try {
                 var formData = new FormData();
                 formData.append('action', 'ai-test');
@@ -1635,10 +1695,10 @@
                 var response = await fetch('api.php', { method: 'POST', body: formData });
                 var result = await response.json();
                 if (!result.success) throw new Error(result.message);
-                showToast(t('ai.connection_ok'), 'success');
+                setSettingsResult(box, t('ai.connection_ok'), true);
                 updateAiUsage(result.data.limits);
             } catch (error) {
-                showToast(error.message, 'error');
+                setSettingsResult(box, error.message || t('toast.error'));
             } finally {
                 testAiBtn.disabled = false;
                 testAiBtn.textContent = t('ai.test_connection');
@@ -1912,7 +1972,7 @@
         ];
         buttons.forEach(function(button) {
             if (!button) return;
-            button.disabled = isBusy || !dashboardAiImageUsable;
+            button.disabled = isBusy || !dashboardAiImageUsable || (button.type === 'submit' && document.getElementById('aiImageModelPicker')?.validity.valueMissing);
             if (button === activeButton) {
                 if (isBusy) {
                     button.dataset.originalHtml = button.dataset.originalHtml || button.innerHTML;
@@ -2110,7 +2170,8 @@
         aiImageForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             var prompt = document.getElementById('aiImagePrompt').value.trim();
-            if (!prompt || aiImageBusy) return;
+            var picker = document.getElementById('aiImageModelPicker');
+            if (!prompt || aiImageBusy || picker?.validity.valueMissing) return;
             var target = document.getElementById('aiImageResult');
             var btn = aiImageForm.querySelector('button[type="submit"]');
             setAiImageBusy(true, btn, 'ai.generating');
@@ -2119,7 +2180,7 @@
                 var formData = new FormData();
                 formData.append('action', 'ai-generate-image');
                 formData.append('prompt', prompt);
-                formData.append('model', document.getElementById('aiImageModelPicker')?.value || document.getElementById('aiImageModel')?.value || '');
+                formData.append('model', picker?.value ?? document.getElementById('aiImageModel')?.value ?? '');
                 formData.append('size', document.getElementById('aiImageSize').value);
                 formData.append('aspectRatio', document.getElementById('aiImageRatio')?.value || 'auto');
                 formData.append('imageScale', document.getElementById('aiImageScale')?.value || '2048');
@@ -2393,6 +2454,9 @@
 	        var clear = document.getElementById('aiImageReferenceClear');
 	        var list = document.getElementById('aiImageReferenceList');
 	        var count = aiImageReferences.length;
+	        if (currentAiSettings && (aiImageServiceId() === 'kie' || (aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie'))) {
+	            updateAiImageModelControl(currentAiSettings);
+	        }
 	        if (label) {
 	            label.textContent = count
 	                ? t('ai.image_reference_count', { count: count, max: AI_IMAGE_REFERENCE_LIMIT })
@@ -2584,7 +2648,8 @@
         var table = active.priceTable;
         if (table && table.source !== 'default' && (!model || model === active.model)) {
             var scale = parseInt(document.getElementById('aiImageScale')?.value || '2048', 10) || 2048;
-            var step = scale >= 3072 ? '4K' : (scale >= 1536 ? '2K' : '1K');
+            var kie = active.id === 'kie';
+            var step = kie && scale === 3072 ? '3K' : scale >= 3072 ? '4K' : scale >= 1536 ? '2K' : '1K';
             var quality = String(document.getElementById('aiImageQuality')?.value || 'auto');
             var tableCents = (table.byResolution && table.byResolution[step] != null) ? table.byResolution[step]
                 : ((table.byQuality && table.byQuality[quality] != null) ? table.byQuality[quality] : table.default);
@@ -2595,8 +2660,8 @@
         }
 
         if (providerKey === 'openrouter') {
-            var entry = aiOpenRouterModelsCache && Array.isArray(aiOpenRouterModelsCache.imageModels)
-                ? aiOpenRouterModelsCache.imageModels.find(function(m) { return m.id === model; })
+            var entry = aiModelCatalogs.openrouter && Array.isArray(aiModelCatalogs.openrouter.imageModels)
+                ? aiModelCatalogs.openrouter.imageModels.find(function(m) { return m.id === model; })
                 : null;
             if (entry && entry.imageCostCents != null) {
                 return { cents: entry.imageCostCents, estimated: !!entry.imageCostEstimated };
@@ -3240,6 +3305,8 @@
     onElement('emailForm', 'submit', async function(e) {
         e.preventDefault();
         var btn = document.getElementById('saveEmailBtn');
+        const box = document.getElementById('emailTestResult');
+        setSettingsResult(box);
         btn.disabled = true;
         btn.textContent = t('btn.saving');
 
@@ -3265,10 +3332,10 @@
                     document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
                 }
             } else {
-                showToast(result.message, 'error');
+                setSettingsResult(box, result.message || t('toast.error'));
             }
         } catch (error) {
-            showToast(t('toast.error_generic', {message: error.message}), 'error');
+            setSettingsResult(box, t('toast.error_generic', {message: error.message}));
         } finally {
             btn.disabled = false;
             btn.textContent = t('settings.save_email');
@@ -3280,11 +3347,11 @@
         var resultEl = document.getElementById('emailTestResult');
         btn.disabled = true;
         btn.textContent = t('settings.testing_email');
-        resultEl.style.display = 'none';
+        setSettingsResult(resultEl);
 
         var emailData = getEmailFormData();
         if (!emailData.recipientEmail) {
-            showToast(t('settings.recipient_required'), 'error');
+            setSettingsResult(resultEl, t('settings.recipient_required'));
             btn.disabled = false;
             btn.textContent = t('settings.test_email');
             return;
@@ -3299,18 +3366,10 @@
             var response = await fetch('api.php', { method: 'POST', body: formData });
             var result = await response.json();
 
-            resultEl.style.display = '';
-            if (result.success) {
-                resultEl.className = 'settings-test-result settings-test-result--success';
-                resultEl.textContent = t('settings.test_email_success');
-            } else {
-                resultEl.className = 'settings-test-result settings-test-result--error';
-                resultEl.textContent = result.message || t('settings.test_email_error');
-            }
+            const message = result.success ? t('settings.test_email_success') : result.message || t('settings.test_email_error');
+            setSettingsResult(resultEl, message, result.success);
         } catch (error) {
-            resultEl.style.display = '';
-            resultEl.className = 'settings-test-result settings-test-result--error';
-            resultEl.textContent = error.message;
+            setSettingsResult(resultEl, error.message || t('settings.test_email_error'));
         } finally {
             btn.disabled = false;
             btn.textContent = t('settings.test_email');

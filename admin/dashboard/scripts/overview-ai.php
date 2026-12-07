@@ -234,7 +234,7 @@
         // Opening the image tool under OpenRouter loads live image prices so
         // the estimated per-image cost can be shown.
         if (activeTool === 'image' && aiSavedProviderKey() === 'openrouter') {
-            loadOpenRouterModels();
+            loadAiModelCatalog('openrouter');
         }
     }
 
@@ -649,7 +649,9 @@
         var bannerText = document.getElementById('aiUnavailableText');
         var tools = document.getElementById('dashboardAiTools');
         var usage = document.getElementById('aiUsageSummary');
-        var assistantEnabled = usable && aiFeatureEnabled(settings, 'backendAssistant');
+        var agentOnly = settings.agent?.enabled && settings.agent.classicMode === false;
+        var assistantEnabled = usable && aiFeatureEnabled(settings, 'backendAssistant') &&
+            (!agentOnly || (window.NB_AI_AGENT?.available && settings.assistantSurfaces?.dashboard !== false));
         var textEnabled = usable && aiFeatureEnabled(settings, 'seoTextGeneration');
         // The tab stays while the feature is on, so a missing key of the image service is explained instead of the tab vanishing.
         var imageEnabled = usable && aiFeatureEnabled(settings, 'imageGeneration');
@@ -805,60 +807,68 @@
 
     var AI_TEXT_MODEL_PRESETS = Object.fromEntries(Object.entries(window.NB_AI_CATALOG).map(([key, provider]) => [key, provider.text]));
 
-    var aiOpenRouterModelsCache = null;
-    var aiOpenRouterModelsLoading = false;
+    var aiModelCatalogs = {};
+    var aiCatalogLoading = {};
 
-    // Load the live OpenRouter catalog through the server cache; the static
-    // preset list stays as fallback when the request fails or is pending.
-    function aiOpenRouterModelStatus() {
-        if (aiCurrentProvider() !== 'openrouter') return;
-        var hint = aiById('aiModelsHint');
-        var data = aiOpenRouterModelsCache;
-        if (!hint || !data) return;
-        var date = new Date(data.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined);
-        hint.textContent = t(data.cached ? 'ai.openrouter_models_cached' : 'ai.openrouter_models_updated', {
-            count: data.textModels.length, date: date
-        });
+    function aiHasModelCatalog(provider) {
+        return provider === 'openrouter' || provider === 'kie';
     }
 
-    function loadOpenRouterModels(force) {
-        if (aiOpenRouterModelsLoading) return;
-        if (aiOpenRouterModelsCache && !force) { aiOpenRouterModelStatus(); return; }
-        aiOpenRouterModelsLoading = true;
+    function aiCatalogStatus(provider) {
+        if (aiCurrentProvider() !== provider) return;
+        var hint = aiById('aiModelsHint');
         var button = aiById('aiRefreshModelsBtn');
-        if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
-        if (aiCurrentProvider() === 'openrouter') aiById('aiModelsHint').textContent = t('ai.models_loading');
+        var loading = !!aiCatalogLoading[provider];
+        if (button) {
+            button.disabled = loading;
+            if (loading) button.setAttribute('aria-busy', 'true');
+            else button.removeAttribute('aria-busy');
+        }
+        if (!hint) return;
+        if (loading) { hint.textContent = t('ai.models_loading'); return; }
+        var data = aiModelCatalogs[provider];
+        if (!data) { hint.textContent = ''; return; }
+        var statusKey = 'ai.' + provider + '_models_' + (data.cached ? 'cached' : 'updated');
+        hint.textContent = t(statusKey, { count: data.textModels.length, visible: provider === 'kie' ? aiModelSuggestions().length : data.textModels.length,
+            date: new Date(data.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined) });
+        if (data.refreshError) hint.textContent += ' ' + t('ai.models_failed', { message: data.refreshError });
+    }
+
+    function loadAiModelCatalog(provider, force) {
+        if (!aiHasModelCatalog(provider)) return;
+        if (aiCatalogLoading[provider] || (aiModelCatalogs[provider] && !force)) { aiCatalogStatus(provider); return; }
+        var failureMessage = '';
+        aiCatalogLoading[provider] = true;
+        aiCatalogStatus(provider);
         var formData = new FormData();
-        formData.append('action', 'ai-openrouter-models');
+        formData.append('action', 'ai-' + provider + '-models');
         formData.append('csrf_token', CSRF_TOKEN);
         if (force) formData.append('refresh', '1');
         return fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
             .then(function(response) { return response.json(); })
             .then(function(result) {
-                if (!result.success || !Array.isArray(result.data?.textModels) || !Array.isArray(result.data?.imageModels)) {
+                if (!result.success || !Array.isArray(result.data?.textModels) ||
+                    (provider === 'openrouter' && !Array.isArray(result.data?.imageModels))) {
                     throw new Error(result.message || t('ai.openrouter_models_invalid'));
                 }
-                aiOpenRouterModelsCache = result.data;
-                applyOpenRouterModels();
-                aiOpenRouterModelStatus();
+                aiModelCatalogs[provider] = result.data;
+                if (provider === 'openrouter') applyOpenRouterModels();
+                else if (aiCurrentProvider() === provider) aiModelComboboxes.forEach(function(box) { box.refresh(); });
             })
             .catch(function(error) {
-                if (aiCurrentProvider() === 'openrouter') {
-                    aiById('aiModelsHint').textContent = t('ai.openrouter_models_failed', { message: error.message });
-                }
+                failureMessage = t(provider === 'openrouter' ? 'ai.openrouter_models_failed' : 'ai.models_failed', { message: error.message });
             })
             .finally(function() {
-                aiOpenRouterModelsLoading = false;
-                if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+                delete aiCatalogLoading[provider];
+                if (aiCurrentProvider() !== provider) return;
+                aiCatalogStatus(provider);
+                if (failureMessage) aiById('aiModelsHint').textContent = failureMessage;
             });
     }
 
     function applyOpenRouterModels() {
-        var data = aiOpenRouterModelsCache;
+        var data = aiModelCatalogs.openrouter;
         if (!data) return;
-        if (Array.isArray(data.textModels) && data.textModels.length) {
-            AI_TEXT_MODEL_PRESETS.openrouter.suggestions = data.textModels.map(function(model) { return model.id; });
-        }
         if (Array.isArray(data.imageModels) && data.imageModels.length) {
             // Also filter older cached catalogs before populating either image picker.
             AI_IMAGE_MODEL_OPTIONS.openrouter = data.imageModels.filter(function(model) {
@@ -1139,9 +1149,9 @@
 
     function maybeAutofillOpenRouterPricing(event) {
         var provider = aiCurrentProvider();
-        if (provider !== 'openrouter' || !aiOpenRouterModelsCache) return;
+        if (provider !== 'openrouter' || !aiModelCatalogs.openrouter) return;
         var model = String(event && event.target ? event.target.value : '').trim();
-        var match = (aiOpenRouterModelsCache.textModels || []).find(function(entry) { return entry.id === model; });
+        var match = (aiModelCatalogs.openrouter.textModels || []).find(function(entry) { return entry.id === model; });
         if (!match || (!match.promptCentsPerMillion && !match.completionCentsPerMillion)) return;
         var key = aiPriceKey(provider, model);
         if (aiStoredOverride(key)) return;
@@ -1172,9 +1182,9 @@
 
     function updateAiModelPlaceholders(provider) {
         var refreshButton = aiById('aiRefreshModelsBtn');
-        if (refreshButton) refreshButton.hidden = provider !== 'openrouter';
+        if (refreshButton) refreshButton.hidden = !aiHasModelCatalog(provider);
         var modelToolbar = aiById('aiModelToolbar');
-        if (modelToolbar) modelToolbar.hidden = provider !== 'openrouter';
+        if (modelToolbar) modelToolbar.hidden = !aiHasModelCatalog(provider);
         var preset = aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
         var chatInput = aiById('aiChatModel');
         var textInput = aiById('aiTextModel');
@@ -1184,19 +1194,25 @@
         aiRenderEffort('chat');
         aiRenderEffort('text');
         aiRenderPricing();
-        if (provider === 'openrouter') {
-            loadOpenRouterModels();
+        if (aiHasModelCatalog(provider)) {
+            loadAiModelCatalog(provider);
         } else {
             loadProviderModels(false);
         }
     }
 
     var AI_IMPORTANT_VENDORS = ['anthropic', 'openai', 'google', 'mistralai'];
-    function aiModelVendor(model) { return String(model).split('/')[0].toLowerCase(); }
+    function aiModelVendor(model) {
+        if (aiCurrentProvider() === 'kie') {
+            var family = String(model).split('-')[0];
+            return ({ claude: 'anthropic', gpt: 'openai', gemini: 'google', kimi: 'moonshot', grok: 'x-ai' })[family] || family;
+        }
+        return String(model).split('/')[0].toLowerCase();
+    }
     function aiIsInteractiveModel(model) { return !/:batch(?:$|:)/i.test(String(model)); }
     function aiModelVendorLabel(vendor) {
         return ({ anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', mistralai: 'Mistral',
-            'meta-llama': 'Meta', 'x-ai': 'xAI', deepseek: 'DeepSeek', qwen: 'Qwen' })[vendor] || vendor;
+            'meta-llama': 'Meta', 'x-ai': 'xAI', deepseek: 'DeepSeek', moonshot: 'Moonshot AI', qwen: 'Qwen' })[vendor] || vendor;
     }
     function aiGroupModelSuggestions(models) {
         // Preserve the catalog's newest-first order within each vendor.
@@ -1213,15 +1229,21 @@
         }).flatMap(function(vendor) { return groups.get(vendor); });
     }
 
+    function aiModelFilterChanged() {
+        aiModelComboboxes.forEach(function(box) { box.refresh(); });
+        if (aiCurrentProvider() === 'kie' && aiModelCatalogs.kie) aiCatalogStatus('kie');
+    }
+
     function aiModelSuggestions() {
         var provider = document.getElementById('aiProvider')?.value
             || (currentAiSettings && currentAiSettings.provider) || 'openai-compatible';
         var preset = AI_TEXT_MODEL_PRESETS[provider] || AI_TEXT_MODEL_PRESETS['openai-compatible'];
         // The provider's own list wins once it is loaded; the presets are the fallback.
-        var models = provider !== 'openrouter' && aiLiveModels[provider]?.length
-            ? aiLiveModels[provider].slice() : preset.suggestions.slice();
+        var catalog = aiModelCatalogs[provider];
+        var models = catalog?.textModels.length ? catalog.textModels.map(function(entry) { return entry.id; })
+            : (aiLiveModels[provider]?.length ? aiLiveModels[provider] : preset.suggestions);
         models = models.filter(aiIsInteractiveModel);
-        if (provider === 'openrouter') {
+        if (aiHasModelCatalog(provider)) {
             if (aiById('aiImportantVendorsOnly')?.checked !== false) {
                 models = models.filter(function(model) { return AI_IMPORTANT_VENDORS.includes(aiModelVendor(model)); });
             }
@@ -1237,13 +1259,16 @@
     function loadProviderModels(force) {
         var provider = document.getElementById('aiProvider')?.value || (currentAiSettings && currentAiSettings.provider) || '';
         var hint = document.getElementById('aiModelsHint');
-        if (!provider || provider === 'openrouter' || provider === 'kie' || aiLiveModelsLoading[provider]) return;
+        if (!provider || aiHasModelCatalog(provider) || aiLiveModelsLoading[provider]) return;
         var credentials = aiProviderCredentials(currentAiSettings || {}, provider);
         if (!credentials.hasApiKey && !(currentAiSettings && currentAiSettings.allowLocalProvider)) {
             if (hint) hint.textContent = '';
             return;
         }
-        if (aiLiveModels[provider] && !force) return;
+        if (aiLiveModels[provider] && !force) {
+            if (hint) hint.textContent = t('ai.models_loaded', { count: aiLiveModels[provider].length });
+            return;
+        }
         aiLiveModelsLoading[provider] = true;
         var formData = new FormData();
         formData.append('action', 'ai-list-models');
@@ -1255,11 +1280,11 @@
                 if (!result.success) throw new Error(result.message);
                 var models = Array.isArray(result.data.models) ? result.data.models : [];
                 aiLiveModels[result.data.provider || provider] = models;
-                if (hint) hint.textContent = models.length ? t('ai.models_loaded', { count: models.length }) : '';
+                if (hint && aiCurrentProvider() === provider && result.data.provider === provider) hint.textContent = models.length ? t('ai.models_loaded', { count: models.length }) : '';
                 aiModelComboboxes.forEach(function(combobox) { combobox.refresh(); });
             })
             .catch(function(error) {
-                if (hint) hint.textContent = t('ai.models_failed', { message: error.message });
+                if (hint && aiCurrentProvider() === provider) hint.textContent = t('ai.models_failed', { message: error.message });
             })
             .finally(function() { delete aiLiveModelsLoading[provider]; });
     }
@@ -1325,11 +1350,18 @@
 
         function open(filterText) {
             lastFilter = filterText;
-            var grouped = !root.hasAttribute('data-image-combobox') && aiCurrentProvider() === 'openrouter';
+            var grouped = !root.hasAttribute('data-image-combobox') && aiHasModelCatalog(aiCurrentProvider());
             var all = root.hasAttribute('data-image-combobox') ? aiImageServiceSuggestions() : aiModelSuggestions();
             var filter = String(filterText || '').trim().toLowerCase();
             var searching = !!filter && all.indexOf(input.value.trim()) === -1;
-            var items = searching ? all.filter(function(model) { return model.toLowerCase().indexOf(filter) !== -1; }) : all;
+            var names = new Map();
+            if (searching && grouped && aiCurrentProvider() === 'kie') {
+                (aiModelCatalogs.kie?.textModels || []).forEach(function(entry) { names.set(entry.id, String(entry.name || '').toLowerCase()); });
+            }
+            var items = searching ? all.filter(function(model) {
+                return model.toLowerCase().includes(filter) || names.get(model)?.includes(filter)
+                    || (grouped && aiModelVendorLabel(aiModelVendor(model)).toLowerCase().includes(filter));
+            }) : all;
             if (!items.length) { close(); return; }
             list.innerHTML = '';
             list.setAttribute('role', grouped ? 'tree' : 'listbox');
@@ -1424,7 +1456,7 @@
                 close();
             }
         });
-        input.addEventListener('blur', function() { window.setTimeout(close, 120); });
+        input.addEventListener('blur', close);
         if (toggle) {
             toggle.addEventListener('mousedown', function(event) {
                 event.preventDefault();
@@ -1466,8 +1498,7 @@
         model = String(model || '').trim();
         var aliases = window.NB_AI_CATALOG.kie.imageAliases;
         model = aliases[model] || model;
-        return AI_IMAGE_MODEL_OPTIONS.kie.some(function(option) { return option.value === model; })
-            ? model : AI_IMAGE_MODEL_OPTIONS.kie[0].value;
+        return model || AI_IMAGE_MODEL_OPTIONS.kie[0].value;
     }
 
     function currentAiProviderKey(settings) {
@@ -1501,7 +1532,7 @@
         return entry.defaultModel || '';
     }
 
-    // Models the services list themselves (fal.ai, Comet): loaded through the server, kept for this page view.
+    // Image service catalogs loaded through the server and retained for this page view.
     var aiLiveImageModels = {};
     var aiLiveImageLoading = {};
 
@@ -1509,6 +1540,7 @@
         var id = aiImageServiceId();
         var entry = AI_IMG.services[id];
         if (!entry) return [];
+        if (id === 'kie' && aiLiveImageModels.kie?.models.length) return aiLiveImageModels.kie.models.map(function(row) { return row.id; });
         if (entry.catalogModels) return (AI_IMAGE_MODEL_OPTIONS[id] || []).map(function(option) { return option.value; }).filter(aiIsInteractiveModel);
         var ids = (entry.models || []).map(function(model) { return model.id; });
         ((aiLiveImageModels[id] || {}).models || []).forEach(function(model) { if (ids.indexOf(model.id) === -1) ids.push(model.id); });
@@ -1516,7 +1548,7 @@
     }
 
     function aiLoadLiveImageModels(id, refresh) {
-        if (id !== 'fal' && id !== 'comet') return;
+        if (!['fal', 'comet', 'kie'].includes(id)) return;
         if ((aiLiveImageModels[id] && !refresh) || aiLiveImageLoading[id]) return;
         aiLiveImageLoading[id] = true;
         var hint = aiById('aiImageServiceModelHint');
@@ -1524,21 +1556,23 @@
         var formData = new FormData();
         formData.append('action', 'ai-image-models');
         formData.append('service', id);
+        if (id === 'kie') formData.append('inherit', aiImageServiceId() === 'inherit' ? '1' : '0');
         if (refresh) formData.append('refresh', '1');
         formData.append('csrf_token', CSRF_TOKEN);
         fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
             .then(function(response) { return response.json(); })
             .then(function(result) {
-                if (!result.success) throw new Error(result.message || '');
+                if (!result.success || !Array.isArray(result.data?.models)) throw new Error(result.message || t('ai.openrouter_models_invalid'));
                 aiLiveImageModels[id] = result.data;
             })
             .catch(function(error) {
-                aiLiveImageModels[id] = { models: [], failed: String(error.message || '') };
+                aiLiveImageModels[id] = Object.assign({}, aiLiveImageModels[id] || { models: [] }, { failed: String(error.message || '') });
             })
             .finally(function() {
                 aiLiveImageLoading[id] = false;
-                if (aiImageServiceId() === id) {
+                if (aiImageServiceId() === id || (id === 'kie' && aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie')) {
                     aiRenderImageService(false);
+                    aiModelComboboxes.forEach(function(box) { box.refresh(); });
                     updateAiImageModelControl(currentAiSettings || {});
                 }
             });
@@ -1549,6 +1583,7 @@
         var entry = AI_IMG.services[id];
         if (!entry || entry.catalogModels) return null;
         var found = (entry.models || []).find(function(item) { return item.id.toLowerCase() === String(model || '').toLowerCase(); });
+        if (!found && id === 'kie') found = aiLiveImageModels.kie?.models.find(function(row) { return row.id === model; });
         return found || { id: model, verified: (entry.defaults || {}).verified, note: (entry.defaults || {}).note, known: false, price: null, resolutions: (entry.defaults || {}).resolutions || [] };
     }
 
@@ -1596,7 +1631,7 @@
     function aiImagePriceKey(service, model) { return service + '|' + String(model || '').trim().toLowerCase(); }
     function aiStoredImagePrice(key) { return (((currentAiSettings || {}).pricing || {}).imageModels || {})[key] || null; }
 
-    var AI_IMG_RESOLUTIONS = ['1K', '2K', '4K'];
+    var AI_IMG_RESOLUTIONS = ['1K', '2K', '3K', '4K'];
     var AI_IMG_QUALITIES = ['low', 'medium', 'high'];
 
     // The inputs of the image price row as one entry: a price for any image and optional tables by resolution and quality.
@@ -1735,7 +1770,7 @@
         var entry = AI_IMG.services[id] || {};
         var modelInput = aiById('aiImageServiceModel');
         if (modelInput) { modelInput.placeholder = entry.defaultModel || ''; updateClearButton(modelInput); }
-        if (id === 'openrouter') loadOpenRouterModels(); // the live list of image models, also under another chat provider
+        if (id === 'openrouter') loadAiModelCatalog('openrouter'); // the live list of image models, also under another chat provider
         aiRenderImageKey(resetKey);
         var notice = aiById('aiImageServiceNotice');
         var hint = aiById('aiImageServiceHint');
@@ -1753,7 +1788,7 @@
             modelHint.textContent = '';
             if (info && info.verified === false) { text = t('ai.image_service_unverified'); kind = 'info'; modelHint.textContent = info.note || ''; }
             else if (info && info.note) modelHint.textContent = info.note;
-            if (id === 'fal' || id === 'comet') {
+            if (['kie', 'fal', 'comet'].includes(id)) {
                 var live = aiLiveImageModels[id];
                 if (!live && !aiLiveImageLoading[id]) aiLoadLiveImageModels(id, false);
                 else if (aiLiveImageLoading[id]) modelHint.textContent = t('ai.models_loading');
@@ -1819,6 +1854,72 @@
         updateAiAvailability(draft);
     }
 
+    function renderKieImagePicker(picker, selected) {
+        aiLoadLiveImageModels('kie', false);
+        var catalog = aiLiveImageModels.kie;
+        var rows = catalog?.models.length ? catalog.models : AI_IMAGE_MODEL_OPTIONS.kie.map(function(option) {
+            var vendor = option.value.startsWith('nano-banana') ? 'Google' : option.value.startsWith('gpt-image') ? 'OpenAI' : 'ByteDance';
+            var preset = AI_IMG.services.kie.models.find(function(item) { return item.id === option.value; });
+            return { id: option.value, textLabel: preset?.textModel || option.label, editLabel: preset?.editModel || option.label, maxReferences: preset?.maxReferences || 0, vendor: vendor };
+        });
+        var count = typeof aiImageReferences === 'undefined' ? 0 : aiImageReferences.length;
+        var labelKey = count ? 'editLabel' : 'textLabel';
+        rows = rows.filter(function(row) {
+            return row[labelKey] && (!count || (count >= (row.minReferences || 1) && count <= row.maxReferences));
+        });
+        var filter = aiById('aiImageVendor');
+        var vendors = Array.from(new Set(rows.map(function(row) { return row.vendor; }))).sort();
+        var value = filter.value || 'main';
+        filter.replaceChildren(new Option(t('ai.important_vendors_only'), 'main'), new Option(t('filter.all'), 'all'));
+        vendors.forEach(function(vendor) { filter.add(new Option(vendor, vendor)); });
+        filter.value = vendors.includes(value) || value === 'all' ? value : 'main';
+        picker.replaceChildren();
+        var visible = 0;
+        vendors.forEach(function(vendor) {
+            if (filter.value === 'main' && !AI_IMPORTANT_VENDORS.includes(vendor.toLowerCase())) return;
+            if (filter.value !== 'main' && filter.value !== 'all' && filter.value !== vendor) return;
+            var group = document.createElement('optgroup');
+            group.label = vendor;
+            rows.filter(function(row) { return row.vendor === vendor; }).forEach(function(row) {
+                group.append(new Option(row[labelKey], row.id));
+                visible++;
+            });
+            picker.append(group);
+        });
+        // Browsing another provider must not replace the chosen model on refresh or save.
+        if (!Array.from(picker.options).some(function(option) { return option.value === selected; })) {
+            var current = rows.find(function(row) { return row.id === selected; });
+            if (current) {
+                var pinned = new Option(current[labelKey], selected);
+                pinned.hidden = true;
+                picker.prepend(pinned);
+            } else {
+                selected = '';
+                var placeholder = new Option(t('ai.choose_image_model'), '');
+                placeholder.disabled = true;
+                picker.prepend(placeholder);
+            }
+        }
+        picker.value = selected;
+        var generate = aiById('aiGenerateImageButton');
+        if (generate) generate.disabled = !selected || !dashboardAiImageUsable || !!aiImageBusy;
+        var busy = !!aiLiveImageLoading.kie;
+        var refresh = aiById('aiRefreshImageCatalog');
+        if (refresh) { refresh.disabled = busy; refresh.setAttribute('aria-busy', String(busy)); }
+        var status = '';
+        if (busy) status = t('ai.models_loading');
+        else if (catalog?.fetchedAt) status = t(catalog.cached ? 'ai.kie_models_cached' : 'ai.kie_models_updated', {
+            visible: visible, count: rows.length, date: new Date(catalog.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined)
+        });
+        aiById('aiImageCatalogHint').textContent = [t(count ? 'ai.kie_editing_models' : 'ai.kie_add_reference'), status, catalog?.failed || catalog?.refreshError].filter(Boolean).join(' ');
+    }
+
+    aiById('aiImageVendor')?.addEventListener('change', function() { updateAiImageModelControl(currentAiSettings); });
+    aiById('aiRefreshImageCatalog')?.addEventListener('click', function() {
+        aiLoadLiveImageModels('kie', true);
+        updateAiImageModelControl(currentAiSettings);
+    });
+
     function updateAiImageModelControl(settings) {
         settings = settings || currentAiSettings || {};
         var providerKey = currentAiProviderKey(settings);
@@ -1826,6 +1927,19 @@
         var picker = document.getElementById('aiImageModelPicker');
         if (!input) return;
         var serviceId = aiImageServiceId(settings);
+        var useKie = serviceId === 'kie' || (serviceId === 'inherit' && providerKey === 'kie');
+        if (picker) picker.required = useKie;
+        if (aiById('aiImageVendorGroup')) {
+            aiById('aiImageVendorGroup').hidden = !useKie;
+            aiById('aiImageCatalogTools').hidden = !useKie;
+        }
+        if (useKie && picker) {
+            var chosen = normalizeKieImageModel(serviceId === 'kie' ? aiImageServiceModelValue('kie') : input.value || settings.imageModel);
+            if (serviceId === 'inherit') input.value = chosen;
+            renderKieImagePicker(picker, chosen);
+            updateAiImageScaleOptions();
+            return;
+        }
         if (serviceId !== 'inherit') {
             // An own image service: the picker lists its models and keeps the model of the settings form in step.
             if (picker) {
@@ -1847,9 +1961,7 @@
         var options = AI_IMAGE_MODEL_OPTIONS[providerKey] || AI_IMAGE_MODEL_OPTIONS['openai-compatible'];
         var selected = providerKey === 'openrouter'
             ? normalizeOpenRouterImageModel(settings.imageModel || input.value || '')
-            : (providerKey === 'kie'
-                ? normalizeKieImageModel(settings.imageModel || input.value || '')
-                : normalizeOpenAiImageModel(settings.imageModel || input.value || ''));
+            : normalizeOpenAiImageModel(settings.imageModel || input.value || '');
         if (picker) {
             picker.innerHTML = options.map(function(option) {
                 return '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + '</option>';
@@ -1863,36 +1975,30 @@
         updateAiImageScaleOptions();
     }
 
-    function aiSelectedImageModelSupports4K() {
-        var model = String(document.getElementById('aiImageModelPicker')?.value || document.getElementById('aiImageModel')?.value || '').trim();
-        var serviceId = aiImageServiceId();
-        if (serviceId !== 'inherit') {
-            var info = aiImageModelInfo(serviceId, model);
-            if (info) return (info.resolutions || []).indexOf('4K') !== -1;
+    function aiImageResolutionSteps() {
+        var model = aiById('aiImageModelPicker')?.value || aiById('aiImageModel')?.value || '';
+        var service = aiImageServiceId();
+        if (service === 'kie' || (service === 'inherit' && currentAiProviderKey() === 'kie')) {
+            var row = aiLiveImageModels.kie?.models.find(function(item) { return item.id === model; });
+            if (row) return (aiImageReferences?.length ? row.editResolutions : row.resolutions) || [];
+            return aiImageModelInfo('kie', model)?.resolutions || [];
         }
-        return !/(^|\/)gpt-5\.4-image-2(?:$|-)|^gpt-image-2(?:$|-)/i.test(model);
+        var info = service === 'inherit' ? null : aiImageModelInfo(service, model);
+        var supports4K = info ? (info.resolutions || []).includes('4K') : !/(^|\/)gpt-5\.4-image-2(?:$|-)|^gpt-image-2(?:$|-)/i.test(model);
+        return supports4K ? ['1K', '2K', '3K', '4K'] : ['1K', '2K'];
     }
 
     function updateAiImageScaleOptions() {
-        var scale = document.getElementById('aiImageScale');
+        var scale = aiById('aiImageScale');
         if (!scale) return;
-        var current = parseInt(scale.value || '2048', 10) || 2048;
-        var supports4K = aiSelectedImageModelSupports4K();
-        var options = [
-            { value: '1024', label: '1K' },
-            { value: '2048', label: '2K' }
-        ];
-        if (supports4K) {
-            options.push({ value: '3072', label: '3K' }, { value: '3840', label: '4K' });
-        }
-        scale.innerHTML = options.map(function(option) {
-            return '<option value="' + option.value + '">' + option.label + '</option>';
-        }).join('');
-        var maxScale = supports4K ? 3840 : 2048;
-        scale.value = String(Math.min(current, maxScale));
-        if (!scale.value) {
-            scale.value = supports4K && current > 2048 ? '3840' : '2048';
-        }
+        var current = Number(scale.value) || 2048;
+        var steps = aiImageResolutionSteps();
+        var values = { '1K': 1024, '2K': 2048, '3K': 3072, '4K': 3840 };
+        var options = Object.keys(values).filter(function(step) { return steps.includes(step); });
+        scale.replaceChildren(...options.map(function(step) { return new Option(step, values[step]); }));
+        scale.closest('.form-group').hidden = !options.length;
+        var lower = options.filter(function(step) { return values[step] <= current; });
+        if (options.length) scale.value = String(values[lower.pop() || options[0]]);
         if (typeof updateAiImageRatioIcon === 'function') updateAiImageRatioIcon();
     }
 
@@ -1931,15 +2037,15 @@
             el.disabled = !textUsable;
         });
         document.querySelectorAll('#aiImageForm textarea, #aiImageForm select, #aiImageForm input, #aiImageForm button').forEach(function(el) {
-            el.disabled = !imageUsable;
+            el.disabled = !imageUsable || (el.id === 'aiRefreshImageCatalog' && !!aiLiveImageLoading.kie);
         });
 
-        var imageModel = String(document.getElementById('aiImageModelPicker')?.value || (aiImageServiceId(settings) === 'inherit' ? settings.imageModel : aiImageServiceModelValue()) || document.getElementById('aiImageModel')?.value || '').trim();
+        var imageModel = String(document.getElementById('aiImageModelPicker')?.value ?? settings.imageModel ?? '').trim();
         var imageModelMissing = imageUsable && !imageModel;
         var imageModelNote = document.getElementById('aiImageModelNote');
         var imageButton = document.getElementById('aiGenerateImageButton');
         if (imageButton) {
-            imageButton.disabled = !imageUsable || imageModelMissing;
+            imageButton.disabled = !imageUsable || imageModelMissing || !!aiImageBusy;
         }
         if (imageModelNote) {
             var imageUnavailable = usable && aiFeatureEnabled(settings, 'imageGeneration') ? aiImageUnavailableMessage(settings) : '';
@@ -1947,7 +2053,7 @@
                 imageModelNote.textContent = imageUnavailable;
                 imageModelNote.hidden = false;
             } else {
-                imageModelNote.textContent = aiUsesOpenRouter(settings) && aiImageServiceId(settings) === 'inherit'
+                imageModelNote.textContent = imageModelMissing && aiById('aiImageModelPicker')?.required ? t('ai.choose_image_model') : aiUsesOpenRouter(settings) && aiImageServiceId(settings) === 'inherit'
                     ? t('ai.image_openrouter_note') : t('ai.image_model_missing_note');
                 imageModelNote.hidden = !imageUsable || (!imageModelMissing && !(aiUsesOpenRouter(settings) && aiImageServiceId(settings) === 'inherit'));
             }
@@ -2069,7 +2175,7 @@
         applyAiDefaultsForNewApiKey();
         var provider = document.getElementById('aiProvider').value;
         var imagePicker = document.getElementById('aiImageModelPicker');
-        if (imagePicker && aiImageServiceId() === 'inherit') {
+        if (imagePicker?.value && aiImageServiceId() === 'inherit') {
             document.getElementById('aiImageModel').value = imagePicker.value;
         }
         var imagePart = aiCollectImageService();
@@ -2205,6 +2311,14 @@
         renderAgentStatus(settings);
     }
 
+    function kieToolStatusText(status) {
+        const labels = {
+            ready: 'ai.agent_model_supports_tools', chat_only: 'ai.agent_status_chat_only',
+            no_tools: 'ai.agent_status_no_tools', unverified: 'ai.agent_status_unverified'
+        };
+        return t(labels[status] || labels.unverified);
+    }
+
     function renderAgentStatus(settings) {
         var box = document.getElementById('aiAgentStatus');
         if (!box) return;
@@ -2220,6 +2334,8 @@
             messages.push(t('ai.agent_status_off'));
         } else if (!settings.enabled || !settings.hasApiKey) {
             messages.push(t('ai.agent_status_ai_off'));
+        } else if (status.toolStatus === 'chat_only' || status.toolStatus === 'unverified') {
+            messages.push(kieToolStatusText(status.toolStatus));
         } else if (!status.toolCalling) {
             messages.push(t('ai.agent_status_no_tools'));
         } else {
@@ -2233,6 +2349,35 @@
         box.textContent = messages.join(' ');
         box.hidden = false;
     }
+
+    // Preview only the chat model being edited. Saving the settings activates it for the agent.
+    async function previewKieToolStatus() {
+        var box = aiById('aiAgentStatus');
+        var model = aiById('aiChatModel').value.trim();
+        if (!box || !currentAiSettings) return;
+        if (aiCurrentProvider() !== 'kie' || (currentAiSettings.provider === 'kie' && currentAiSettings.chatModel === model)) {
+            renderAgentStatus(currentAiSettings);
+            return;
+        }
+        box.hidden = false;
+        box.textContent = t('ai.agent_checking_model');
+        var data = new FormData();
+        data.append('action', 'ai-kie-model-tools');
+        data.append('csrf_token', CSRF_TOKEN);
+        data.append('model', model);
+        var status = 'unverified';
+        try {
+            var response = await fetch('api.php', {method: 'POST', body: data});
+            var result = await response.json();
+            if (result.success) status = result.data.status;
+        } catch (error) { /* Show the unverified state. */ }
+        if (aiCurrentProvider() === 'kie' && aiById('aiChatModel').value.trim() === model &&
+            !(currentAiSettings.provider === 'kie' && currentAiSettings.chatModel === model)) {
+            box.textContent = kieToolStatusText(status);
+        }
+    }
+
+    aiById('aiChatModel')?.addEventListener('change', previewKieToolStatus);
 
     // What the agent needs to work (model turns carry the page content and tool results).
     var AI_AGENT_RECOMMENDED_LIMITS = { aiMaxInputTokens: 64000, aiMaxOutputTokens: 16000, aiDailyRequests: 300, aiDailyTextRequests: 250 };
@@ -2288,16 +2433,17 @@
     function aiSyncDashboardCopilot(settings) {
         if (!AI_FEATURES_ENABLED || !settings) return;
         var available = !!settings.enabled && !!settings.hasApiKey && !!(settings.features && settings.features.backendAssistant)
-            && !(settings.assistantSurfaces && settings.assistantSurfaces.dashboard === false);
+            && !(settings.assistantSurfaces && settings.assistantSurfaces.dashboard === false)
+            && (!settings.agent?.enabled || settings.agent.classicMode !== false || !!window.NB_AI_AGENT?.available);
+        window.NB_AI_COPILOT_AVAILABLE = available;
         var root = document.querySelector('.nb-copilot');
         if (root) {
-            root.style.display = available ? '' : 'none';
+            root.hidden = !available;
             if (!available && window.NibblyAiCopilot) window.NibblyAiCopilot.close();
             return;
         }
         if (!available || window.NibblyAiCopilot || aiCopilotLoading) return;
         aiCopilotLoading = true;
-        window.NB_AI_COPILOT_AVAILABLE = true;
         var style = document.createElement('link');
         style.rel = 'stylesheet';
         style.href = '../css/ai-copilot.css?v=<?php echo @filemtime(__DIR__ . '/../../../css/ai-copilot.css') ?: time(); ?>';
@@ -2337,7 +2483,11 @@
         if (organization) organization.value = credentials.organization || '';
         aiUpdateOrganizationVisibility(this.value);
         updateAiApiKeyHint(this.value);
+        if (this.value === 'kie' && aiImageServiceId() === 'inherit') {
+            aiById('aiImageModel').value = currentAiSettings?.provider === 'kie' ? currentAiSettings.imageModel : AI_IMAGE_MODEL_OPTIONS.kie[0].value;
+        }
         aiApplyProviderModels(this.value, baseUrl ? baseUrl.value : '');
+        previewKieToolStatus();
         updateAiModelPlaceholders(this.value);
         updateAiImageModelControl({
             provider: this.value,
@@ -2365,7 +2515,7 @@
         updateAiAvailability(draft);
     });
 
-    ['aiApiKey', 'aiBaseUrl', 'aiAllowLocalProvider', 'aiEnabled', 'aiAssistantForceEnglish', 'aiAssistantSurfaceVisualEditor', 'aiAssistantSurfaceDashboard', 'aiFeatureAssistant', 'aiFeatureSeo', 'aiFeatureImages', 'aiImageModel', 'aiImageModelPicker'].forEach(function(id) {
+    ['aiApiKey', 'aiBaseUrl', 'aiAllowLocalProvider', 'aiEnabled', 'aiAssistantForceEnglish', 'aiAssistantSurfaceVisualEditor', 'aiAssistantSurfaceDashboard', 'aiFeatureAssistant', 'aiFeatureSeo', 'aiFeatureImages', 'aiImageModel'].forEach(function(id) {
         document.addEventListener('input', function(e) {
             if (e.target && e.target.id === id) {
                 if (id === 'aiApiKey') applyAiDefaultsForNewApiKey();
@@ -2434,6 +2584,7 @@
                         imageServiceStatus: fresh.imageServiceStatus
                     });
                     aiLiveModels = {};
+                    aiLiveImageModels = {};
                     updateAiApiKeyHint(aiCurrentProvider());
                     aiRenderImageService(true);
                     aiSetSecretField('aiBraveApiKey', 'aiRemoveBraveApiKey', 'aiBraveApiKeyHint', !!currentAiSettings.research.hasBraveApiKey);
