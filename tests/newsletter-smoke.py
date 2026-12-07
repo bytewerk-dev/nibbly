@@ -229,6 +229,71 @@ with tempfile.TemporaryDirectory(prefix='nibbly-newsletter-') as folder:
         assert editor.api('newsletter-unschedule', id=copy)[1]['data']['campaign']['status'] == 'draft'
         assert editor.api('newsletter-delete-campaign', id=copy)[0] == 200
 
+        # A follow-up uses the original campaign, its audience and the existing queue.
+        def report(query=''):
+            return json.loads(editor.request('/admin/api.php?action=load-newsletter-campaign&id=' + cid + '&recipient=' + query)[2])['data']
+
+        def queue(mode, revision, sid=''):
+            return editor.api('newsletter-queue-followup', id=cid, mode=mode, revision=revision, subscriber=sid)
+
+        def save_person(email, lists, status='subscribed', sid=''):
+            person = {'email': email, 'lists': lists, 'status': status, 'id': sid}
+            assert editor.api('newsletter-save-subscriber', subscriber=json.dumps(person))[0] == 200
+
+        original = report()
+        assert original['followup']['count'] == 0
+        assert admin.request('/admin/api.php?action=newsletter-queue-followup')[0] == 405
+        assert admin.request('/admin/api.php', {'action': 'newsletter-queue-followup', 'id': cid})[0] == 403
+        save_person('new@example.invalid', [list_id])
+        stale = report()['followup']['revision']
+        save_person('leaves@example.invalid', [list_id])
+        save_person('outside@example.invalid', [])
+        save_person('pending@example.invalid', [list_id], 'pending')
+        assert queue('new', stale)[0] >= 400
+        candidates = report()['followup']
+        assert candidates['count'] == 2
+        before = len(mailbox.messages)
+        status, result = queue('new', candidates['revision'])
+        assert status == 200 and result['data']['report']['queued'] == 2, result
+        assert len(mailbox.messages) == before and report()['campaign']['status'] == 'sent'
+        assert queue('new', candidates['revision'])[0] >= 400
+        assert editor.api('newsletter-delete-campaign', id=cid)[0] >= 400
+        subscribers = json.loads(editor.request('/admin/api.php?action=load-newsletter-subscribers')[2])['data']['subscribers']
+        leaves = next(p for p in subscribers if p['email'] == 'leaves@example.invalid')
+        save_person(leaves['email'], [list_id], 'unsubscribed', leaves['id'])
+        assert editor.api('newsletter-run')[0] == 200
+        assert len(mailbox.messages) == before + 1 and 'new@example.invalid' in str(parse(mailbox.messages[-1])[0]['To'])
+        assert report()['followup']['count'] == 0 and queue('new', candidates['revision'])[0] >= 400
+        assert not report('ada')['report']['recipients'][0]['revision']
+        bob, = report('bob')['report']['recipients']
+        assert bob['revision'] and queue('single', bob['revision'], bob['id'])[0] == 200
+        assert queue('single', bob['revision'], bob['id'])[0] >= 400
+        assert editor.api('newsletter-run')[0] == 200
+        assert len(mailbox.messages) == before + 2 and 'bob@example.invalid' in str(parse(mailbox.messages[-1])[0]['To'])
+        assert queue('single', bob['revision'], bob['id'])[0] >= 400
+        updated = report('bob')
+        repeated, = updated['report']['recipients']
+        assert repeated['id'] == bob['id'] and repeated['sent'] == bob['sent'] and repeated['lastRepeat']['t']
+        assert updated['campaign']['finishedAt'] == original['campaign']['finishedAt']
+        for key in ['opens', 'clicks', 'unsubs', 'failed']:
+            assert updated['campaign']['stats'][key] == original['campaign']['stats'][key]
+        assert updated['campaign']['stats']['sent'] == original['campaign']['stats']['sent'] + 1
+        assert updated['campaign']['stats']['total'] == original['campaign']['stats']['total'] + 2
+        # A changed address or list membership invalidates the authorized destination before delivery.
+        assert queue('single', repeated['revision'], bob['id'])[0] == 200
+        save_person('changed@example.invalid', [list_id], sid=bob['id'])
+        assert editor.api('newsletter-run')[0] == 200 and len(mailbox.messages) == before + 2
+        changed, = report('changed')['report']['recipients']
+        assert changed['sent'] == bob['sent'] and changed['lastRepeat']['e'] == 'skipped'
+        assert queue('single', changed['revision'], bob['id'])[0] == 200
+        save_person('changed@example.invalid', [], sid=bob['id'])
+        assert editor.api('newsletter-run')[0] == 200 and len(mailbox.messages) == before + 2
+        assert not report('changed')['report']['recipients'][0]['revision']
+        # A historical edition without a real delivery ledger cannot acquire a guessed audience.
+        rcpt_file = site.root / ('content/newsletter/campaigns/' + cid + '.rcpt.json')
+        rcpt_file.rename(rcpt_file.with_suffix('.saved'))
+        assert 'followup' not in report() and queue('single', repeated['revision'], bob['id'])[0] >= 400
+
         # Without CSRF nothing is written; switching the module off closes everything again.
         assert admin.request('/admin/api.php', {'action': 'newsletter-delete-campaign', 'id': cid})[0] == 403
         assert not list((site.root / 'content/newsletter').glob('*.tmp'))

@@ -472,22 +472,98 @@ function nibblyNewsletterDeleteCampaign(string $id): void {
     if (!$lock) throw new RuntimeException('newsletter.error_storage');
     try {
         $campaign = nibblyNewsletterCampaign($id);
-        if (($campaign['status'] ?? '') === 'sending') throw new InvalidArgumentException('newsletter.error_locked');
+        if (($campaign['status'] ?? '') === 'sending' || (($campaign['status'] ?? '') === 'sent'
+            && !empty(nibblyNewsletterRead('campaigns/' . $id . '.rcpt.json')['queue']))) throw new InvalidArgumentException('newsletter.error_locked');
         foreach (['.json', '.rcpt.json'] as $suffix) @unlink(nibblyNewsletterPath('campaigns/' . $id . $suffix));
     } finally { fclose($lock); }
+}
+
+function nibblyNewsletterEligibleRecipient(array $campaign, array $subscriber): bool {
+    return ($subscriber['status'] ?? '') === 'subscribed'
+        && (empty($campaign['lists']) || array_intersect($campaign['lists'], $subscriber['lists'] ?? []));
 }
 
 /** Subscribers a campaign goes to: confirmed, and in one of its lists (no list = everyone). */
 function nibblyNewsletterRecipients(array $campaign, ?array $subscribers = null): array {
     $subscribers = $subscribers ?? nibblyNewsletterSubscribers();
-    $lists = $campaign['lists'] ?? [];
     $ids = [];
     foreach ($subscribers as $id => $subscriber) {
-        if (($subscriber['status'] ?? '') !== 'subscribed') continue;
-        if ($lists && !array_intersect($lists, $subscriber['lists'] ?? [])) continue;
-        $ids[] = (string)$id;
+        if (nibblyNewsletterEligibleRecipient($campaign, $subscriber)) $ids[] = (string)$id;
     }
     return $ids;
+}
+
+/** Only a completed native mailing has a reliable original audience and delivery history. */
+function nibblyNewsletterFollowupAudience(array $campaign, array $receipt, array $subscribers): ?array {
+    $start = strtotime((string)($campaign['startedAt'] ?? ''));
+    if (($campaign['status'] ?? '') !== 'sent' || !$start || empty($receipt['done'])
+        || !is_array($receipt['done']) || !is_array($receipt['queue'] ?? null)
+        || count($receipt['done'] + array_flip($receipt['queue'])) < ($campaign['stats']['total'] ?? 0)) return null;
+
+    $eligible = array_flip(nibblyNewsletterRecipients($campaign, $subscribers));
+    $new = [];
+    foreach ($eligible as $sid => $_) {
+        $person = $subscribers[$sid];
+        $joined = strtotime((string)($person['confirmedAt'] ?? $person['createdAt'] ?? ''));
+        if ($joined !== false && $joined >= $start && !isset($receipt['done'][$sid])) $new[$sid] = $person['email'];
+    }
+    foreach ($receipt['queue'] as $sid) unset($new[$sid]);
+    ksort($new);
+    return ['eligible' => $eligible, 'new' => $new,
+        'revision' => hash('sha256', serialize([$campaign['id'], $new]))];
+}
+
+/** A second click on a stale report cannot request another copy after the first has been delivered. */
+function nibblyNewsletterRepeatRevision(string $id, string $sid, string $email, array $entry): string {
+    return hash('sha256', serialize([$id, $sid, $email, $entry['t'] ?? null, $entry['e'] ?? null, count($entry['repeats'] ?? [])]));
+}
+
+function nibblyNewsletterQueueFollowup(string $id, string $mode, string $sid, string $revision): void {
+    if (!nibblyNewsletterValidId($id)) throw new InvalidArgumentException('newsletter.error_not_found');
+    $run = @fopen(nibblyNewsletterPath('run.lock'), 'c');
+    if (!$run) throw new RuntimeException('newsletter.error_storage');
+    try {
+        if (!flock($run, LOCK_EX | LOCK_NB)) throw new InvalidArgumentException('newsletter.followup_busy');
+        // Serialize against deletion as well as against another submission or a queue worker.
+        $lock = nibblyJsonLock(nibblyNewsletterPath('campaigns/' . $id . '.json'));
+        if (!$lock) throw new RuntimeException('newsletter.error_storage');
+        try {
+            $campaign = nibblyNewsletterCampaign($id);
+            if (($campaign['status'] ?? '') !== 'sent') throw new InvalidArgumentException('newsletter.error_locked');
+            $subscribers = nibblyNewsletterSubscribers();
+            $ok = nibblyNewsletterUpdate('campaigns/' . $id . '.rcpt.json', function (array &$receipt) use ($campaign, $subscribers, $mode, $sid, $revision) {
+                $audience = nibblyNewsletterFollowupAudience($campaign, $receipt, $subscribers);
+                if (!$audience) throw new InvalidArgumentException('newsletter.error_locked');
+                if ($mode === 'resume' && !empty($receipt['followupPaused']) && $receipt['queue']) {
+                    $campaign['followupStatus'] = 'queued';
+                    nibblyNewsletterWriteCampaign($campaign);
+                    $receipt['followupPaused'] = false;
+                    return;
+                }
+                if ($receipt['queue']) throw new InvalidArgumentException('newsletter.followup_stale');
+                if ($mode === 'new') {
+                    if (!$audience['new'] || !hash_equals($audience['revision'], $revision)) throw new InvalidArgumentException('newsletter.followup_stale');
+                    $addresses = $audience['new'];
+                } elseif ($mode === 'single' && isset($audience['eligible'][$sid], $receipt['done'][$sid])) {
+                    $expected = nibblyNewsletterRepeatRevision($campaign['id'], $sid, $subscribers[$sid]['email'], $receipt['done'][$sid]);
+                    if (!hash_equals($expected, $revision)) throw new InvalidArgumentException('newsletter.followup_stale');
+                    $addresses = [$sid => $subscribers[$sid]['email']];
+                } else {
+                    throw new InvalidArgumentException('newsletter.followup_stale');
+                }
+                $transport = nibblyNewsletterTransport();
+                if (!$transport['ok']) throw new InvalidArgumentException($transport['error']);
+                // Mark the campaign first while both locks are held. If the receipt write fails,
+                // the worker reconciles the empty queue. It never schedules an unconfirmed address.
+                $campaign['followupStatus'] = 'queued';
+                nibblyNewsletterWriteCampaign($campaign);
+                $receipt['queue'] = array_keys($addresses);
+                $receipt['followupAddresses'] = array_map(static fn($email) => hash('sha256', $email), $addresses);
+                $receipt['followupPaused'] = false;
+            });
+            if (!$ok) throw new RuntimeException('newsletter.error_storage');
+        } finally { fclose($lock); }
+    } finally { fclose($run); }
 }
 
 /** Counts an event of one recipient: o = open, c = click, u = unsubscribe. */
@@ -1026,7 +1102,9 @@ function nibblyNewsletterRunQueue(?int $maxMails = null): array {
                     continue;
                 }
             }
-            if (($campaign['status'] ?? '') !== 'sending') continue;
+            if (($campaign['status'] ?? '') === 'sent') {
+                if (($campaign['followupStatus'] ?? '') !== 'queued') continue;
+            } elseif (($campaign['status'] ?? '') !== 'sending') continue;
             if (!$transport['ok']) { $summary['error'] = $transport['error']; break; }
             $subscribers = $subscribers ?? nibblyNewsletterSubscribers();
             $result = nibblyNewsletterSendBatch($campaign, $subscribers, $transport, $settings, $budget);
@@ -1049,13 +1127,30 @@ function nibblyNewsletterSendBatch(array $campaign, array $subscribers, array $t
     $result = ['sent' => 0, 'failed' => 0, 'remaining' => 0, 'error' => ''];
     $file = 'campaigns/' . $id . '.rcpt.json';
     $data = nibblyNewsletterRead($file, ['queue' => [], 'done' => [], 'attempts' => [], 'links' => []]);
+    $followup = $campaign['status'] === 'sent';
+    if ($followup && (empty($data['done']) || !empty($data['followupPaused']))) return $result;
     $queue = array_values((array)($data['queue'] ?? []));
+    $subscribersPath = nibblyNewsletterPath('subscribers.json');
+    $lastInode = null;
     $consecutive = 0;
     while ($queue && $result['sent'] < $budget) {
         $sid = (string)array_shift($queue);
-        $subscriber = $subscribers[$sid] ?? null;
+        // Atomic store replacements can change consent, address or list membership within a batch.
+        if ($followup) {
+            clearstatcache(true, $subscribersPath);
+            $inode = @fileinode($subscribersPath);
+            if ($inode !== $lastInode) {
+                $subscribers = nibblyNewsletterSubscribers();
+                $lastInode = $inode;
+            }
+        }
+        $subscriber = $subscribers[$sid] ?? [];
         $outcome = null;
-        if (!is_array($subscriber) || ($subscriber['status'] ?? '') !== 'subscribed') {
+        $eligible = $followup
+            ? nibblyNewsletterEligibleRecipient($campaign, $subscriber) && isset($data['followupAddresses'][$sid])
+                && hash_equals($data['followupAddresses'][$sid], hash('sha256', $subscriber['email']))
+            : ($subscriber['status'] ?? '') === 'subscribed';
+        if (!$eligible) {
             $outcome = ['e' => 'skipped'];
         } else {
             $error = nibblyNewsletterDeliver($transport, $subscriber['email'], nibblyNewsletterRender($campaign, $subscriber, ['settings' => $settings]), 'campaign', $id);
@@ -1076,20 +1171,53 @@ function nibblyNewsletterSendBatch(array $campaign, array $subscribers, array $t
             }
         }
         if ($outcome !== null && !isset($outcome['t'])) $result['failed'] += ($outcome['e'] ?? '') === 'skipped' ? 0 : 1;
-        // Stored after every mail, so a crash never sends a mail twice.
-        nibblyNewsletterUpdate($file, function (array &$stored) use ($queue, $sid, $outcome, $data): void {
+        // Persist each outcome before advancing to the next recipient.
+        $written = nibblyNewsletterUpdate($file, function (array &$stored) use ($queue, $sid, $outcome, $data): void {
             $stored['queue'] = $queue;
             $stored['attempts'] = $data['attempts'];
             $stored['done'] = (array)($stored['done'] ?? []);
             $stored['links'] = (array)($stored['links'] ?? []);
-            if ($outcome !== null) { $stored['done'][$sid] = $outcome; unset($stored['attempts'][$sid]); }
+            if ($outcome === null) return;
+            unset($stored['attempts'][$sid], $stored['followupAddresses'][$sid]);
+            if (!isset($stored['done'][$sid])) {
+                $stored['done'][$sid] = $outcome;
+                return;
+            }
+            $entry = &$stored['done'][$sid];
+            $entry['repeats'][] = ['at' => time()] + $outcome;
+            if (empty($entry['t'])) {
+                $entry['originalError'] ??= $entry['e'] ?? '';
+                unset($entry['e'], $entry['b']);
+                $entry = $outcome + $entry;
+            }
         });
+        if (!$written) throw new RuntimeException('newsletter.error_storage');
         // Three failures in a row point to the connection, not to single addresses.
         if ($consecutive >= 3) break;
     }
     if ($result['sent'] > 0) nibblyNewsletterNoteSent($result['sent']);
     $result['remaining'] = count($queue);
     $broken = $consecutive >= 3;
+    if ($followup) {
+        if ($broken && $queue && !nibblyNewsletterUpdate($file, static function (array &$receipt): void { $receipt['followupPaused'] = true; })) {
+            throw new RuntimeException('newsletter.error_storage');
+        }
+        $receipt = nibblyNewsletterRead($file);
+        $done = $receipt['done'];
+        $sent = count(array_filter($done, static fn($entry) => !empty($entry['t'])));
+        $failed = count(array_filter($done, static fn($entry) => empty($entry['t']) && !empty($entry['e']) && $entry['e'] !== 'skipped'));
+        $total = count($done + array_flip($queue));
+        nibblyNewsletterUpdateCampaign($id, static function (array &$stored) use ($total, $sent, $failed, $result, $queue, $broken): void {
+            if (!$queue) unset($stored['followupStatus']);
+            elseif ($broken) $stored['followupStatus'] = 'paused';
+            $stored['stats']['total'] = $total;
+            $stored['stats']['sent'] = $sent;
+            $stored['stats']['failed'] = $failed;
+            if ($queue && $result['error'] !== '') $stored['followupError'] = $result['error'];
+            else unset($stored['followupError']);
+        });
+        return $result;
+    }
     nibblyNewsletterUpdateCampaign($id, function (array &$stored) use ($result, $queue, $broken): void {
         $stored['stats']['sent'] = (int)($stored['stats']['sent'] ?? 0) + $result['sent'];
         $stored['stats']['failed'] = (int)($stored['stats']['failed'] ?? 0) + $result['failed'];
