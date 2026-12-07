@@ -12846,11 +12846,24 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 .nb-news-writing .nb-page-publication-options {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    align-items: baseline;
+    align-items: start;
     gap: var(--nb-space-2);
 }
-.nb-news-writing .nb-page-publication-options label { align-items: baseline; }
-.nb-news-writing .nb-page-publication-options input { flex: none; }
+
+.nb-news-writing :is(.nb-page-publication-options, .nb-news-categories) .editor-checkbox-label {
+    align-items: flex-start;
+    gap: var(--nb-space-1-5);
+}
+
+.nb-news-writing :is(.nb-page-publication-options, .nb-news-categories) .editor-checkbox-label input {
+    flex: none;
+    font: inherit;
+    inline-size: 1em;
+    block-size: 1em;
+    margin: 0;
+    margin-block-start: calc((1lh - 1em) / 2);
+}
+
 .nb-event-main .ce-lang-section{padding:var(--nb-space-4);background:var(--nb-bg-elevated);border:1px solid var(--nb-border);border-radius:var(--nb-radius-md)}
 .nb-event-main .ce-field{margin-bottom:var(--nb-space-4)}
 .nb-event-main .ce-field .ce-textarea{width:100%}

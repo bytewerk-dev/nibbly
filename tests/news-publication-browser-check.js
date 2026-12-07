@@ -64,6 +64,20 @@ const assert = require('node:assert/strict');
         for (const selector of ['.nb-news-draft', '.nb-news-comments', '.nb-news-category']) {
             assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), fieldSize, selector);
         }
+        const wrapped = await page.locator('.nb-news-comments').evaluate(label => {
+            label.style.maxInlineSize = 'min-content';
+            const text = document.createRange();
+            text.selectNodeContents(label.lastChild);
+            const lines = [...text.getClientRects()].filter(rect => rect.width > 0);
+            const control = label.querySelector('input').getBoundingClientRect();
+            const first = lines[0];
+            const offset = (control.top + control.bottom - first.top - first.bottom) / 2;
+            label.style.removeProperty('max-inline-size');
+            return { lines: lines.length, offset, gap: first.left - control.right };
+        });
+        assert(wrapped.lines >= 2, 'the comments label wraps');
+        assert(Math.abs(wrapped.offset) <= 1.5, 'the checkbox is centred on the first line');
+        assert(wrapped.gap > 0 && wrapped.gap <= 6.5, 'the checkbox sits close to its label');
         await page.locator('#newsUndoBtn').click();
         assert.equal(await time.inputValue(), '12:34');
         await page.locator('#newsRedoBtn').click();

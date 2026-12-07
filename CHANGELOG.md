@@ -23,7 +23,7 @@ Git milestones and the gaps in publication records.
 - SMTP, AI and form feedback now uses the full width below the sticky action buttons. On narrow screens the buttons stack at the same compact width, and the floating assistant moves clear of the message.
 - Toasts have opaque backgrounds and legible status icons across all six themes in light and dark mode. The bell matches the size, colour and stroke of its neighbouring toolbar icons.
 - Text and card blocks accept an empty optional image without showing a missing media warning in the dashboard.
-- In the post editor, publication options and category labels use the same font size as text fields.
+- In the post editor, publication options and category labels use the same font size as text fields. Checkboxes and radio buttons sit closer to their labels and stay centred on the first line when the text wraps.
 
 Existing installations can update the core files in place. Model caches are created on demand, and the notification history uses the existing login session.
 
