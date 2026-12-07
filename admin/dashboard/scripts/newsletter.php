@@ -97,8 +97,8 @@ window.NbNewsletter = (() => {
 
     function renderCampaigns() {
         const rows = data.campaigns.map(c => {
-            const stats = c.stats || {};
-            const sent = ['sending', 'paused', 'sent'].includes(c.status);
+            const stats = (c.status === 'archived' ? c.followupStats : c.stats) || {};
+            const sent = ['sending', 'paused', 'sent', 'archived'].includes(c.status);
             const link = (action, iconName, label, danger) => `<a href="${['edit', 'report'].includes(action) ? dashboardHashFor('newsletter', c.id) : '#'}" class="page-list-row-action${danger ? ' page-list-row-action--danger' : ''}" data-nl="${action}" data-id="${c.id}">${iconName ? icon(iconName, 12, '2') + ' ' : ''}${esc(label)}</a>`;
             const sep = '<span class="page-list-row-action-sep">|</span>';
             const when = c.status === 'scheduled' ? tr('scheduled_for', {date: nbFormatDate(c.sendAt, 'datetime')}) : nbFormatDate(c.finishedAt || c.startedAt || c.updatedAt, 'datetime');
@@ -124,7 +124,7 @@ window.NbNewsletter = (() => {
         post: {type: 'post', title: '', excerpt: '', image: '', url: '', label: ''}
     };
 
-    async function editCampaign(id, navigate = true) {
+    async function editCampaign(id, navigate = true, showReport = false) {
         pendingId = id || 'new';
         const version = ++loadVersion;
         stopTimers();
@@ -140,7 +140,7 @@ window.NbNewsletter = (() => {
                 if (version === loadVersion) mount().innerHTML = `<div role="alert">${esc(error.message)}</div><a href="#newsletter">${esc(tr('tab_campaigns'))}</a>`;
                 return;
             }
-            if (!detail.editable) return renderReport();
+            if (!detail.editable || showReport) return renderReport();
             current = structuredClone(detail.campaign);
         } else {
             detail = null;
@@ -301,26 +301,61 @@ window.NbNewsletter = (() => {
 
     // ---- Report --------------------------------------------------------------------------------
 
+    function importDeliveryDialog() {
+        const c = detail.campaign, saved = c.importDelivery;
+        const choices = data.lists.map(list => `<label class="nl-check"><input type="checkbox" name="importList" value="${esc(list.id)}" ${saved?.lists.includes(list.id) ? 'checked' : ''}> ${esc(list.name)}</label>`).join('');
+        showModal(tr('import_setup'), `<form id="nlImportDelivery" class="settings-form">
+            <label for="nlOriginalDate">${esc(tr('import_date'))}</label>
+            <input id="nlOriginalDate" class="modal-input" type="date" required value="${esc(saved?.date || '')}">
+            <fieldset class="nl-lists"><legend>${esc(tr('import_audience'))}</legend>
+              <label class="nl-check"><input type="radio" name="scope" value="all" required ${saved?.scope === 'all' ? 'checked' : ''}> ${esc(tr('import_all'))}</label>
+              ${choices ? `<label class="nl-check"><input type="radio" name="scope" value="lists" ${saved?.scope === 'lists' ? 'checked' : ''}> ${esc(tr('tab_lists'))}</label>
+              <fieldset id="nlOriginalLists"><legend class="sr-only">${esc(tr('tab_lists'))}</legend>${choices}</fieldset>` : ''}
+            </fieldset><p class="form-hint">${esc(tr('import_cutoff_hint'))}</p></form>`, () => {
+            const form = $('nlImportDelivery');
+            if (!form.reportValidity()) return;
+            const scope = form.elements.scope.value;
+            const lists = scope === 'lists' ? [...form.querySelectorAll('[name=importList]:checked')].map(el => el.value) : [];
+            if (scope === 'lists' && !lists.length) { showToast(tr('import_audience_required'), 'error'); return; }
+            closeModal();
+            act('newsletter-set-import-delivery', {id: c.id, date: form.elements.nlOriginalDate.value, scope, lists: JSON.stringify(lists), revision: detail.importRevision}, result => {
+                if (detail?.campaign.id === c.id) { detail = result; renderReport(); }
+            });
+        }, {html: true, confirmText: t('btn.save'), confirmClass: 'btn btn-primary', focusSelector: '#nlOriginalDate'});
+        const form = $('nlImportDelivery');
+        const sync = () => { if ($('nlOriginalLists')) $('nlOriginalLists').disabled = form.elements.scope.value !== 'lists'; };
+        form.onchange = sync;
+        form.onsubmit = event => { event.preventDefault(); $('modalConfirm').click(); };
+        sync();
+    }
+
     function renderReport() {
         stopTimers();
-        const c = detail.campaign, stats = c.stats || {}, report = detail.report || {recipients: [], links: [], queued: 0};
+        const c = detail.campaign, stats = (c.status === 'archived' ? c.followupStats : c.stats) || {}, report = detail.report || {recipients: [], links: [], queued: 0};
         const done = (stats.sent || 0) + (stats.failed || 0);
         const tile = (label, value, sub) => `<div class="dashboard-stat-card nl-stat"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
         const tracked = c.trackOpens || c.trackClicks;
-        const deliveryError = c.status === 'sent' ? c.followupError : c.lastError;
-        const state = row => row.error ? `<span class="nl-status nl-status--bounced" title="${esc(row.error)}">${esc(row.error === 'skipped' ? tr('row_skipped') : tr('row_failed'))}</span>`
+        const imported = c.status === 'archived';
+        const setup = c.importDelivery;
+        const deliveryError = c.status === 'sent' || imported ? c.followupError : c.lastError;
+        const state = row => row.unrecorded ? esc(tr('import_unrecorded')) : row.error ? `<span class="nl-status nl-status--bounced" title="${esc(row.error)}">${esc(row.error === 'skipped' ? tr('row_skipped') : tr('row_failed'))}</span>`
             : row.unsubscribed ? statusBadge('unsubscribed', 'sub_') : row.clicks ? `<span class="nl-status nl-status--sent">${esc(tr('row_clicked'))}</span>`
             : row.opened ? `<span class="nl-status nl-status--sent">${esc(tr('row_opened'))}</span>` : `<span class="nl-status">${esc(tr('row_sent'))}</span>`;
         mount().innerHTML = `<div class="nl nl-report">
             <div class="editor-back"><a href="#" class="editor-back-link" data-nl="back">${icon('back', 16)} ${esc(tr('all_campaigns'))}</a></div>
             <div class="editor-header"><div class="editor-header-left"><h2>${esc(c.subject)}</h2> ${statusBadge(c.status)}</div>
                 <div class="editor-header-right">
+                    ${imported && detail.editable ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="edit" data-id="${esc(c.id)}">${esc(t('pages.edit'))}</button>` : ''}
+                    ${imported && !report.queued ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="import-setup">${esc(tr('import_setup'))}</button>` : ''}
                     ${detail.followup && !report.queued ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="followup-new" ${detail.followup.count ? '' : 'disabled'}>${esc(tr('followup_new'))} (${detail.followup.count})</button>` : ''}
                     ${detail.followup?.paused && report.queued ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="followup-resume">${esc(tr('resume'))}</button>` : ''}
                     ${c.status === 'sending' ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="pause">${esc(tr('pause'))}</button>` : ''}
                     ${c.status === 'paused' ? `<button type="button" class="btn btn-primary btn-sm" data-nl="resume">${esc(tr('resume'))}</button>` : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-nl="duplicate" data-id="${c.id}">${esc(tr('duplicate'))}</button>
                 </div></div>
+            ${imported ? `<p class="form-hint">${esc(tr('import_report_hint'))}</p>` : ''}
+            ${detail.followup?.importDates ? `<p class="form-hint">${esc(tr('import_csv_dates', {count: detail.followup.importDates}))}</p>` : ''}
+            ${imported && setup ? `<p><b>${esc(tr('import_date'))}</b> ${esc(setup.date)} (${esc(setup.timezone)}) · <b>${esc(tr('import_audience'))}</b> ${esc(setup.scope === 'all' ? tr('import_all') : setup.lists.map(id => listName(id) || id).join(', '))}</p>` : ''}
             ${c.status === 'sent' && !detail.followup ? `<p class="form-hint">${esc(tr('followup_no_history'))}</p>` : ''}
             ${c.status === 'sending' ? `<div class="nl-progress" role="status"><div class="nl-progress__bar"><span style="width:${stats.total ? Math.round(done / stats.total * 100) : 0}%"></span></div>
                 <p>${esc(tr('progress', {done, total: stats.total || 0}))} ${esc(tr('progress_hint'))}</p></div>` : ''}
@@ -573,7 +608,11 @@ window.NbNewsletter = (() => {
         if (action === 'tab') { if (!leave()) return; deactivate(); updateDashboardHash('newsletter', ''); log = null; view = button.dataset.view; return render(); }
         if (action === 'back') { if (!leave()) return; view = 'campaigns'; updateDashboardHash('newsletter', ''); return open(); }
         if (action === 'new') return editCampaign('');
-        if (action === 'edit' || action === 'report') return editCampaign(id);
+        if (action === 'edit' || action === 'report') {
+            if (current && !leave()) return;
+            return editCampaign(id, true, action === 'report');
+        }
+        if (action === 'import-setup') return importDeliveryDialog();
         if (['followup-new', 'followup-single', 'followup-resume'].includes(action)) {
             const campaignId = detail.campaign.id;
             const mode = action.slice('followup-'.length);
@@ -583,8 +622,9 @@ window.NbNewsletter = (() => {
                 if (detail?.campaign.id === campaignId) { detail = result; renderReport(); }
             });
             if (mode === 'resume') return queue();
-            const message = row ? tr('followup_confirm_single', {email: row.email}) : tr('followup_confirm_new', {count: detail.followup.count});
-            return showModal(title, message, () => { closeModal(); queue(); }, {confirmText: tr('send'), confirmClass: 'btn btn-primary'});
+            const message = row ? tr(row.unrecorded ? 'import_confirm_single' : 'followup_confirm_single', {email: row.email}) : tr('followup_confirm_new', {count: detail.followup.count});
+            const csvNote = !row && detail.followup.importDates ? ' ' + tr('import_csv_dates', {count: detail.followup.importDates}) : '';
+            return showModal(title, message + csvNote, () => { closeModal(); queue(); }, {confirmText: tr('send'), confirmClass: 'btn btn-primary'});
         }
         if (action === 'duplicate') return act('newsletter-duplicate-campaign', {id}, result => { dirty = false; editCampaign(result.id); });
         if (action === 'delete-campaign') return showModal(t('btn.delete'), tr('confirm_delete_campaign'), () => { closeModal(); act('newsletter-delete-campaign', {id}, () => render()); });

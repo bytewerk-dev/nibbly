@@ -130,7 +130,7 @@ switch ($action) {
     case 'view':
         $campaign = nibblyNewsletterCampaign($param('c'));
         $settings = nibblyNewsletterSettings();
-        if (!$campaign || !$settings['webVersion'] || !in_array($campaign['status'], ['sending', 'paused', 'sent'], true)
+        if (!$campaign || !$settings['webVersion'] || !in_array($campaign['status'], ['sending', 'paused', 'sent', 'archived'], true)
             || !hash_equals(nibblyNewsletterSign('view', $campaign['id']), $param('h'))) {
             nibblyNewsletterPage(nibblyNewsletterString('invalid_title', $siteLang), nibblyNewsletterString('not_available', $siteLang), $siteLang, '', 404);
         }

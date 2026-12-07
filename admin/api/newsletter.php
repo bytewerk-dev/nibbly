@@ -17,7 +17,7 @@ $json = static function (string $field): array {
     return is_array($value) ? $value : [];
 };
 $summary = static function (array $campaign): array {
-    return array_intersect_key($campaign, array_flip(['id', 'subject', 'status', 'lists', 'sendAt', 'createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'stats', 'lastError', 'followupStatus']));
+    return array_intersect_key($campaign, array_flip(['id', 'subject', 'status', 'lists', 'sendAt', 'createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'stats', 'lastError', 'followupStatus', 'followupStats']));
 };
 $overview = static function () use ($summary): array {
     $settings = nibblyNewsletterSettings();
@@ -54,22 +54,31 @@ $overview = static function () use ($summary): array {
 };
 $campaignDetail = static function (array $campaign): array {
     $data = ['campaign' => $campaign, 'revision' => nibblyNewsletterContentRevision($campaign), 'editable' => nibblyNewsletterCanEditCampaign($campaign)];
+    if ($campaign['status'] === 'archived') {
+        $data['importRevision'] = hash('sha256', serialize($campaign['importDelivery'] ?? null));
+    }
     if (!in_array($campaign['status'], ['draft', 'scheduled'], true)) {
         $rcpt = nibblyNewsletterRead('campaigns/' . $campaign['id'] . '.rcpt.json');
         $subscribers = nibblyNewsletterSubscribers();
         $audience = nibblyNewsletterFollowupAudience($campaign, $rcpt, $subscribers);
         if ($audience) {
-            $data['followup'] = ['count' => count($audience['new']), 'revision' => $audience['revision'], 'paused' => !empty($rcpt['followupPaused'])];
+            $data['followup'] = ['count' => count($audience['new']), 'importDates' => $audience['importDates'], 'revision' => $audience['revision'], 'paused' => !empty($rcpt['followupPaused'])];
         }
         $query = trim((string)($_GET['recipient'] ?? ''));
         $rows = [];
-        foreach ((array)($rcpt['done'] ?? []) as $sid => $entry) {
+        $entries = $rcpt['done'] ?? [];
+        // Exact lookup allows a deliberate individual delivery without inventing a historical receipt.
+        if ($campaign['status'] === 'archived' && $audience && $query !== '') {
+            $sid = nibblyNewsletterFindByEmail($subscribers, nibblyNewsletterNormalizeEmail($query));
+            if ($sid !== null && isset($audience['eligible'][$sid]) && !isset($entries[$sid])) $entries[$sid] = [];
+        }
+        foreach ($entries as $sid => $entry) {
             $email = $subscribers[$sid]['email'] ?? '—';
             if ($query !== '' && stripos($email, $query) === false) continue;
             $repeats = $entry['repeats'] ?? [];
             $last = $repeats ? end($repeats) : [];
-            $revision = isset($audience['eligible'][$sid]) && !$rcpt['queue'] ? nibblyNewsletterRepeatRevision($campaign['id'], $sid, $email, $entry) : '';
-            $rows[] = ['id' => $sid, 'revision' => $revision, 'lastRepeat' => $last, 'email' => $email, 'sent' => $entry['t'] ?? 0, 'opened' => $entry['o'] ?? 0,
+            $revision = isset($audience['eligible'][$sid]) && !$rcpt['queue'] ? nibblyNewsletterRepeatRevision($audience['context'], $sid, $email, $entry) : '';
+            $rows[] = ['id' => $sid, 'unrecorded' => !$entry, 'revision' => $revision, 'lastRepeat' => $last, 'email' => $email, 'sent' => $entry['t'] ?? 0, 'opened' => $entry['o'] ?? 0,
                 'clicks' => $entry['c'] ?? 0, 'unsubscribed' => $entry['u'] ?? 0, 'error' => $entry['e'] ?? ''];
         }
         $links = (array)($rcpt['links'] ?? []);
@@ -314,6 +323,11 @@ try {
             if ($error !== '') { http_response_code(502); jsonResponse(false, null, t('newsletter.error_send', ['message' => $error])); }
             nibblyNewsletterNoteSent(1);
             jsonResponse(true, null);
+
+        case 'newsletter-set-import-delivery':
+            nibblyNewsletterSetImportDelivery((string)($_POST['id'] ?? ''), (string)($_POST['date'] ?? ''),
+                (string)($_POST['scope'] ?? ''), $json('lists'), (string)($_POST['revision'] ?? ''));
+            jsonResponse(true, $campaignDetail($requireCampaign()));
 
         case 'newsletter-queue-followup':
             $id = (string)($_POST['id'] ?? '');

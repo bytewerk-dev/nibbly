@@ -472,15 +472,20 @@ function nibblyNewsletterDeleteCampaign(string $id): void {
     if (!$lock) throw new RuntimeException('newsletter.error_storage');
     try {
         $campaign = nibblyNewsletterCampaign($id);
-        if (($campaign['status'] ?? '') === 'sending' || (($campaign['status'] ?? '') === 'sent'
+        if (($campaign['status'] ?? '') === 'sending' || (in_array($campaign['status'] ?? '', ['sent', 'archived'], true)
             && !empty(nibblyNewsletterRead('campaigns/' . $id . '.rcpt.json')['queue']))) throw new InvalidArgumentException('newsletter.error_locked');
         foreach (['.json', '.rcpt.json'] as $suffix) @unlink(nibblyNewsletterPath('campaigns/' . $id . $suffix));
     } finally { fclose($lock); }
 }
 
 function nibblyNewsletterEligibleRecipient(array $campaign, array $subscriber): bool {
-    return ($subscriber['status'] ?? '') === 'subscribed'
-        && (empty($campaign['lists']) || array_intersect($campaign['lists'], $subscriber['lists'] ?? []));
+    if (($subscriber['status'] ?? '') !== 'subscribed') return false;
+    if (($campaign['status'] ?? '') === 'archived') {
+        $config = $campaign['importDelivery'] ?? [];
+        return ($config['scope'] ?? '') === 'all' || (($config['scope'] ?? '') === 'lists'
+            && array_intersect($config['lists'] ?? [], $subscriber['lists'] ?? []));
+    }
+    return empty($campaign['lists']) || array_intersect($campaign['lists'], $subscriber['lists'] ?? []);
 }
 
 /** Subscribers a campaign goes to: confirmed, and in one of its lists (no list = everyone). */
@@ -493,24 +498,80 @@ function nibblyNewsletterRecipients(array $campaign, ?array $subscribers = null)
     return $ids;
 }
 
-/** Only a completed native mailing has a reliable original audience and delivery history. */
+/** Register the historical cutoff without fabricating any deliveries or scheduling mail. */
+function nibblyNewsletterSetImportDelivery(string $id, string $day, string $scope, array $lists, string $revision): void {
+    if (!nibblyNewsletterValidId($id)) throw new InvalidArgumentException('newsletter.error_not_found');
+    require_once __DIR__ . '/news-helper.php';
+    $zone = nibblyNewsTimezone();
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $day, $zone);
+    if (!$date || $date->format('Y-m-d') !== $day || $date > new DateTimeImmutable('today', $zone)) {
+        throw new InvalidArgumentException('newsletter.error_date');
+    }
+    $known = array_column(nibblyNewsletterLists(), 'id');
+    if (!in_array($scope, ['all', 'lists'], true) || ($scope === 'all' && $lists) || ($scope === 'lists' && !$lists)) {
+        throw new InvalidArgumentException('newsletter.import_audience_required');
+    }
+    foreach ($lists as $list) if (!in_array($list, $known, true)) throw new InvalidArgumentException('newsletter.import_audience_required');
+    $lists = array_values(array_unique($lists));
+    sort($lists);
+    $lock = nibblyJsonLock(nibblyNewsletterPath('campaigns/' . $id . '.json'));
+    if (!$lock) throw new RuntimeException('newsletter.error_storage');
+    try {
+        $campaign = nibblyNewsletterCampaign($id);
+        if (($campaign['status'] ?? '') !== 'archived' || !empty($campaign['followupStatus'])) throw new InvalidArgumentException('newsletter.error_locked');
+        $previous = $campaign['importDelivery'] ?? null;
+        if (!hash_equals(hash('sha256', serialize($previous)), $revision)) throw new InvalidArgumentException('newsletter.followup_stale');
+        $file = 'campaigns/' . $id . '.rcpt.json';
+        $exists = is_file(nibblyNewsletterPath($file));
+        $written = nibblyNewsletterUpdate($file, static function (array &$receipt) use ($exists, $previous, $campaign): bool {
+            if ($exists) {
+                if (empty($receipt['importFollowup']) || !is_array($receipt['done'] ?? null) || ($receipt['queue'] ?? null) !== []
+                    || count($receipt['done']) < ($campaign['followupStats']['total'] ?? 0)) throw new InvalidArgumentException('newsletter.error_locked');
+            } else {
+                if ($previous !== null || !empty($campaign['followupStats']['total'])) throw new InvalidArgumentException('newsletter.error_locked');
+                $receipt = ['importFollowup' => true, 'queue' => [], 'done' => [], 'attempts' => [], 'links' => []];
+            }
+            return true;
+        });
+        if (!$written) throw new RuntimeException('newsletter.error_storage');
+        $campaign['importDelivery'] = ['date' => $day, 'timezone' => $zone->getName(), 'from' => $date->modify('+1 day')->getTimestamp(),
+            'scope' => $scope, 'lists' => $lists];
+        nibblyNewsletterWriteCampaign($campaign);
+    } finally { fclose($lock); }
+}
+
+/** Native campaigns retain their delivery proof. Imports start a separate ledger at the stated cutoff. */
 function nibblyNewsletterFollowupAudience(array $campaign, array $receipt, array $subscribers): ?array {
-    $start = strtotime((string)($campaign['startedAt'] ?? ''));
-    if (($campaign['status'] ?? '') !== 'sent' || !$start || empty($receipt['done'])
-        || !is_array($receipt['done']) || !is_array($receipt['queue'] ?? null)
-        || count($receipt['done'] + array_flip($receipt['queue'])) < ($campaign['stats']['total'] ?? 0)) return null;
+    $import = ($campaign['status'] ?? '') === 'archived';
+    if ($import) {
+        if (empty($receipt['importFollowup'])) return null;
+        $start = $campaign['importDelivery']['from'] ?? null;
+    } else {
+        if (($campaign['status'] ?? '') !== 'sent' || empty($receipt['done'])) return null;
+        $start = strtotime((string)($campaign['startedAt'] ?? ''));
+    }
+    $stats = $campaign[$import ? 'followupStats' : 'stats'] ?? [];
+    if ($start === false || $start === null || !is_array($receipt['done'] ?? null) || !is_array($receipt['queue'] ?? null)
+        || count($receipt['done'] + array_flip($receipt['queue'])) < ($stats['total'] ?? 0)) return null;
 
     $eligible = array_flip(nibblyNewsletterRecipients($campaign, $subscribers));
     $new = [];
     foreach ($eligible as $sid => $_) {
         $person = $subscribers[$sid];
-        $joined = strtotime((string)($person['confirmedAt'] ?? $person['createdAt'] ?? ''));
+        $joined = strtotime((string)($person['confirmedAt'] ?? ($import ? '' : ($person['createdAt'] ?? ''))));
         if ($joined !== false && $joined >= $start && !isset($receipt['done'][$sid])) $new[$sid] = $person['email'];
     }
     foreach ($receipt['queue'] as $sid) unset($new[$sid]);
     ksort($new);
-    return ['eligible' => $eligible, 'new' => $new,
-        'revision' => hash('sha256', serialize([$campaign['id'], $new]))];
+    // CSV signup records can only carry the import time, not the historical opt-in date.
+    $importDates = 0;
+    if ($import) foreach ($new as $sid => $_) {
+        $person = $subscribers[$sid];
+        if (($person['source'] ?? '') === 'import' && $person['confirmedAt'] === ($person['createdAt'] ?? null)) $importDates++;
+    }
+    $context = $import ? hash('sha256', serialize([$campaign['importDelivery'], nibblyNewsletterContentRevision($campaign)])) : $campaign['id'];
+    return ['eligible' => $eligible, 'new' => $new, 'context' => $context, 'importDates' => $importDates,
+        'revision' => hash('sha256', serialize([$context, $new, $importDates]))];
 }
 
 /** A second click on a stale report cannot request another copy after the first has been delivered. */
@@ -529,7 +590,7 @@ function nibblyNewsletterQueueFollowup(string $id, string $mode, string $sid, st
         if (!$lock) throw new RuntimeException('newsletter.error_storage');
         try {
             $campaign = nibblyNewsletterCampaign($id);
-            if (($campaign['status'] ?? '') !== 'sent') throw new InvalidArgumentException('newsletter.error_locked');
+            if (!in_array($campaign['status'] ?? '', ['sent', 'archived'], true)) throw new InvalidArgumentException('newsletter.error_locked');
             $subscribers = nibblyNewsletterSubscribers();
             $ok = nibblyNewsletterUpdate('campaigns/' . $id . '.rcpt.json', function (array &$receipt) use ($campaign, $subscribers, $mode, $sid, $revision) {
                 $audience = nibblyNewsletterFollowupAudience($campaign, $receipt, $subscribers);
@@ -544,8 +605,8 @@ function nibblyNewsletterQueueFollowup(string $id, string $mode, string $sid, st
                 if ($mode === 'new') {
                     if (!$audience['new'] || !hash_equals($audience['revision'], $revision)) throw new InvalidArgumentException('newsletter.followup_stale');
                     $addresses = $audience['new'];
-                } elseif ($mode === 'single' && isset($audience['eligible'][$sid], $receipt['done'][$sid])) {
-                    $expected = nibblyNewsletterRepeatRevision($campaign['id'], $sid, $subscribers[$sid]['email'], $receipt['done'][$sid]);
+                } elseif ($mode === 'single' && isset($audience['eligible'][$sid]) && (isset($receipt['done'][$sid]) || $campaign['status'] === 'archived')) {
+                    $expected = nibblyNewsletterRepeatRevision($audience['context'], $sid, $subscribers[$sid]['email'], $receipt['done'][$sid] ?? []);
                     if (!hash_equals($expected, $revision)) throw new InvalidArgumentException('newsletter.followup_stale');
                     $addresses = [$sid => $subscribers[$sid]['email']];
                 } else {
@@ -558,6 +619,7 @@ function nibblyNewsletterQueueFollowup(string $id, string $mode, string $sid, st
                 $campaign['followupStatus'] = 'queued';
                 nibblyNewsletterWriteCampaign($campaign);
                 $receipt['queue'] = array_keys($addresses);
+                if ($campaign['status'] === 'archived') $receipt['importNewOnly'] = $mode === 'new';
                 $receipt['followupAddresses'] = array_map(static fn($email) => hash('sha256', $email), $addresses);
                 $receipt['followupPaused'] = false;
             });
@@ -589,7 +651,8 @@ function nibblyNewsletterRecordEvent(string $campaignId, string $subscriberId, s
     });
     if (!$counters) return;
     nibblyNewsletterUpdateCampaign($campaignId, function (array &$campaign) use ($counters): void {
-        foreach ($counters as $key) $campaign['stats'][$key] = (int)($campaign['stats'][$key] ?? 0) + 1;
+        $stats = $campaign['status'] === 'archived' ? 'followupStats' : 'stats';
+        foreach ($counters as $key) $campaign[$stats][$key] = (int)($campaign[$stats][$key] ?? 0) + 1;
     });
 }
 
@@ -1102,7 +1165,7 @@ function nibblyNewsletterRunQueue(?int $maxMails = null): array {
                     continue;
                 }
             }
-            if (($campaign['status'] ?? '') === 'sent') {
+            if (in_array($campaign['status'] ?? '', ['sent', 'archived'], true)) {
                 if (($campaign['followupStatus'] ?? '') !== 'queued') continue;
             } elseif (($campaign['status'] ?? '') !== 'sending') continue;
             if (!$transport['ok']) { $summary['error'] = $transport['error']; break; }
@@ -1127,8 +1190,9 @@ function nibblyNewsletterSendBatch(array $campaign, array $subscribers, array $t
     $result = ['sent' => 0, 'failed' => 0, 'remaining' => 0, 'error' => ''];
     $file = 'campaigns/' . $id . '.rcpt.json';
     $data = nibblyNewsletterRead($file, ['queue' => [], 'done' => [], 'attempts' => [], 'links' => []]);
-    $followup = $campaign['status'] === 'sent';
-    if ($followup && (empty($data['done']) || !empty($data['followupPaused']))) return $result;
+    $followup = in_array($campaign['status'], ['sent', 'archived'], true);
+    if ($followup && (!empty($data['followupPaused']) || ($campaign['status'] === 'archived'
+        ? empty($data['importFollowup']) || empty($campaign['importDelivery']) : empty($data['done'])))) return $result;
     $queue = array_values((array)($data['queue'] ?? []));
     $subscribersPath = nibblyNewsletterPath('subscribers.json');
     $lastInode = null;
@@ -1150,6 +1214,10 @@ function nibblyNewsletterSendBatch(array $campaign, array $subscribers, array $t
             ? nibblyNewsletterEligibleRecipient($campaign, $subscriber) && isset($data['followupAddresses'][$sid])
                 && hash_equals($data['followupAddresses'][$sid], hash('sha256', $subscriber['email']))
             : ($subscriber['status'] ?? '') === 'subscribed';
+        if (!empty($data['importNewOnly']) && $campaign['status'] === 'archived') {
+            $confirmed = strtotime((string)($subscriber['confirmedAt'] ?? ''));
+            $eligible = $eligible && $confirmed !== false && $confirmed >= $campaign['importDelivery']['from'];
+        }
         if (!$eligible) {
             $outcome = ['e' => 'skipped'];
         } else {
@@ -1210,9 +1278,10 @@ function nibblyNewsletterSendBatch(array $campaign, array $subscribers, array $t
         nibblyNewsletterUpdateCampaign($id, static function (array &$stored) use ($total, $sent, $failed, $result, $queue, $broken): void {
             if (!$queue) unset($stored['followupStatus']);
             elseif ($broken) $stored['followupStatus'] = 'paused';
-            $stored['stats']['total'] = $total;
-            $stored['stats']['sent'] = $sent;
-            $stored['stats']['failed'] = $failed;
+            $stats = $stored['status'] === 'archived' ? 'followupStats' : 'stats';
+            $stored[$stats]['total'] = $total;
+            $stored[$stats]['sent'] = $sent;
+            $stored[$stats]['failed'] = $failed;
             if ($queue && $result['error'] !== '') $stored['followupError'] = $result['error'];
             else unset($stored['followupError']);
         });
