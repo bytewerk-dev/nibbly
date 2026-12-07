@@ -60,6 +60,10 @@ const assert = require('node:assert/strict');
         const time = page.locator('#newsPublishTime');
         const save = page.locator('#newsSaveBtn');
         await time.fill('17:45');
+        const fieldSize = await time.evaluate(el => getComputedStyle(el).fontSize);
+        for (const selector of ['.nb-news-draft', '.nb-news-comments', '.nb-news-category']) {
+            assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), fieldSize, selector);
+        }
         await page.locator('#newsUndoBtn').click();
         assert.equal(await time.inputValue(), '12:34');
         await page.locator('#newsRedoBtn').click();
