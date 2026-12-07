@@ -789,7 +789,7 @@ if (trim($_footerSummaryHtml) === '') {
         $_abRootSemantic[] = '--nb-success-base:' . ($_abConfig['preset'] === 'studio' ? $_abAccent : $_abBase);
     }
     $_abCss = ':root{' . implode(';', $_abRootSemantic) . '}';
-    $_abCss .= '#admin-bar{' . implode(';', array_merge($_abVars, $_abSemantic)) . '}';
+    $_abCss .= '#admin-bar, .nb-notice-layer{' . implode(';', array_merge($_abVars, $_abSemantic)) . '}';
     if (($_abSidebar = $_abHex($_abTheme['sidebarBg'] ?? '')) !== '') {
         $_abCss .= '#admin-bar[data-site-theme="light"]{--nb-sidebar-bg:' . $_abSidebar . ';--nb-topbar-bg:' . $_abSidebar . '}';
     }
@@ -877,6 +877,8 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/block-detect.js'); ?>"></script>
     <script data-site-host="<?php require_once __DIR__ . '/html-sanitizer.php'; echo htmlspecialchars(nibblyEditorialSiteHost(), ENT_QUOTES); ?>" src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
+    <link rel="stylesheet" href="<?php echo $_v('css/notifications.css'); ?>">
+    <script src="<?php echo $_v('js/notifications.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>
     <script src="<?php echo $_v('js/session-activity.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-lifetime="<?php echo defined('SESSION_LIFETIME') ? (int)SESSION_LIFETIME : 3600; ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/page-tools.css'); ?>">

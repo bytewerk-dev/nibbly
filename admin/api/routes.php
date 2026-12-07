@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 return [
+    'notifications' => 'notifications',
     'load-newsletter' => 'newsletter',
     'load-newsletter-subscribers' => 'newsletter',
     'load-newsletter-campaign' => 'newsletter',

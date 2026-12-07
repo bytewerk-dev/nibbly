@@ -1784,61 +1784,11 @@ textarea.editor-html {
    ============================================================ */
 
 .editor-toast {
-    position: fixed;
-    top: calc(var(--nibbly-admin-bar-height, 40px) + 16px);
-    right: 20px;
-    max-width: calc(100vw - 40px);
-    box-sizing: border-box;
-    padding: 12px 20px;
-    border-radius: var(--editor-btn-radius, 6px);
-    background: var(--editor-bar-bg, #23282d);
-    color: white;
-    font-family: var(--nb-font-sans, 'Geist', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-    font-size: 14px;
-    line-height: 1.45;
-    z-index: 30000;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    top: calc(var(--nibbly-admin-bar-height, 40px) + 12px);
+    right: 16px;
+    max-width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - var(--nibbly-admin-bar-height, 40px) - 96px);
 }
-
-.editor-toast-success {
-    background: var(--editor-primary, var(--editor-success, #2563eb));
-}
-
-.editor-toast-error {
-    background: var(--nb-danger);
-}
-
-@keyframes slideInToast {
-    from {
-        transform: translateY(-10px);
-        opacity: 0;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .editor-toast { animation: slideInToast 180ms ease-out; }
-}
-
-.editor-toast-success {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.editor-toast-success > svg {
-    flex: none;
-    width: 18px;
-    height: 18px;
-}
-
-.toast-message {
-    flex: 1;
-}
-
 
 /* ============================================================
    ADMIN BAR BUTTON

@@ -793,6 +793,11 @@ button for the active source language. The generated translations are written
 only into the still-open dialog fields and are persisted only if the editor uses
 the normal Save action.
 
+Dashboard and visual-editor toasts use `js/notifications.js`. The bell shows the latest 30
+messages of the authenticated PHP session, including inline SMTP, AI and form results. It
+marks new errors and warnings and works across tabs. Each toast can be dismissed independently
+of its history entry. Text and backgrounds use opaque theme surfaces for both colour modes.
+
 ## Accessibility Best Practices
 
 Nibbly Core provides the baseline accessibility plumbing for public pages and

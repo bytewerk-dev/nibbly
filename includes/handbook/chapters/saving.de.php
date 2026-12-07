@@ -12,6 +12,10 @@
 
 <?php echo $hb->note('Nicht vergessen', 'Klickst du im Bearbeitungsmodus auf einen Link zu einer anderen Seite, fragt nibbly nach, ob du den Bearbeitungsmodus verlassen möchtest. Beim Schließen des Tabs warnt der Browser. Abschnitte und Listeneinträge hinzufügen oder löschen speichert nibbly dagegen sofort.'); ?>
 
+<div class="hb-prose">
+  <p>Über die Glocke oben rechts kannst du im Dashboard und im visuellen Editor die letzten 30 Mitteilungen deiner Anmeldung nachlesen. Ein Punkt kennzeichnet neue Warnungen oder Fehler. Das × an einer Meldung schließt die Einblendung. Ihr Text bleibt bis zur Abmeldung im Verlauf, solange er zu den letzten 30 Mitteilungen gehört.</p>
+</div>
+
 <h3>Wenn zwei gleichzeitig arbeiten</h3>
 <div class="hb-prose">
   <p>Bearbeitet jemand anderes dieselbe Seite und speichert vor dir, überschreibt nibbly seine Arbeit nicht stillschweigend. Es erscheint das Fenster <?php echo $hb->ui('Inzwischen geändert'); ?> mit deiner ungespeicherten und der aktuell gespeicherten Fassung nebeneinander. Du kannst <?php echo $hb->ui('Weiter bearbeiten'); ?>, deine Änderungen als Datei sichern (<?php echo $hb->ui('Meine Änderungen herunterladen'); ?>) oder sie verwerfen und die neue Fassung laden. Am einfachsten: deinen Text aus dem linken Kasten kopieren, neu laden und wieder einfügen.</p>

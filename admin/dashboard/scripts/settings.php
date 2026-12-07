@@ -1587,6 +1587,10 @@
     applyTheme(<?php echo json_encode($siteSettings['theme'] ?? []); ?>);
 
     function setSettingsResult(box, message = '', success = false) {
+        if (message) {
+            const sources = { emailTestResult: 'settings.email', aiSettingsResult: 'ai.settings', formsAdminResult: 'forms.title' };
+            window.NibblyNotifications.record(message, success ? 'success' : 'error', t(sources[box.id]));
+        }
         box.hidden = !message;
         box.textContent = message;
         box.classList.toggle('settings-test-result--success', !!message && success);
@@ -1600,6 +1604,8 @@
         btn.disabled = true;
         btn.textContent = t('btn.saving');
         var previous = currentAiSettings;
+        const box = document.getElementById('aiSettingsResult');
+        setSettingsResult(box);
         try {
             var formData = new FormData();
             formData.append('action', 'save-ai-settings');
@@ -1625,7 +1631,7 @@
             showToast(t('ai.settings_saved'), 'success');
             maybeOfferAiAgent(previous, currentAiSettings);
         } catch (error) {
-            showToast(error.message, 'error');
+            setSettingsResult(box, error.message || t('toast.error'));
         } finally {
             btn.disabled = false;
             btn.textContent = t('ai.save_settings');
@@ -3263,6 +3269,8 @@
     onElement('emailForm', 'submit', async function(e) {
         e.preventDefault();
         var btn = document.getElementById('saveEmailBtn');
+        const box = document.getElementById('emailTestResult');
+        setSettingsResult(box);
         btn.disabled = true;
         btn.textContent = t('btn.saving');
 
@@ -3288,10 +3296,10 @@
                     document.getElementById('settingsSmtpPassword').placeholder = '••••••••';
                 }
             } else {
-                showToast(result.message, 'error');
+                setSettingsResult(box, result.message || t('toast.error'));
             }
         } catch (error) {
-            showToast(t('toast.error_generic', {message: error.message}), 'error');
+            setSettingsResult(box, t('toast.error_generic', {message: error.message}));
         } finally {
             btn.disabled = false;
             btn.textContent = t('settings.save_email');

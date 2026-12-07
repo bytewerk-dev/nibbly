@@ -232,6 +232,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </select>
             <button class="btn btn-primary btn-sm" onclick="loadContent()"><?php echo t('btn.load'); ?></button>
         </div>
+        <span data-nb-notifications></span>
         <div class="topbar-actions">
             <a id="topbarContentView" class="topbar-viewsite topbar-viewcontent" rel="noopener" hidden>
                 <?php echo nbIcon('eye'); ?>
@@ -3523,6 +3524,8 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
     <?php endif; ?>
 
+    <link rel="stylesheet" href="../css/notifications.css?v=<?php echo filemtime(__DIR__ . '/../css/notifications.css'); ?>">
+    <script src="../js/notifications.js?v=<?php echo filemtime(__DIR__ . '/../js/notifications.js'); ?>" data-api="api.php" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>
     <script src="../js/session-activity.js?v=<?php echo filemtime(__DIR__ . '/../js/session-activity.js'); ?>" data-api="api.php" data-lifetime="<?php echo (int)SESSION_LIFETIME; ?>"></script>
     <link rel="stylesheet" href="../css/revision-client.css?v=<?php echo filemtime(__DIR__ . '/../css/revision-client.css'); ?>">
     <script src="../js/revision-client.js?v=<?php echo filemtime(__DIR__ . '/../js/revision-client.js'); ?>"></script>

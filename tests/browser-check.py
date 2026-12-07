@@ -11,7 +11,7 @@ from support import ROOT, Site
 with tempfile.TemporaryDirectory(prefix="nibbly-browser-review-") as folder:
     site = Site(folder).start()
     script = sys.argv[1] if len(sys.argv) > 1 else 'browser-check.js'
-    if script == 'dashboard-feedback-check.js':
+    if script in ('dashboard-feedback-check.js', 'notifications-browser-check.js'):
         (site.root / 'content/settings.json').write_text(json.dumps({
             'modules': {'ai': True}, 'email': {'method': 'smtp', 'smtpHost': 'smtp.example.invalid', 'recipientEmail': 'inbox@example.invalid'}
         }))

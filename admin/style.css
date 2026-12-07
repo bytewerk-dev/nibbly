@@ -6822,78 +6822,10 @@ input.color-hex-input,
    ============================================================ */
 
 .toast {
-    position: fixed;
     top: calc(56px + var(--nb-space-4));
     right: var(--nb-space-5);
-    display: flex;
-    align-items: center;
-    gap: var(--nb-space-3);
-    padding: var(--nb-space-3) var(--nb-space-5);
-    background: var(--nb-bg-elevated);
-    border: 1px solid var(--nb-border);
-    border-radius: var(--nb-radius-sm);
-    box-shadow: var(--nb-shadow-lg);
-    color: var(--nb-text);
-    font-size: 0.8125rem;
-    z-index: var(--nb-z-toast);
-    animation: nb-slide-in-right var(--nb-duration-normal) var(--nb-ease);
     max-width: min(380px, calc(100vw - 2 * var(--nb-space-5)));
     max-height: calc(100dvh - 56px - 2 * var(--nb-space-4) - var(--nb-copilot-toggle-size, 0px) - var(--nb-copilot-inset, 0px));
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-}
-
-.toast::before {
-    content: '';
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--nb-text-muted);
-}
-
-.toast.success {
-    border-color: color-mix(in srgb, var(--nb-brand) 70%, var(--nb-border));
-    background: var(--nb-brand-subtle);
-}
-
-.toast.success::before {
-    content: none;
-}
-
-.toast.success > svg {
-    flex: none;
-    color: var(--nb-brand);
-}
-
-.toast.error {
-    border-color: var(--nb-danger);
-}
-
-.toast.warning {
-    border-color: var(--nb-warning);
-    background: var(--nb-warning-subtle);
-    color: var(--nb-warning-text-strong);
-}
-
-.toast.warning::before {
-    background: var(--nb-warning);
-}
-
-.toast.error::before {
-    background: var(--nb-danger);
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M18 6L6 18M6 6l12 12'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M18 6L6 18M6 6l12 12'/%3E%3C/svg%3E");
-    -webkit-mask-size: 12px;
-    mask-size: 12px;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-position: center;
-    mask-position: center;
-}
-
-.toast-fade-out {
-    animation: nb-fade-out 0.3s var(--nb-ease) forwards;
 }
 
 .editor-undo-redo {

@@ -450,25 +450,12 @@
         return nbFormatDate(d, 'datetime');
     }
 
-    // Toast
+    window.NibblyNotifications.mount(document.querySelector('[data-nb-notifications]'), {
+        source: () => document.getElementById('topbarTitle')?.textContent || t('dashboard')
+    });
+
     function showToast(message, type = 'success') {
-        const existing = document.querySelector('.toast');
-        if (existing) existing.remove();
-
-        const toast = document.createElement('div');
-        toast.className = `toast ${type}`;
-        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-        toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-        toast.setAttribute('aria-atomic', 'true');
-        toast.textContent = message;
-        if (type === 'success') toast.insertAdjacentHTML('afterbegin', icon('check', 18, '2.5'));
-        document.body.appendChild(toast);
-
-        const duration = type === 'error' ? 6000 : 4000;
-        setTimeout(() => {
-            toast.classList.add('toast-fade-out');
-            toast.addEventListener('animationend', () => toast.remove());
-        }, duration);
+        window.NibblyNotifications.show(message, type, type === 'success' ? icon('check', 18, '2.5') : '');
     }
 
     // HTML escape
