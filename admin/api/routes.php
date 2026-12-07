@@ -26,6 +26,7 @@ return [
     'newsletter-preview' => 'newsletter',
     'newsletter-test' => 'newsletter',
     'newsletter-start' => 'newsletter',
+    'newsletter-set-import-delivery' => 'newsletter',
     'newsletter-queue-followup' => 'newsletter',
     'newsletter-unschedule' => 'newsletter',
     'newsletter-pause' => 'newsletter',

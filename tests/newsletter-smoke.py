@@ -294,6 +294,65 @@ with tempfile.TemporaryDirectory(prefix='nibbly-newsletter-') as folder:
         rcpt_file.rename(rcpt_file.with_suffix('.saved'))
         assert 'followup' not in report() and queue('single', repeated['revision'], bob['id'])[0] >= 400
 
+        # Imported editions have no first-send ledger. Configure a cutoff and an explicit audience.
+        saved_id = cid
+        cid = 'nl_abcd1234abcd'
+        root = site.root / 'content/newsletter'
+        issue = {'id': cid, 'status': 'archived', 'subject': 'Imported issue', 'preheader': '', 'lists': [],
+                 'stats': {'total': 357, 'opens': 73}, 'archive': {'slug': 'imported-issue', 'period': '2024-03'}, 'blocks': [{'type':'heading', 'text':'Archive heading'}]}
+        write_json(root / 'campaigns' / (cid + '.json'), issue)
+        site_settings = json.loads(settings_path.read_text())
+        site_settings.setdefault('news', {})['timezone'] = 'Europe/Vienna'
+        write_json(settings_path, site_settings)
+        result = editor.api('newsletter-save-list', id='', name='Archive audience', description='')[1]
+        archive_list = next(l['id'] for l in result['data']['lists'] if l['name'] == 'Archive audience')
+        newcomers = {'old': '2024-03-31T21:59:59Z', 'new': '2024-03-31T22:00:00Z', 'nodate': None}
+        for name in newcomers:
+            save_person(name + '-archive@example.invalid', [archive_list])
+        store = json.loads((root / 'subscribers.json').read_text())
+        for person in store['subscribers'].values():
+            name = person['email'].split('-archive@')[0]
+            if name in newcomers: person['confirmedAt'] = newcomers[name]
+        write_json(root / 'subscribers.json', store)
+        initial = report()
+        assert 'followup' not in initial and queue('new', '')[0] >= 400
+        def configure(day, scope, lists, revision=None):
+            return editor.api('newsletter-set-import-delivery', id=cid, date=day, scope=scope, lists=json.dumps(lists),
+                              revision=revision if revision is not None else report()['importRevision'])
+        before = len(mailbox.messages)
+        for day, scope, lists in [('2024-02-30','all',[]), ('2099-01-01','all',[]), ('2024-03-31','',[]),
+                                  ('2024-03-31','lists',[]), ('2024-03-31','lists',['missing']), ('2024-03-31','all',[archive_list])]:
+            assert configure(day, scope, lists)[0] >= 400
+        assert configure('2024-03-31','all',[])[0] == 200 and report()['followup']['count'] > 1
+        status, details = configure('2024-03-31','lists',[archive_list])
+        assert status == 200 and details['data']['followup']['count'] == 1, details
+        assert configure('2024-03-31','all',[],initial['importRevision'])[0] >= 400
+        assert editor.api('newsletter-run')[0] == 200 and len(mailbox.messages) == before
+        assert report()['report']['recipients'] == []
+        assert not report('old-archive')['report']['recipients']
+        old, = report('old-archive%40example.invalid')['report']['recipients']
+        assert old['unrecorded'] and not old['sent']
+        assert not report('outside%40example.invalid')['report']['recipients']
+        confirmed = report()['followup']['revision']
+        assert queue('new', confirmed)[0] == 200
+        assert configure('2024-03-31','all',[])[0] >= 400
+        assert editor.api('newsletter-delete-campaign', id=cid)[0] >= 400
+        assert editor.api('newsletter-run')[0] == 200
+        assert len(mailbox.messages) == before + 1 and 'new-archive@example.invalid' in str(parse(mailbox.messages[-1])[0]['To'])
+        assert queue('new', confirmed)[0] >= 400 and report()['followup']['count'] == 0
+        assert queue('single',old['revision'],old['id'])[0] == 200
+        assert editor.api('newsletter-run')[0] == 200
+        assert len(mailbox.messages) == before + 2 and 'old-archive@example.invalid' in str(parse(mailbox.messages[-1])[0]['To'])
+        assert queue('single',old['revision'],old['id'])[0] >= 400
+        end = report()
+        assert end['campaign']['status'] == 'archived' and end['campaign']['archive'] == issue['archive']
+        assert end['campaign']['stats'] == issue['stats']
+        assert end['campaign']['followupStats']['total'] == 2 and all(r['sent'] for r in end['report']['recipients'])
+        receipt = root / 'campaigns' / (cid + '.rcpt.json')
+        receipt.rename(receipt.with_suffix('.saved'))
+        assert 'followup' not in report() and configure('2024-03-31','lists',[archive_list])[0] >= 400
+        cid = saved_id
+
         # Without CSRF nothing is written; switching the module off closes everything again.
         assert admin.request('/admin/api.php', {'action': 'newsletter-delete-campaign', 'id': cid})[0] == 403
         assert not list((site.root / 'content/newsletter').glob('*.tmp'))
