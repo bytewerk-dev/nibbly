@@ -17,7 +17,7 @@ $json = static function (string $field): array {
     return is_array($value) ? $value : [];
 };
 $summary = static function (array $campaign): array {
-    return array_intersect_key($campaign, array_flip(['id', 'subject', 'status', 'lists', 'sendAt', 'createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'stats', 'lastError']));
+    return array_intersect_key($campaign, array_flip(['id', 'subject', 'status', 'lists', 'sendAt', 'createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'stats', 'lastError', 'followupStatus']));
 };
 $overview = static function () use ($summary): array {
     $settings = nibblyNewsletterSettings();
@@ -57,14 +57,24 @@ $campaignDetail = static function (array $campaign): array {
     if (!in_array($campaign['status'], ['draft', 'scheduled'], true)) {
         $rcpt = nibblyNewsletterRead('campaigns/' . $campaign['id'] . '.rcpt.json');
         $subscribers = nibblyNewsletterSubscribers();
+        $audience = nibblyNewsletterFollowupAudience($campaign, $rcpt, $subscribers);
+        if ($audience) {
+            $data['followup'] = ['count' => count($audience['new']), 'revision' => $audience['revision'], 'paused' => !empty($rcpt['followupPaused'])];
+        }
+        $query = trim((string)($_GET['recipient'] ?? ''));
         $rows = [];
         foreach ((array)($rcpt['done'] ?? []) as $sid => $entry) {
-            $rows[] = ['email' => $subscribers[$sid]['email'] ?? '—', 'sent' => $entry['t'] ?? 0, 'opened' => $entry['o'] ?? 0,
+            $email = $subscribers[$sid]['email'] ?? '—';
+            if ($query !== '' && stripos($email, $query) === false) continue;
+            $repeats = $entry['repeats'] ?? [];
+            $last = $repeats ? end($repeats) : [];
+            $revision = isset($audience['eligible'][$sid]) && !$rcpt['queue'] ? nibblyNewsletterRepeatRevision($campaign['id'], $sid, $email, $entry) : '';
+            $rows[] = ['id' => $sid, 'revision' => $revision, 'lastRepeat' => $last, 'email' => $email, 'sent' => $entry['t'] ?? 0, 'opened' => $entry['o'] ?? 0,
                 'clicks' => $entry['c'] ?? 0, 'unsubscribed' => $entry['u'] ?? 0, 'error' => $entry['e'] ?? ''];
         }
         $links = (array)($rcpt['links'] ?? []);
         arsort($links);
-        $data['report'] = ['queued' => count((array)($rcpt['queue'] ?? [])), 'recipients' => array_slice($rows, 0, 2000),
+        $data['report'] = ['recipientQuery' => $query, 'queued' => count((array)($rcpt['queue'] ?? [])), 'recipients' => array_slice($rows, 0, 2000),
             'links' => array_map(static fn($url, $count) => ['url' => $url, 'count' => $count], array_keys($links), $links)];
     } else {
         $data['recipientCount'] = count(nibblyNewsletterRecipients($campaign));
@@ -304,6 +314,11 @@ try {
             if ($error !== '') { http_response_code(502); jsonResponse(false, null, t('newsletter.error_send', ['message' => $error])); }
             nibblyNewsletterNoteSent(1);
             jsonResponse(true, null);
+
+        case 'newsletter-queue-followup':
+            $id = (string)($_POST['id'] ?? '');
+            nibblyNewsletterQueueFollowup($id, (string)($_POST['mode'] ?? ''), (string)($_POST['subscriber'] ?? ''), (string)($_POST['revision'] ?? ''));
+            jsonResponse(true, $campaignDetail($requireCampaign()));
 
         case 'newsletter-start':
             $campaign = $requireCampaign();

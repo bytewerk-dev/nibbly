@@ -114,7 +114,7 @@ window.NbNewsletter = (() => {
             <tbody>${rows || `<tr><td colspan="6" class="page-list-empty"><p class="page-list-empty__text">${esc(tr('no_campaigns'))}</p></td></tr>`}</tbody></table></div>`,
             `<button type="button" class="btn btn-primary btn-sm" data-nl="new">${esc(tr('new_campaign'))}</button>`);
         // Keep an eye on running campaigns while the list is open.
-        if (data.campaigns.some(c => c.status === 'sending')) runTimer = setTimeout(async () => { try { await call('newsletter-run', {}); data = await call('load-newsletter'); } catch (e) {} if (view === 'campaigns' && !current && !detail) renderCampaigns(); }, 4000);
+        if (data.campaigns.some(c => c.status === 'sending' || c.followupStatus === 'queued')) runTimer = setTimeout(async () => { try { await call('newsletter-run', {}); data = await call('load-newsletter'); } catch (e) {} if (view === 'campaigns' && !current && !detail) renderCampaigns(); }, 4000);
     }
 
     const blockDefaults = {
@@ -307,6 +307,7 @@ window.NbNewsletter = (() => {
         const done = (stats.sent || 0) + (stats.failed || 0);
         const tile = (label, value, sub) => `<div class="dashboard-stat-card nl-stat"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
         const tracked = c.trackOpens || c.trackClicks;
+        const deliveryError = c.status === 'sent' ? c.followupError : c.lastError;
         const state = row => row.error ? `<span class="nl-status nl-status--bounced" title="${esc(row.error)}">${esc(row.error === 'skipped' ? tr('row_skipped') : tr('row_failed'))}</span>`
             : row.unsubscribed ? statusBadge('unsubscribed', 'sub_') : row.clicks ? `<span class="nl-status nl-status--sent">${esc(tr('row_clicked'))}</span>`
             : row.opened ? `<span class="nl-status nl-status--sent">${esc(tr('row_opened'))}</span>` : `<span class="nl-status">${esc(tr('row_sent'))}</span>`;
@@ -314,13 +315,16 @@ window.NbNewsletter = (() => {
             <div class="editor-back"><a href="#" class="editor-back-link" data-nl="back">${icon('back', 16)} ${esc(tr('all_campaigns'))}</a></div>
             <div class="editor-header"><div class="editor-header-left"><h2>${esc(c.subject)}</h2> ${statusBadge(c.status)}</div>
                 <div class="editor-header-right">
+                    ${detail.followup && !report.queued ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="followup-new" ${detail.followup.count ? '' : 'disabled'}>${esc(tr('followup_new'))} (${detail.followup.count})</button>` : ''}
+                    ${detail.followup?.paused && report.queued ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="followup-resume">${esc(tr('resume'))}</button>` : ''}
                     ${c.status === 'sending' ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="pause">${esc(tr('pause'))}</button>` : ''}
                     ${c.status === 'paused' ? `<button type="button" class="btn btn-primary btn-sm" data-nl="resume">${esc(tr('resume'))}</button>` : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-nl="duplicate" data-id="${c.id}">${esc(tr('duplicate'))}</button>
                 </div></div>
+            ${c.status === 'sent' && !detail.followup ? `<p class="form-hint">${esc(tr('followup_no_history'))}</p>` : ''}
             ${c.status === 'sending' ? `<div class="nl-progress" role="status"><div class="nl-progress__bar"><span style="width:${stats.total ? Math.round(done / stats.total * 100) : 0}%"></span></div>
                 <p>${esc(tr('progress', {done, total: stats.total || 0}))} ${esc(tr('progress_hint'))}</p></div>` : ''}
-            ${c.lastError && c.status !== 'sent' ? `<div class="info-banner info-banner--warning info-banner--contained nl-notice" role="alert"><strong>${esc(tr(c.status === 'paused' ? 'paused_error' : 'last_error'))}</strong> ${esc(c.lastError.startsWith('newsletter.') ? t(c.lastError) : c.lastError)}</div>` : ''}
+            ${deliveryError ? `<div class="info-banner info-banner--warning info-banner--contained nl-notice" role="alert"><strong>${esc(tr(c.status === 'paused' || detail.followup?.paused ? 'paused_error' : 'last_error'))}</strong> ${esc(deliveryError.startsWith('newsletter.') ? t(deliveryError) : deliveryError)}</div>` : ''}
             <div class="dashboard-stat-grid nl-stats">
                 ${tile(tr('recipients'), stats.total || 0)}${tile(tr('sent'), stats.sent || 0, stats.failed ? tr('failed_count', {count: stats.failed}) : '')}
                 ${tile(tr('opens'), c.trackOpens || stats.opens ? (stats.opens || 0) : '–', c.trackOpens || stats.opens ? percent(stats.opens || 0, stats.sent || 0) : tr('not_tracked'))}
@@ -330,13 +334,23 @@ window.NbNewsletter = (() => {
             ${tracked ? '' : `<p class="form-hint">${esc(tr('tracking_off_hint'))}</p>`}
             ${report.links.length ? `<h3 class="nl-h3">${esc(tr('clicked_links'))}</h3><div class="page-list-table-wrap"><table class="page-list-table"><thead><tr><th class="page-list-col-title">${esc(tr('link'))}</th><th>${esc(tr('clicks'))}</th></tr></thead><tbody>
                 ${report.links.map(l => `<tr><td class="page-list-col-title nl-break">${esc(l.url)}</td><td>${l.count}</td></tr>`).join('')}</tbody></table></div>` : ''}
+            ${detail.followup ? `<form id="nlFindRecipient" class="nb-filter-bar"><label>${esc(tr('email'))} <input type="search" name="recipient" value="${esc(report.recipientQuery || '')}"></label><button class="btn btn-secondary btn-sm" type="submit">${esc(tr('search'))}</button></form>` : ''}
             <h3 class="nl-h3">${esc(tr('recipients'))}${report.queued ? ` <span class="nl-count">${esc(tr('queued_count', {count: report.queued}))}</span>` : ''}</h3>
             <div class="page-list-table-wrap"><table class="page-list-table"><thead><tr><th class="page-list-col-title">${esc(tr('email'))}</th><th>${esc(tr('status'))}</th><th>${esc(tr('sent'))}</th></tr></thead><tbody>
-                ${report.recipients.slice(0, 500).map(r => `<tr><td class="page-list-col-title">${esc(r.email)}</td><td>${state(r)}</td><td>${r.sent ? esc(nbFormatDate(new Date(r.sent * 1000), 'datetime')) : '–'}</td></tr>`).join('') || `<tr><td colspan="3" class="page-list-empty"><p class="page-list-empty__text">${esc(tr('nothing_sent_yet'))}</p></td></tr>`}
+                ${report.recipients.slice(0, 500).map(r => `<tr><td class="page-list-col-title">${esc(r.email)}${r.revision ? `<div class="page-list-row-actions"><button type="button" class="page-list-row-action" data-nl="followup-single" data-id="${esc(r.id)}">${esc(tr('followup_single'))}</button></div>` : ''}</td><td>${state(r)}${r.lastRepeat?.at ? `<small class="form-hint">${esc(tr(r.lastRepeat.t ? 'followup_delivered' : 'followup_failed', {date: nbFormatDate(new Date(r.lastRepeat.at * 1000), 'datetime')}))}</small>` : ''}</td><td>${r.sent ? esc(nbFormatDate(new Date(r.sent * 1000), 'datetime')) : '–'}</td></tr>`).join('') || `<tr><td colspan="3" class="page-list-empty"><p class="page-list-empty__text">${esc(tr(report.recipientQuery ? 'no_matches' : 'nothing_sent_yet'))}</p></td></tr>`}
             </tbody></table></div></div>`;
-        // While this report is open the dashboard itself keeps the queue moving.
-        if (c.status === 'sending') runTimer = setTimeout(async () => {
-            try { await call('newsletter-run', {}); const fresh = await call('load-newsletter-campaign&id=' + c.id); if (detail && detail.campaign.id === c.id) { detail = fresh; renderReport(); } }
+        const fetchReport = query => call('load-newsletter-campaign&id=' + encodeURIComponent(c.id) + '&recipient=' + encodeURIComponent(query));
+        const finder = $('nlFindRecipient');
+        if (finder) finder.onsubmit = async event => {
+            event.preventDefault();
+            try {
+                const fresh = await fetchReport(finder.elements.recipient.value.trim());
+                if (detail?.campaign.id === c.id) { detail = fresh; renderReport(); $('nlFindRecipient')?.elements.recipient.focus(); }
+            } catch (error) { showToast(error.message, 'error'); }
+        };
+        // Cron and the open report share the same rate-limited queue.
+        if (c.status === 'sending' || (detail.followup && report.queued && !detail.followup.paused)) runTimer = setTimeout(async () => {
+            try { await call('newsletter-run', {}); const fresh = await fetchReport(report.recipientQuery || ''); if (detail && detail.campaign.id === c.id) { detail = fresh; renderReport(); } }
             catch (error) { if (detail && detail.campaign.id === c.id) runTimer = setTimeout(() => renderReport(), 8000); }
         }, 1500);
     }
@@ -560,6 +574,18 @@ window.NbNewsletter = (() => {
         if (action === 'back') { if (!leave()) return; view = 'campaigns'; updateDashboardHash('newsletter', ''); return open(); }
         if (action === 'new') return editCampaign('');
         if (action === 'edit' || action === 'report') return editCampaign(id);
+        if (['followup-new', 'followup-single', 'followup-resume'].includes(action)) {
+            const campaignId = detail.campaign.id;
+            const mode = action.slice('followup-'.length);
+            const row = mode === 'single' ? detail.report.recipients.find(r => r.id === id) : null;
+            const title = mode === 'resume' ? tr('resume') : tr('followup_' + mode);
+            const queue = () => act('newsletter-queue-followup', {id: campaignId, mode, subscriber: id, revision: row?.revision || detail.followup.revision}, result => {
+                if (detail?.campaign.id === campaignId) { detail = result; renderReport(); }
+            });
+            if (mode === 'resume') return queue();
+            const message = row ? tr('followup_confirm_single', {email: row.email}) : tr('followup_confirm_new', {count: detail.followup.count});
+            return showModal(title, message, () => { closeModal(); queue(); }, {confirmText: tr('send'), confirmClass: 'btn btn-primary'});
+        }
         if (action === 'duplicate') return act('newsletter-duplicate-campaign', {id}, result => { dirty = false; editCampaign(result.id); });
         if (action === 'delete-campaign') return showModal(t('btn.delete'), tr('confirm_delete_campaign'), () => { closeModal(); act('newsletter-delete-campaign', {id}, () => render()); });
         if (action === 'save') { if (await saveCampaign()) showToast(tr('saved'), 'success'); return; }
