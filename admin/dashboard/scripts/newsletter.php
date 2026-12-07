@@ -152,12 +152,17 @@ window.NbNewsletter = (() => {
 
     function blockForm(block, index) {
         const id = 'nlb' + index;
-        const input = (key, label, type) => `<div class="form-group"><label for="${id}-${key}">${esc(tr(label))}</label><input id="${id}-${key}" type="${type || 'text'}" data-field="${key}" value="${esc(block[key] ?? '')}"></div>`;
+        const title = tr('type_' + block.type);
+        const fieldLabel = (key, label) => {
+            const text = tr(label);
+            return `<label for="${id}-${key}"${text === title ? ' class="sr-only"' : ''}>${esc(text)}</label>`;
+        };
+        const input = (key, label, type) => `<div class="form-group">${fieldLabel(key, label)}<input id="${id}-${key}" type="${type || 'text'}" data-field="${key}" value="${esc(block[key] ?? '')}"></div>`;
         const select = (key, label, options) => `<div class="form-group"><label for="${id}-${key}">${esc(tr(label))}</label><select id="${id}-${key}" data-field="${key}">${options.map(([value, text]) => `<option value="${esc(value)}"${String(block[key]) === String(value) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
         const align = [['left', tr('align_left')], ['center', tr('align_center')]];
         let fields = '';
         if (block.type === 'heading') fields = input('text', 'block_heading') + `<div class="nl-row">${select('level', 'size', [[1, tr('size_large')], [2, tr('size_medium')], [3, tr('size_small')]])}${select('align', 'align', align)}</div>`;
-        if (block.type === 'text') fields = `<div class="html-editor nl-rich" id="${id}-rich"><label for="${id}-html">${esc(tr('block_text'))}</label><textarea id="${id}-html" class="editor-textarea section-field" data-key="html" rows="8"></textarea></div>`;
+        if (block.type === 'text') fields = `<div class="html-editor nl-rich" id="${id}-rich">${fieldLabel('html', 'block_text')}<textarea id="${id}-html" class="editor-textarea section-field" data-key="html" rows="8"></textarea></div>`;
         if (block.type === 'image') fields = `<div class="nl-row nl-row--media">${block.src ? `<img class="nl-thumb" src="${esc(absolute(block.src))}" alt="">` : ''}<div>${input('src', 'image_path')}<button type="button" class="btn btn-secondary btn-sm" data-nl="pick-image" data-index="${index}" data-key="src">${esc(tr('choose_image'))}</button></div></div>${input('alt', 'image_alt')}${input('link', 'image_link', 'url')}`;
         if (block.type === 'button') fields = `<div class="nl-row">${input('label', 'button_label')}${input('url', 'button_url')}</div>${select('align', 'align', align)}`;
         if (block.type === 'spacer') fields = input('height', 'spacer_height', 'number');
@@ -166,7 +171,7 @@ window.NbNewsletter = (() => {
             ${input('title', 'post_title')}<div class="form-group"><label for="${id}-excerpt">${esc(tr('post_excerpt'))}</label><textarea id="${id}-excerpt" data-field="excerpt" rows="3">${esc(block.excerpt || '')}</textarea></div>
             <div class="nl-row">${input('url', 'post_url')}${input('label', 'post_label')}</div>${input('image', 'image_path')}`;
         const move = (direction, label, disabled) => `<button type="button" class="nl-icon-btn" data-nl="move" data-index="${index}" data-direction="${direction}" title="${esc(label)}" aria-label="${esc(label)}"${disabled ? ' disabled' : ''}>${direction < 0 ? '↑' : '↓'}</button>`;
-        return `<section class="nl-block" data-block="${index}"><header class="nl-block__head"><strong>${esc(tr('type_' + block.type))}</strong><span class="nl-block__tools">
+        return `<section class="nl-block" data-block="${index}"><header class="nl-block__head"><strong>${esc(title)}</strong><span class="nl-block__tools">
             ${move(-1, tr('move_up'), index === 0)}${move(1, tr('move_down'), index === current.blocks.length - 1)}
             <button type="button" class="nl-icon-btn nl-icon-btn--danger" data-nl="remove-block" data-index="${index}" title="${esc(tr('remove_block'))}" aria-label="${esc(tr('remove_block'))}">${icon('trash', 14)}</button></span></header>${fields}</section>`;
     }
