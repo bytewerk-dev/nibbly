@@ -880,6 +880,8 @@ if (trim($_footerSummaryHtml) === '') {
     <link rel="stylesheet" href="<?php echo $_v('css/notifications.css'); ?>">
     <script src="<?php echo $_v('js/notifications.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>
     <script src="<?php echo $_v('js/session-activity.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-lifetime="<?php echo defined('SESSION_LIFETIME') ? (int)SESSION_LIFETIME : 3600; ?>"></script>
+    <link rel="stylesheet" href="<?php echo $_v('css/visual-create.css'); ?>">
+    <script src="<?php echo $_v('js/visual-create.js'); ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/page-tools.css'); ?>">
     <script>window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($_aiModuleEnabled && !empty($_aiPublicSettings['enabled']) && !empty($_aiPublicSettings['hasApiKey']) && !empty($_aiPublicSettings['features']['seoTextGeneration']), JSON_HEX_TAG); ?>;</script>

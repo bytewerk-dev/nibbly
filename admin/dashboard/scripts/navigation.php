@@ -114,11 +114,15 @@
         };
     }
 
+    let dashboardHistoryIndex = Number(history.state?.nbRouteIndex) || 0;
     function updateDashboardHash(tab, subtab, replace) {
         if (dashboardRouteApplying) return;
         const next = DASHBOARD_PATH + dashboardHashFor(tab, subtab);
-        if (window.location.pathname + window.location.hash === next) return;
-        history[replace ? 'replaceState' : 'pushState']({ view: 'dashboard', tab: tab, subtab: subtab || '' }, '', next);
+        const sameUrl = window.location.pathname + window.location.hash === next;
+        if (sameUrl && history.state?.nbRouteIndex === dashboardHistoryIndex) return;
+        replace = replace || sameUrl;
+        if (!replace) ++dashboardHistoryIndex;
+        history[replace ? 'replaceState' : 'pushState']({ view: 'dashboard', tab: tab, subtab: subtab || '', nbRouteIndex: dashboardHistoryIndex }, '', next);
     }
 
     // Back/forward dispatches both popstate and hashchange. Share that load so
@@ -155,6 +159,17 @@
             || tabParam === 'news'
             || route.tab === 'content';
 
+        if (currentTab === 'newsletter' && window.NbNewsletter) {
+            const previousId = NbNewsletter.routeId();
+            if (route.tab === 'newsletter' && route.subtab === previousId && document.querySelector('#nlForm, #newsletterMount .nl')) return;
+            if (!NbNewsletter.canLeave()) {
+                const dest = history.state?.nbRouteIndex;
+                if (Number.isInteger(dest) && dest !== dashboardHistoryIndex) history.go(dashboardHistoryIndex - dest);
+                else history.replaceState({nbRouteIndex: dashboardHistoryIndex}, '', DASHBOARD_PATH + dashboardHashFor('newsletter', previousId));
+                return;
+            }
+        }
+        dashboardHistoryIndex = history.state?.nbRouteIndex ?? dashboardHistoryIndex;
         if (needsPageList) {
             try {
                 const response = await fetch('api.php?action=list-pages&_=' + Date.now());
@@ -190,6 +205,11 @@
                 }
             }
             canonicalUrl = DASHBOARD_PATH + '#page/' + page;
+        } else if (route.tab === 'newsletter' && window.NbNewsletter) {
+            if (!switchTab('newsletter', {skipLoad: true, replace: true})) return;
+            // Select the URL synchronously. An in-flight content request must not suppress a
+            // subsequent sidebar click; the newsletter discards superseded responses itself.
+            void NbNewsletter.open(route.subtab);
         } else if (['news', 'events', 'people'].includes(route.tab) && route.subtab && isDashboardModuleEnabled(route.tab)) {
             switchTab(route.tab, { replace: true, skipLoad: true });
             let id;
@@ -336,9 +356,9 @@
             history.replaceState({view:'dashboard',tab:'people',subtab:''}, '', DASHBOARD_PATH + '#people');
             return;
         }
-        if (tab !== 'newsletter' && window.NbNewsletter && !window.NbNewsletter.canLeave()) {
-            history.replaceState({view:'dashboard',tab:'newsletter',subtab:''}, '', DASHBOARD_PATH + '#newsletter');
-            return;
+        if (currentTab === 'newsletter' && window.NbNewsletter && (tab !== 'newsletter' || !options.skipLoad)) {
+            if (!NbNewsletter.canLeave()) return false;
+            NbNewsletter.deactivate();
         }
         if (tab !== 'menus' && window.NbMenusEditor && !window.NbMenusEditor.canLeave()) {
             if (window.location.hash.replace(/^#/, '').split('/')[0] !== 'menus') {
@@ -430,7 +450,7 @@
             }
         }
         if (tab === 'people' && window.NbPeople && !options.skipLoad) window.NbPeople.open();
-        if (tab === 'newsletter' && window.NbNewsletter) window.NbNewsletter.open();
+        if (tab === 'newsletter' && window.NbNewsletter && !options.skipLoad) window.NbNewsletter.open();
         if (tab === 'menus' && window.NbMenusEditor) {
             window.NbMenusEditor.open();
         }

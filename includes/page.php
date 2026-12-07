@@ -79,6 +79,7 @@ include $_includeBase . 'includes/content-loader.php';
     <main class="main-content" id="main-content">
         <div class="content-inner">
             <?php echo renderBreadcrumb($contentPage, $basePath); ?>
+            <?php if (!empty($data['showPageTitle'])): ?><h1><?= editableText($contentPage, 'title') ?></h1><?php endif; ?>
             <?php echo renderAllSections($contentPage); ?>
             <?php if (!empty($data['form']) && is_string($data['form'])): ?>
                 <?php require_once $_includeBase . 'includes/forms.php'; ?>

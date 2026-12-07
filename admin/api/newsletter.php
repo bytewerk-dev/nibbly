@@ -34,6 +34,7 @@ $overview = static function () use ($summary): array {
     $data = [
         'lists' => array_map(static fn($list) => $list + ['count' => $perList[$list['id']] ?? 0], nibblyNewsletterLists()),
         'campaigns' => array_map($summary, nibblyNewsletterCampaigns()),
+        'blockLimit' => NIBBLY_NEWSLETTER_BLOCK_LIMIT,
         'counts' => $counts,
         'fields' => $settings['fields'],
         'ready' => $transport['ok'], 'readyError' => $transport['ok'] ? '' : t($transport['error']),
@@ -52,7 +53,7 @@ $overview = static function () use ($summary): array {
     return $data;
 };
 $campaignDetail = static function (array $campaign): array {
-    $data = ['campaign' => $campaign];
+    $data = ['campaign' => $campaign, 'revision' => nibblyNewsletterContentRevision($campaign), 'editable' => nibblyNewsletterCanEditCampaign($campaign)];
     if (!in_array($campaign['status'], ['draft', 'scheduled'], true)) {
         $rcpt = nibblyNewsletterRead('campaigns/' . $campaign['id'] . '.rcpt.json');
         $subscribers = nibblyNewsletterSubscribers();
@@ -260,6 +261,11 @@ try {
             }, ['subscribers' => []]);
             jsonResponse(true, ['result' => $result] + $overview());
 
+        case 'newsletter-edit-draft':
+            require_once NIBBLY_ADMIN_DIR . '/../includes/newsletter-draft.php';
+            nibblyNewsletterEditDraft((string)($_POST['id'] ?? ''), (string)($_POST['revision'] ?? ''), $json('change'));
+            jsonResponse(true);
+
         case 'newsletter-save-campaign':
             $campaign = nibblyNewsletterSaveCampaign($json('campaign'), (string)($_POST['id'] ?? ''));
             jsonResponse(true, $campaignDetail($campaign));
@@ -328,7 +334,7 @@ try {
             jsonResponse(true, ['run' => nibblyNewsletterRunQueue()]);
     }
 } catch (InvalidArgumentException $error) {
-    $fail($error->getMessage());
+    $fail($error->getMessage(), $error->getMessage() === 'newsletter.edit_conflict' ? 409 : 422);
 } catch (RuntimeException $error) {
     $fail($error->getMessage(), 503);
 }

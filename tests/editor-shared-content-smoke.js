@@ -55,7 +55,7 @@ for (const name of ['exitEditModeClean', 'loadEvents', 'attachEditorChromeHoverS
     'attachEventEditHandlers', 'attachFooterEditHandlers', 'attachGroupEditHandlers', 'attachFieldEditHandlers',
     'attachLinkEditHandlers', 'attachImageEditHandlers', 'attachListEditHandlers', 'attachComparisonRowHandlers',
     'attachComparisonCellToggles', 'showAdminBar', 'setEditButtonReady', 'attachEditModeHint', 'pushUndoState', 'updateUndoRedoButtons']) context[name] = () => {};
-vm.runInContext(['initEditor', 'loadContent', 'setNestedValue', 'saveField', 'toggleListItemHidden'].map(implementation).join('\n'), context);
+vm.runInContext(['initEditor', 'updateDraftPublication', 'loadContent', 'setNestedValue', 'saveField', 'toggleListItemHidden'].map(implementation).join('\n'), context);
 (async () => {
     vm.runInContext('initEditor()', context);
     await new Promise(setImmediate);

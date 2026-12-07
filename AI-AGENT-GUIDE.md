@@ -1097,6 +1097,21 @@ restored so the text can be edited in place. Both editors have a toolbar button 
 selection or unwraps an existing footnote. The inline sanitizer keeps `class`, `title`, `lang` and
 `dir` on inline elements, so hand-written footnotes survive a save.
 
+## Creating content from the frontend
+
+Signed-in editors can use **+ New** next to Dashboard before or during editing. Pages
+and posts start as drafts. The page title and first block are editable on the new
+page. Drafts have their own **Publish** action. A newsletter draft opens at
+`admin/newsletter-draft.php?id=…`, an authenticated editor independent of the public
+web version. Events open in the event editor and people in the profile editor.
+
+The frontend uses the same content writers as the dashboard. Page definitions come
+from `content/content-types.json` and post sections from `includes/site-news.php`.
+An optional site-owned `includes/site-create-actions.php` may return additional
+entries keyed by an identifier, with a `label` (string or language map), a local
+`href` such as `dashboard.php#resources/new` and optional `module` or `adminOnly`
+constraints. The target editor must enforce its own permissions.
+
 ## How Inline Editing Works
 
 The frontend admin bar lists persisted backups of the current content page when

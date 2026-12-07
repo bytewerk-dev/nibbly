@@ -11,7 +11,15 @@ window.NbNewsletter = (() => {
     dashboardListPages.nlLog = 1;
     const tr = (key, params) => t('newsletter.' + key, params);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const leave = () => !dirty || confirm(tr('unsaved'));
+    let loadVersion = 0, pendingId = null;
+    const routeId = () => pendingId ?? (current ? (current.id || 'new') : (detail?.campaign.id || ''));
+    function leave() {
+        if (busy || (dirty && !confirm(tr('unsaved')))) return false;
+        dirty = false;
+        return true;
+    }
+    function deactivate() { ++loadVersion; stopTimers(); current = detail = pendingId = null; }
+
     const $ = id => document.getElementById(id);
     dashboardListPages.nlSubs = 1;
 
@@ -45,11 +53,19 @@ window.NbNewsletter = (() => {
 
     function stopTimers() { clearTimeout(runTimer); clearTimeout(previewTimer); runTimer = previewTimer = 0; }
 
-    async function open() {
+    async function open(id = '') {
+        pendingId = id;
+        const version = ++loadVersion;
         stopTimers();
         current = null; detail = null; dirty = false;
         if (!data) mount().innerHTML = `<p role="status">${esc(tr('loading'))}</p>`;
-        try { data = await call('load-newsletter'); } catch (error) { mount().innerHTML = `<p role="alert">${esc(error.message)}</p>`; return; }
+        try {
+            const overview = await call('load-newsletter');
+            if (version !== loadVersion) return;
+            data = overview;
+        } catch (error) { if (version !== loadVersion) return; mount().innerHTML = `<p role="alert">${esc(error.message)}</p>`; return; }
+        if (id) return editCampaign(id === 'new' ? '' : id, false);
+        pendingId = null;
         if (view === 'settings' && !data.isAdmin) view = 'campaigns';
         render();
     }
@@ -83,11 +99,11 @@ window.NbNewsletter = (() => {
         const rows = data.campaigns.map(c => {
             const stats = c.stats || {};
             const sent = ['sending', 'paused', 'sent'].includes(c.status);
-            const link = (action, iconName, label, danger) => `<a href="#" class="page-list-row-action${danger ? ' page-list-row-action--danger' : ''}" data-nl="${action}" data-id="${c.id}">${iconName ? icon(iconName, 12, '2') + ' ' : ''}${esc(label)}</a>`;
+            const link = (action, iconName, label, danger) => `<a href="${['edit', 'report'].includes(action) ? dashboardHashFor('newsletter', c.id) : '#'}" class="page-list-row-action${danger ? ' page-list-row-action--danger' : ''}" data-nl="${action}" data-id="${c.id}">${iconName ? icon(iconName, 12, '2') + ' ' : ''}${esc(label)}</a>`;
             const sep = '<span class="page-list-row-action-sep">|</span>';
             const when = c.status === 'scheduled' ? tr('scheduled_for', {date: nbFormatDate(c.sendAt, 'datetime')}) : nbFormatDate(c.finishedAt || c.startedAt || c.updatedAt, 'datetime');
-            return `<tr class="page-list-row"><td class="page-list-col-title"><a href="#" class="page-list-title-link" data-nl="${sent ? 'report' : 'edit'}" data-id="${c.id}">${esc(c.subject || tr('untitled'))}</a>
-                <div class="page-list-row-actions">${sent ? link('report', 'eye', tr('report')) : link('edit', 'edit', t('pages.edit'))}${sep}${link('duplicate', 'duplicate', tr('duplicate'))}${c.status !== 'sending' ? sep + link('delete-campaign', 'trash', t('btn.delete'), true) : ''}</div></td>
+            return `<tr class="page-list-row"><td class="page-list-col-title"><a href="${dashboardHashFor('newsletter', c.id)}" class="page-list-title-link" data-nl="${sent ? 'report' : 'edit'}" data-id="${c.id}">${esc(c.subject || tr('untitled'))}</a>
+                <div class="page-list-row-actions">${sent ? link('report', 'eye', tr('report')) : link('edit', 'edit', t('pages.edit'))}${c.status === 'draft' ? sep + `<a class="page-list-row-action" href="newsletter-draft.php?id=${encodeURIComponent(c.id)}">${esc(t('visual_editor'))}</a>` : ''}${sep}${link('duplicate', 'duplicate', tr('duplicate'))}${c.status !== 'sending' ? sep + link('delete-campaign', 'trash', t('btn.delete'), true) : ''}</div></td>
                 <td>${statusBadge(c.status)}</td>
                 <td>${sent ? `${stats.sent || 0} / ${stats.total || 0}` : '–'}</td>
                 <td>${sent && c.status !== 'sending' ? percent(stats.opens || 0, stats.sent || 0) : '–'}</td>
@@ -108,18 +124,29 @@ window.NbNewsletter = (() => {
         post: {type: 'post', title: '', excerpt: '', image: '', url: '', label: ''}
     };
 
-    async function editCampaign(id) {
-        if (!leave()) return;
+    async function editCampaign(id, navigate = true) {
+        pendingId = id || 'new';
+        const version = ++loadVersion;
         stopTimers();
+        current = detail = null;
+        view = 'campaigns';
+        if (navigate) updateDashboardHash('newsletter', id || 'new');
         if (id) {
-            try { detail = await call('load-newsletter-campaign&id=' + encodeURIComponent(id)); } catch (error) { showToast(error.message, 'error'); return; }
-            if (!['draft', 'scheduled'].includes(detail.campaign.status)) return renderReport();
+            try {
+                const loaded = await call('load-newsletter-campaign&id=' + encodeURIComponent(id));
+                if (version !== loadVersion) return;
+                detail = loaded; pendingId = null;
+            } catch (error) {
+                if (version === loadVersion) mount().innerHTML = `<div role="alert">${esc(error.message)}</div><a href="#newsletter">${esc(tr('tab_campaigns'))}</a>`;
+                return;
+            }
+            if (!detail.editable) return renderReport();
             current = structuredClone(detail.campaign);
         } else {
             detail = null;
             current = {id: '', status: 'draft', subject: '', preheader: '', lists: [], blocks: [structuredClone(blockDefaults.heading), structuredClone(blockDefaults.text)]};
         }
-        dirty = false;
+        pendingId = null; dirty = false;
         renderEditor();
     }
 
@@ -151,6 +178,7 @@ window.NbNewsletter = (() => {
             <div class="editor-header"><div class="editor-header-left"><h2>${esc(current.id ? tr('edit_campaign') : tr('new_campaign'))}</h2></div>
                 <div class="editor-header-right">
                     <span class="nl-dirty" id="nlDirty" role="status"></span>
+                    ${current.id && current.status === 'draft' ? `<a class="btn btn-secondary btn-sm" href="newsletter-draft.php?id=${encodeURIComponent(current.id)}">${esc(t('visual_editor'))}</a>` : ''}
                     <button type="button" class="btn btn-secondary btn-sm" data-nl="test">${esc(tr('send_test'))}</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-nl="save">${esc(t('btn.save'))}</button>
                     ${current.status === 'scheduled' ? `<button type="button" class="btn btn-secondary btn-sm" data-nl="unschedule">${esc(tr('unschedule'))}</button>` : ''}
@@ -165,7 +193,7 @@ window.NbNewsletter = (() => {
                         ${data.lists.length ? data.lists.map(l => `<label class="nl-check"><input type="checkbox" name="nlList" value="${esc(l.id)}"${current.lists.includes(l.id) ? ' checked' : ''}> ${esc(l.name)} <span class="nl-count">${l.count}</span></label>`).join('') : ''}
                         <small class="form-hint">${esc(tr(data.lists.length ? 'recipients_hint' : 'recipients_all'))}</small></fieldset>
                     <div id="nlBlocks">${current.blocks.map(blockForm).join('')}</div>
-                    <div class="nl-add"><span>${esc(tr('add_block'))}</span>${Object.keys(blockDefaults).map(type => `<button type="button" class="btn btn-secondary btn-sm" data-nl="add-block" data-type="${type}">${esc(tr('type_' + type))}</button>`).join('')}</div>
+                    <div class="nl-add"><span>${esc(tr(current.blocks.length >= data.blockLimit ? 'draft_limit' : 'add_block'))}</span>${Object.keys(blockDefaults).map(type => `<button type="button" class="btn btn-secondary btn-sm" data-nl="add-block" data-type="${type}"${current.blocks.length >= data.blockLimit ? ' disabled' : ''}>${esc(tr('type_' + type))}</button>`).join('')}</div>
                     <p class="form-hint nl-tags">${esc(tr('tags_hint'))} ${tags.map(tag => `<code>${esc(tag)}</code>`).join(' ')}</p>
                 </form>
                 <aside class="nl-preview" aria-label="${esc(tr('preview'))}">
@@ -230,7 +258,8 @@ window.NbNewsletter = (() => {
         remember();
         if (!current.subject) { showToast(tr('error_subject'), 'error'); $('nlSubject')?.focus(); return false; }
         let ok = false;
-        await act('newsletter-save-campaign', {id: current.id, campaign: JSON.stringify(current)}, result => {
+        await act('newsletter-save-campaign', {id: current.id, campaign: JSON.stringify({...current, revision: detail?.revision})}, result => {
+            updateDashboardHash('newsletter', result.campaign.id, !current.id);
             detail = result; current = structuredClone(result.campaign); dirty = false; ok = true;
         });
         if (ok) { call('load-newsletter').then(result => { data = result; }).catch(() => {}); markDirty(); }
@@ -253,7 +282,7 @@ window.NbNewsletter = (() => {
             act('newsletter-start', {id: current.id, sendAt}, async result => {
                 detail = result; current = null; dirty = false;
                 data = await call('load-newsletter');
-                if (result.campaign.status === 'scheduled') { showToast(tr('scheduled_toast'), 'success'); view = 'campaigns'; detail = null; render(); }
+                if (result.campaign.status === 'scheduled') { updateDashboardHash('newsletter', ''); showToast(tr('scheduled_toast'), 'success'); view = 'campaigns'; detail = null; render(); }
                 else renderReport();
             });
         }, {html: true, confirmText: tr('send'), confirmClass: 'btn btn-primary'});
@@ -355,7 +384,7 @@ window.NbNewsletter = (() => {
         const size = getDashboardPageSize();
         const page = pageSlice(filtered, 'nlSubs', size);
         $('nlSubRows').innerHTML = page.items.map(s => `<tr class="page-list-row"><td class="nl-col-check"><input type="checkbox" value="${esc(s.id)}"${selected.has(s.id) ? ' checked' : ''} aria-label="${esc(s.email)}"></td>
-            <td class="page-list-col-title"><a href="#" class="page-list-title-link" data-nl="edit-subscriber" data-id="${esc(s.id)}">${esc(s.email)}</a>
+            <td class="page-list-col-title"><a href="${dashboardHashFor('newsletter', c.id)}" class="page-list-title-link" data-nl="edit-subscriber" data-id="${esc(s.id)}">${esc(s.email)}</a>
                 <div class="page-list-row-actions"><a href="#" class="page-list-row-action" data-nl="edit-subscriber" data-id="${esc(s.id)}">${icon('edit', 12, '2')} ${esc(t('pages.edit'))}</a>
                 ${s.status === 'pending' ? `<span class="page-list-row-action-sep">|</span><a href="#" class="page-list-row-action" data-nl="resend" data-id="${esc(s.id)}">${esc(tr('resend_confirm'))}</a>` : ''}</div></td>
             <td>${esc([s.firstName, s.lastName].filter(Boolean).join(' '))}</td><td>${esc((s.lists || []).map(listName).filter(Boolean).join(', '))}${(s.tags || []).map(tag => ` <span class="nl-tag">${esc(tag)}</span>`).join('')}</td>
@@ -405,7 +434,7 @@ window.NbNewsletter = (() => {
 
     function renderLists() {
         shell(`<div class="page-list-table-wrap"><table class="page-list-table"><thead><tr><th class="page-list-col-title">${esc(tr('name'))}</th><th>${esc(tr('description'))}</th><th>${esc(tr('tab_subscribers'))}</th></tr></thead><tbody>
-            ${data.lists.map(l => `<tr class="page-list-row"><td class="page-list-col-title"><a href="#" class="page-list-title-link" data-nl="edit-list" data-id="${esc(l.id)}">${esc(l.name)}</a>
+            ${data.lists.map(l => `<tr class="page-list-row"><td class="page-list-col-title"><a href="${dashboardHashFor('newsletter', c.id)}" class="page-list-title-link" data-nl="edit-list" data-id="${esc(l.id)}">${esc(l.name)}</a>
                 <div class="page-list-row-actions"><a href="#" class="page-list-row-action" data-nl="edit-list" data-id="${esc(l.id)}">${icon('edit', 12, '2')} ${esc(t('pages.edit'))}</a><span class="page-list-row-action-sep">|</span><a href="#" class="page-list-row-action page-list-row-action--danger" data-nl="delete-list" data-id="${esc(l.id)}">${icon('trash', 12, '2')} ${esc(t('btn.delete'))}</a></div></td>
                 <td>${esc(l.description || '')}</td><td>${l.count}</td></tr>`).join('') || `<tr><td colspan="3" class="page-list-empty"><p class="page-list-empty__text">${esc(tr('no_lists'))}</p></td></tr>`}
             </tbody></table></div><p class="form-hint">${esc(tr('lists_hint'))}</p>`,
@@ -521,11 +550,14 @@ window.NbNewsletter = (() => {
     mount().addEventListener('click', async event => {
         const button = event.target.closest('[data-nl]');
         if (!button) return;
-        if (button.tagName === 'A') event.preventDefault();
+        if (button.tagName === 'A') {
+            if ((event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && ['edit', 'report'].includes(button.dataset.nl)) return;
+            event.preventDefault();
+        }
         if (busy) return;
         const action = button.dataset.nl, id = button.dataset.id || '';
-        if (action === 'tab') { if (!leave()) return; current = null; detail = null; dirty = false; log = null; view = button.dataset.view; return render(); }
-        if (action === 'back') { if (!leave()) return; view = 'campaigns'; return open(); }
+        if (action === 'tab') { if (!leave()) return; deactivate(); updateDashboardHash('newsletter', ''); log = null; view = button.dataset.view; return render(); }
+        if (action === 'back') { if (!leave()) return; view = 'campaigns'; updateDashboardHash('newsletter', ''); return open(); }
         if (action === 'new') return editCampaign('');
         if (action === 'edit' || action === 'report') return editCampaign(id);
         if (action === 'duplicate') return act('newsletter-duplicate-campaign', {id}, result => { dirty = false; editCampaign(result.id); });
@@ -551,5 +583,5 @@ window.NbNewsletter = (() => {
         if (action === 'delete-list') return showModal(t('btn.delete'), tr('confirm_delete_list'), () => { closeModal(); act('newsletter-delete-list', {id}, () => { subscribers = null; renderLists(); }); });
     });
     window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-    return {open, canLeave: leave};
+    return {open, routeId, deactivate, canLeave: leave};
 })();

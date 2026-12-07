@@ -60,6 +60,9 @@ switch ($action) {
 
         $pageName = nibblyPageContentKey($lang, $slug);
         $filepath = CONTENT_PATH . $pageName . '.json';
+        $createLock = nibblyJsonLock($filepath);
+        if (!$createLock) { http_response_code(503); jsonResponse(false, null, 'Storage unavailable'); }
+        register_shutdown_function(static function () use ($createLock) { flock($createLock, LOCK_UN); fclose($createLock); });
         if (file_exists($filepath)) {
             jsonResponse(false, null, 'A page with this slug already exists');
         }
@@ -102,14 +105,19 @@ switch ($action) {
         if($parent===''){
             foreach(nibblyPageDirectory($lang) as $node)if($node['slug']===dirname($slug)){$parent=$node['id'];break;}
         }
+        $visualDraft = ($_POST['asDraft'] ?? '') === '1';
+        if ($visualDraft) {
+            $content['sections'] = [];
+            $content['showPageTitle'] = true;
+        }
         $content=nibblyPagePrepareNew($content,$parent,(string)($_POST['contentType']??''));
+        if ($visualDraft) {
+            $content['published'] = false;
+            $content['nav'] = [];
+        }
         if($error=nibblyPageStructureValidate($content,$pageName))jsonResponse(false,null,$error);
 
-        $result = file_put_contents(
-            $filepath,
-            json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
-            LOCK_EX
-        );
+        $result = nibblyJsonAtomicWrite($filepath, $content);
 
         if ($result === false) {
             jsonResponse(false, null, 'Error creating page');

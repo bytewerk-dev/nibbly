@@ -107,6 +107,7 @@
         });
     });
 
+    let openNewForm = location.hash === '#settings/forms' && new URLSearchParams(location.search).get('newForm') === '1';
     async function loadFormsAdmin() {
         try {
             const response = await fetch('api.php?action=list-forms');
@@ -117,7 +118,13 @@
             }
             formsAdminData = result.data || [];
             renderFormsAdminList();
-            if (formsAdminData.length && !currentFormEditorId) {
+            const entry = new URL(location.href);
+            if (openNewForm && entry.hash === '#settings/forms') {
+                openNewForm = false;
+                entry.searchParams.delete('newForm');
+                history.replaceState(history.state, '', entry);
+                document.getElementById('newFormBtn').click();
+            } else if (formsAdminData.length && !currentFormEditorId) {
                 await loadFormEditor(formsAdminData[0].id);
             } else if (!formsAdminData.length && !currentFormEditorId) {
                 populateFormEditor(defaultFormDefinition('kontakt'));

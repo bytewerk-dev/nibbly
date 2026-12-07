@@ -308,12 +308,14 @@ function nibblyNewsIsSearchable(array $post): bool {
 }
 
 /** The whole record of one post file of content/news/ (with "_file"), or null. */
-function nibblyNewsLoadPostFile(string $file): ?array {
+function nibblyNewsLoadPostFile(string $file, bool $withRevision = false): ?array {
     $file = basename($file);
     if ($file === '' || $file[0] === '.' || !str_ends_with($file, '.json')) return null;
     $path = nibblyNewsRoot() . '/content/news/' . $file;
-    $post = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+    $bytes = is_file($path) ? file_get_contents($path) : false;
+    $post = is_string($bytes) ? json_decode($bytes, true) : null;
     if (!is_array($post)) return null;
+    if ($withRevision) $post['revision'] = hash('sha256', $bytes);
     $post['_file'] = $file;
     return $post;
 }
@@ -329,7 +331,7 @@ function nibblyNewsFindPost(string $slug, ?string $lang = null, bool $includeHid
     foreach (nibblyNewsPostMetaIndex() as $post) {
         if (($post['slug'] ?? '') !== $slug || (!$includeHidden && !nibblyNewsIsPublic($post))) continue;
         if (($post['lang'] ?? $defaultLang) !== $lang) continue;
-        $found = nibblyNewsLoadPostFile((string)$post['_file']);
+        $found = nibblyNewsLoadPostFile((string)$post['_file'], $includeHidden);
         if ($found !== null) break;
     }
     foreach (function_exists('nibblyNewsOverlay') ? nibblyNewsOverlay() : [] as $overlayPost) {

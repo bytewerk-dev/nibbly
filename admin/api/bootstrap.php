@@ -47,6 +47,7 @@ function validateCsrfToken() {
 
 // JSON response helper
 function jsonResponse($success, $data = null, $message = '') {
+    if ($success && isset($GLOBALS['nibblyCreateResult'])) $data = ($GLOBALS['nibblyCreateResult'])($data);
     if (!$success && http_response_code() < 400) {
         http_response_code($message === 'Forbidden' ? 403 : 400);
     }
