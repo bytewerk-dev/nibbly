@@ -65,9 +65,12 @@ body:has(> .nb-copilot:not([hidden], .nb-copilot--embedded)) .nb-notice-panel {
     --nb-notice-accent: var(--nb-primary);
     --nb-notice-ink: color-mix(in srgb, var(--nb-notice-accent) 60%, var(--nb-text));
 }
-:is(.nb-notice-toast, .nb-notice-entry)[data-type="error"] { --nb-notice-accent: var(--nb-danger); --nb-notice-ink: var(--nb-danger-text); }
-:is(.nb-notice-toast, .nb-notice-entry)[data-type="warning"] { --nb-notice-accent: var(--nb-warning); --nb-notice-ink: var(--nb-warning-text); }
-:is(.nb-notice-toast, .nb-notice-entry)[data-type="success"] { --nb-notice-accent: var(--nb-success); --nb-notice-ink: var(--nb-success-text); }
+.nb-notice-toast[data-type="error"],
+.nb-notice-entry[data-type="error"] { --nb-notice-accent: var(--nb-danger); --nb-notice-ink: var(--nb-danger-text); }
+.nb-notice-toast[data-type="warning"],
+.nb-notice-entry[data-type="warning"] { --nb-notice-accent: var(--nb-warning); --nb-notice-ink: var(--nb-warning-text); }
+.nb-notice-toast[data-type="success"],
+.nb-notice-entry[data-type="success"] { --nb-notice-accent: var(--nb-success); --nb-notice-ink: var(--nb-success-text); }
 /* Keep the reading surface opaque throughout its entrance, including in dark presets. */
 .nb-notice-toast {
     position: fixed; z-index: var(--nb-z-toast, 30000); box-sizing: border-box;
