@@ -451,11 +451,12 @@
     }
 
     window.NibblyNotifications.mount(document.querySelector('[data-nb-notifications]'), {
+        successIcon: icon('check', 18, '2.5'),
         source: () => document.getElementById('topbarTitle')?.textContent || t('dashboard')
     });
 
     function showToast(message, type = 'success') {
-        window.NibblyNotifications.show(message, type, type === 'success' ? icon('check', 18, '2.5') : '');
+        window.NibblyNotifications.show(message, type);
     }
 
     // HTML escape

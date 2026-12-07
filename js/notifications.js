@@ -20,6 +20,18 @@
         return node;
     }
 
+    const iconPaths = {
+        success: '<path d="m4 12 5 5L20 6"/>',
+        info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>',
+        warning: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3h.01"/>',
+        error: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>'
+    };
+
+    function categoryIcon(type) {
+        if (type === 'success' && surface?.successIcon) return surface.successIcon;
+        return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (iconPaths[type] || iconPaths.info) + '</svg>';
+    }
+
     async function request(fields = {}) {
         if (ended) return false;
         const body = new FormData();
@@ -90,13 +102,17 @@
         empty.hidden = recent.length > 0;
         list.replaceChildren(...recent.map(entry => {
             const row = element('li', 'nb-notice-entry');
+            row.dataset.type = entry.type;
             const meta = element('div', 'nb-notice-meta');
             const date = new Date(entry.time);
             const time = element('time', '', date.toLocaleTimeString(lang, {hour: '2-digit', minute: '2-digit'}));
             time.dateTime = date.toISOString();
             time.title = date.toLocaleString(lang);
-            const kind = element('span', 'nb-notice-kind', label('notifications.' + entry.type));
-            kind.dataset.type = entry.type;
+            const kind = element('span', 'nb-notice-kind');
+            kind.title = label('notifications.' + entry.type);
+            kind.setAttribute('role', 'img');
+            kind.setAttribute('aria-label', kind.title);
+            kind.innerHTML = categoryIcon(entry.type);
             meta.append(kind, element('span', 'nb-notice-source', entry.source), time);
             row.append(meta, element('p', 'nb-notice-text', entry.message));
             return row;
@@ -198,11 +214,8 @@
         toast.classList.add('nb-notice-toast');
         const text = element('span', 'toast-message', message);
         text.setAttribute('role', type === 'error' ? 'alert' : 'status');
-        const paths = { success: '<path d="m4 12 5 5L20 6"/>', error: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
-            warning: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3h.01"/>',
-            info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>' };
         toast.dataset.type = type;
-        toast.insertAdjacentHTML('afterbegin', icon || '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (paths[type] || paths.info) + '</svg>');
+        toast.insertAdjacentHTML('afterbegin', icon || categoryIcon(type));
         const close = closeButton('nb-notice-close');
         toast.append(text, close);
         (layer || document.body).append(toast);

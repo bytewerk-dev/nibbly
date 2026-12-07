@@ -37,7 +37,7 @@ $nibblyBlockTypes = [
         'icon'     => 'text',
         'defaults' => ['title' => 'New text block', 'content' => '<p>Lorem ipsum dolor sit amet.</p>', 'titleTag' => 'h2'],
         'fields'   => [
-            ['key' => 'title',    'type' => 'input',    'label' => t('field.title')],
+            ['key' => 'title',    'type' => 'input',    'label' => t('field.title'), 'required' => false],
             ['key' => 'titleTag', 'type' => 'select',   'label' => t('field.heading_level'), 'options' => [
                 ['value' => 'h1', 'label' => 'H1'],
                 ['value' => 'h2', 'label' => 'H2'],
@@ -85,7 +85,7 @@ $nibblyBlockTypes = [
         'icon'     => 'video',
         'defaults' => ['title' => 'Video', 'videoId' => ''],
         'fields'   => [
-            ['key' => 'title',   'type' => 'input', 'label' => t('field.title')],
+            ['key' => 'title',   'type' => 'input', 'label' => t('field.title'), 'required' => false],
             ['key' => 'videoId', 'type' => 'input', 'label' => t('field.video_id'), 'hint' => t('field.video_id_hint'), 'preview' => 'youtube'],
         ],
     ],
@@ -96,7 +96,7 @@ $nibblyBlockTypes = [
         'icon'     => 'audio',
         'defaults' => ['title' => 'Audio', 'trackId' => ''],
         'fields'   => [
-            ['key' => 'title',   'type' => 'input', 'label' => t('field.title')],
+            ['key' => 'title',   'type' => 'input', 'label' => t('field.title'), 'required' => false],
             ['key' => 'trackId', 'type' => 'input', 'label' => t('field.track_id'), 'hint' => t('field.track_id_hint'), 'preview' => 'soundcloud'],
         ],
     ],
@@ -107,7 +107,7 @@ $nibblyBlockTypes = [
         'icon'     => 'audio',
         'defaults' => ['title' => '', 'url' => ''],
         'fields'   => [
-            ['key' => 'title', 'type' => 'input', 'label' => t('field.title')],
+            ['key' => 'title', 'type' => 'input', 'label' => t('field.title'), 'required' => false],
             ['key' => 'url',   'type' => 'input', 'label' => t('field.embed_url'), 'hint' => t('field.embed_url_hint')],
         ],
     ],
@@ -118,7 +118,7 @@ $nibblyBlockTypes = [
         'icon'     => 'audio',
         'defaults' => ['title' => 'Audio', 'src' => ''],
         'fields'   => [
-            ['key' => 'title', 'type' => 'input', 'label' => t('field.title')],
+            ['key' => 'title', 'type' => 'input', 'label' => t('field.title'), 'required' => false],
             ['key' => 'src',   'type' => 'audio', 'label' => t('field.audio_file')],
         ],
     ],
@@ -129,8 +129,8 @@ $nibblyBlockTypes = [
         'icon'     => 'card',
         'defaults' => ['title' => 'New card', 'content' => 'Lorem ipsum dolor sit amet.', 'image' => ''],
         'fields'   => [
-            ['key' => 'title',   'type' => 'input',    'label' => t('field.title')],
-            ['key' => 'content', 'type' => 'textarea', 'label' => t('field.description')],
+            ['key' => 'title',   'type' => 'input',    'label' => t('field.title'), 'required' => false],
+            ['key' => 'content', 'type' => 'textarea', 'label' => t('field.description'), 'required' => false],
             ['key' => 'image',   'type' => 'image',    'label' => t('field.image_optional'), 'required' => false],
         ],
     ],
@@ -150,7 +150,7 @@ $nibblyBlockTypes = [
                 ['value' => 'h5', 'label' => 'H5'],
                 ['value' => 'h6', 'label' => 'H6'],
             ]],
-            ['key' => 'subtitle', 'type' => 'input',  'label' => t('field.subtitle')],
+            ['key' => 'subtitle', 'type' => 'input',  'label' => t('field.subtitle'), 'required' => false],
         ],
     ],
 
@@ -161,7 +161,7 @@ $nibblyBlockTypes = [
         'defaults' => ['text' => 'Lorem ipsum dolor sit amet.', 'attribution' => '', 'style' => 'default'],
         'fields'   => [
             ['key' => 'text',        'type' => 'textarea', 'label' => t('field.quote_text')],
-            ['key' => 'attribution', 'type' => 'input',    'label' => t('field.attribution')],
+            ['key' => 'attribution', 'type' => 'input',    'label' => t('field.attribution'), 'required' => false],
             ['key' => 'style',       'type' => 'select',   'label' => t('field.style'), 'options' => [
                 ['value' => 'default', 'label' => t('option.default')],
                 ['value' => 'large',   'label' => t('option.large')],
@@ -177,7 +177,7 @@ $nibblyBlockTypes = [
         'fields'   => [
             ['key' => 'src',     'type' => 'image',    'label' => t('block.image')],
             ['key' => 'alt',     'type' => 'input',    'label' => t('field.alt_text')],
-            ['key' => 'caption', 'type' => 'input',    'label' => t('field.caption')],
+            ['key' => 'caption', 'type' => 'input',    'label' => t('field.caption'), 'required' => false],
             ['key' => 'credit',  'type' => 'input',    'label' => t('field.credit')],
             ['key' => 'width',   'type' => 'select',   'label' => t('field.width'), 'options' => [
                 ['value' => 'full',   'label' => t('option.full_width')],
@@ -199,7 +199,7 @@ $nibblyBlockTypes = [
         'icon'     => 'list',
         'defaults' => ['title' => 'New list', 'style' => 'bullet', 'content' => '<ul><li>Lorem ipsum dolor sit amet.</li></ul>'],
         'fields'   => [
-            ['key' => 'title',   'type' => 'input',   'label' => t('field.title_optional')],
+            ['key' => 'title',   'type' => 'input',   'label' => t('field.title_optional'), 'required' => false],
             ['key' => 'style',   'type' => 'select',  'label' => t('field.style'), 'options' => [
                 ['value' => 'bullet',   'label' => t('option.bullet_list')],
                 ['value' => 'numbered', 'label' => t('option.numbered_list')],

@@ -1089,7 +1089,7 @@
         `;
         document.body.insertBefore(bar, document.body.firstChild);
         window.NibblyNotifications.mount(bar.querySelector('.admin-bar-right'), {
-            editor: true, theme: applyAdminBarTheme, source: () => t('visual_editor') + ' · ' + document.title
+            editor: true, theme: applyAdminBarTheme, successIcon: Icons.check, source: () => t('visual_editor') + ' · ' + document.title
         });
         const barLogo = bar.querySelector('.admin-bar-logo-icon');
         if (barLogo) markAdminBarLogo(barLogo, brandLogo);
@@ -4790,7 +4790,7 @@
     // ============================================================
 
     function showToast(message, type = 'success') {
-        window.NibblyNotifications.show(message, type, type === 'success' ? Icons.check : '');
+        window.NibblyNotifications.show(message, type);
     }
 
     // ============================================================

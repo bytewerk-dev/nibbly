@@ -1233,7 +1233,7 @@ When an admin browses a page, every `editableText()`, `editableHtml()`, `editabl
 - An agent (or human) can focus on the PHP template — just use `editableText($_p, 'hero.title', 'Welcome to My Site')` with a good fallback value.
 - On first admin page view, any missing keys are written to the JSON using those fallback values.
 - The Content Editor will then show all fields, because the JSON is now populated.
-- A toast notification tells the admin how many fields were auto-generated (e.g. "Auto-wrote 4 missing fields to en_about.json").
+- Fields marked `required: false` in the block registry are written silently when their fallback is empty. The toast counts all other generated fields.
 
 **This is the intended workflow.** Auto-write exists so you don't have to maintain content in two places.
 
