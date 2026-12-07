@@ -712,6 +712,13 @@
                     showToast(t('toast.saved'), 'success');
                 }
             }
+            const eventId = document.querySelector('article.event-page[data-event-id]')?.dataset.eventId;
+            if (eventId && location.hash === '#edit-event' && EditorConfig.eventsData?.events?.some(item => item.id === eventId)) {
+                openEventEditor(eventId);
+                const lang = CSS.escape(document.documentElement.lang);
+                document.querySelector('#event-editor-modal .event-lang-tab[data-lang="' + lang + '"]')?.click();
+            }
+            updateDraftPublication();
             attachEditModeHint();
         });
     }
@@ -1045,6 +1052,7 @@
                 <div class="admin-bar-left">
                     ${logoHtml}
                     <a href="/admin/dashboard" class="admin-bar-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></g></svg> ${t('dashboard')}</a>
+                    <button type="button" class="admin-bar-link" data-nb-create aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escHtml(t('create.new'))}</button>
                     ${handbookHtml}
                 </div>
                 <div class="admin-bar-center">
@@ -1088,6 +1096,15 @@
             </div>
         `;
         document.body.insertBefore(bar, document.body.firstChild);
+        const create = bar.querySelector('[data-nb-create]');
+        create.addEventListener('click', () => window.NibblyCreate.open({
+            button: create, apiUrl: window.NB_ADMIN_API_URL || EditorConfig.apiUrl, csrfToken: EditorConfig.csrfToken,
+            theme: target => Object.assign(target.dataset, bar.dataset),
+            lang: document.documentElement.lang, currentPage: EditorConfig.isNewsPost ? '' : EditorConfig.currentPage,
+            isDirty() { flushActiveInlineEdits(); return EditorConfig.dirtyPages.size > 0; },
+            save: () => saveAllChanges({beforeNavigation: true}),
+            leaving() { window.removeEventListener('beforeunload', beforeUnloadGuard); }
+        }));
         window.NibblyNotifications.mount(bar.querySelector('.admin-bar-right'), {
             editor: true, theme: applyAdminBarTheme, successIcon: Icons.check, source: () => t('visual_editor') + ' · ' + document.title
         });
@@ -1341,6 +1358,7 @@
                 const formData = new FormData();
                 formData.append('action', 'save-news');
                 formData.append('post', JSON.stringify(EditorConfig.newsPostData));
+                if (EditorConfig.newsPostData.revision) formData.append('revision', EditorConfig.newsPostData.revision);
                 formData.append('csrf_token', EditorConfig.csrfToken);
 
                 const response = await fetch(EditorConfig.apiUrl, {
@@ -1349,6 +1367,7 @@
                 });
                 const result = await response.json();
 
+                if (result.success && result.revision) EditorConfig.newsPostData.revision = result.revision;
                 if (!result.success) {
                     showToast(t('toast.error_saving', { page: 'news', message: result.message || 'Unknown' }), 'error');
                     allSuccess = false;
@@ -1393,9 +1412,10 @@
                 } else {
                     const refreshNative = Array.from(EditorConfig.dirtyPages).some(page => EditorConfig.contentData[page]?.editorLayout === 'native');
                     markSavedStateClean();
-                    if (refreshNative) {sessionStorage.setItem('site-edit-mode','true');setTimeout(()=>location.reload(),150);}
+                    if (refreshNative && !options.beforeNavigation) {sessionStorage.setItem('site-edit-mode','true');setTimeout(()=>location.reload(),150);}
                 }
             }
+            return allSuccess;
         } catch (error) {
             console.error('Save all error:', error);
             showToast(t('toast.error_saving_short'), 'error');
@@ -1407,7 +1427,7 @@
             });
             const keepEditingSaveBtn = document.getElementById('admin-btn-save');
             if (keepEditingSaveBtn) {
-                keepEditingSaveBtn.innerHTML = Icons.save + ' ' + t('save');
+                keepEditingSaveBtn.innerHTML = Icons.save + ' ' + (document.getElementById('admin-btn-publish') ? escHtml(t('create.save_draft')) : t('save'));
             }
             const exitSaveBtn = document.getElementById('admin-btn-save-exit');
             if (exitSaveBtn) {
@@ -1422,6 +1442,44 @@
         EditorConfig.undoStack = [];
         EditorConfig.redoStack = [];
         updateUndoRedoButtons();
+    }
+
+    function updateDraftPublication() {
+        const draft = EditorConfig.isNewsPost ? EditorConfig.newsPostData : EditorConfig.contentData[EditorConfig.currentPage];
+        if (!draft || !(EditorConfig.isNewsPost ? draft.hidden : draft.published === false)) return;
+        const save = document.getElementById('admin-btn-save');
+        if (!save || document.getElementById('admin-btn-publish')) return;
+        save.innerHTML = Icons.save + ' ' + escHtml(t('create.save_draft'));
+        const publish = document.createElement('button');
+        publish.type = 'button';
+        publish.id = 'admin-btn-publish';
+        publish.className = 'admin-bar-btn';
+        publish.textContent = t('create.publish');
+        save.parentNode.append(publish);
+        publish.onclick = () => showConfirmDialog(t('create.publish'), t('copilot.publish_confirm'), '', async () => {
+            if (EditorConfig.saving) return;
+            publish.disabled = true;
+            flushActiveInlineEdits();
+            if (EditorConfig.dirtyPages.size && !await saveAllChanges({beforeNavigation: true})) {
+                publish.disabled = false;
+                return;
+            }
+            const record = EditorConfig.isNewsPost ? EditorConfig.newsPostData : EditorConfig.contentData[EditorConfig.currentPage];
+            const key = EditorConfig.isNewsPost ? 'hidden' : 'published';
+            const mark = EditorConfig.isNewsPost ? '__news_post__' : EditorConfig.currentPage;
+            const original = record[key];
+            record[key] = !original;
+            EditorConfig.dirtyPages.add(mark);
+            if (await saveAllChanges({beforeNavigation: true})) {
+                exitEditModeClean();
+                location.reload();
+            } else {
+                record[key] = original;
+                EditorConfig.dirtyPages.delete(mark);
+                updateUndoRedoButtons();
+                publish.disabled = false;
+            }
+        }, t('create.publish'), 'editor-btn-primary');
     }
 
     function flushActiveInlineEdits() {
@@ -2911,6 +2969,9 @@
     }
 
     function attachEditHandlers() {
+        for (const add of document.querySelectorAll('[data-add-first-section]')) {
+            add.onclick = () => openAddModal(-1, add.closest('[data-content-page]').dataset.contentPage);
+        }
         const sections = document.querySelectorAll('.editable-section');
 
         sections.forEach((wrapper) => {
@@ -3481,8 +3542,9 @@
         }
         pageData.sections.splice(insertIndex, 0, newSection);
 
+        const targetPage = addContentPage;
         closeAddModal();
-        saveAndInsertSection(insertIndex, addContentPage, false);
+        saveAndInsertSection(insertIndex, targetPage, false);
     }
 
     function createNewSection(type, count) {
@@ -6783,6 +6845,7 @@
         });
 
         const event = {
+            ...EditorConfig.currentEvent,
             id: document.getElementById('event-id').value || '',
             date: document.getElementById('event-date').value,
             time: document.getElementById('event-time').value,
@@ -6793,7 +6856,7 @@
             image: document.getElementById('event-image').value
         };
 
-        if (!event.date || !event.title[defaultLang]) {
+        if (!event.date || !Object.values(event.title).some(value => value.trim())) {
             showToast(t('event.date_required'), 'error');
             return;
         }
@@ -6802,6 +6865,7 @@
             const formData = new FormData();
             formData.append('action', 'save-event');
             formData.append('event', JSON.stringify(event));
+            if (EditorConfig.eventsData?.revision !== undefined) formData.append('revision', EditorConfig.eventsData.revision);
             formData.append('csrf_token', EditorConfig.csrfToken);
 
             const response = await fetch(EditorConfig.apiUrl, {
@@ -7583,6 +7647,7 @@
         const formData = new FormData();
         formData.append('action', 'save-news');
         formData.append('post', JSON.stringify(post));
+        if (post.revision) formData.append('revision', post.revision);
         formData.append('csrf_token', EditorConfig.csrfToken);
         try {
             const result = await (await fetch(EditorConfig.apiUrl, { method: 'POST', body: formData })).json();

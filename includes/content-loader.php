@@ -284,6 +284,10 @@ function renderAllSections($page, $staggerCards = false) {
     }
 
     if ($isEditable) {
+        if (empty($content['sections'])) {
+            require_once dirname(__DIR__) . '/admin/lang/i18n.php';
+            $html .= '<button type="button" class="nb-first-block" data-add-first-section>' . htmlspecialchars(t('create.first_block')) . '</button>';
+        }
         $html .= '</div>' . "\n";
     }
 

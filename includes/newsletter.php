@@ -364,6 +364,8 @@ function nibblyNewsletterCampaigns(): array {
     return $campaigns;
 }
 
+const NIBBLY_NEWSLETTER_BLOCK_LIMIT = 60;
+
 function nibblyNewsletterBlockTypes(): array {
     return ['heading', 'text', 'image', 'button', 'divider', 'spacer', 'post'];
 }
@@ -377,7 +379,7 @@ function nibblyNewsletterCleanBlocks($blocks): array {
         $safe = nibblySanitizeHref($value);
         return $safe === '#' ? '' : $safe;
     };
-    foreach (array_slice(is_array($blocks) ? $blocks : [], 0, 60) as $block) {
+    foreach (array_slice(is_array($blocks) ? $blocks : [], 0, NIBBLY_NEWSLETTER_BLOCK_LIMIT) as $block) {
         if (!is_array($block) || !in_array($block['type'] ?? '', nibblyNewsletterBlockTypes(), true)) continue;
         $type = $block['type'];
         $item = ['type' => $type];
@@ -402,21 +404,47 @@ function nibblyNewsletterCleanBlocks($blocks): array {
     return $clean;
 }
 
+function nibblyNewsletterCanEditCampaign(array $campaign): bool {
+    return in_array($campaign['status'] ?? '', ['draft', 'scheduled'], true);
+}
+
+/** Snapshot of the native editable content, independent of delivery counters and timestamp precision. */
+function nibblyNewsletterContentRevision(array $campaign): string {
+    $values = [];
+    foreach (['id', 'status', 'subject', 'preheader', 'lists', 'blocks'] as $key) $values[] = $campaign[$key] ?? null;
+    return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
+}
+
+function nibblyNewsletterCheckEditor(array $campaign, ?string $revision): void {
+    if (!nibblyNewsletterCanEditCampaign($campaign)) throw new InvalidArgumentException('newsletter.error_locked');
+    if ($revision !== null && !hash_equals(nibblyNewsletterContentRevision($campaign), $revision)) {
+        throw new InvalidArgumentException('newsletter.edit_conflict');
+    }
+}
+
 /** Creates or updates a draft; a campaign that is being sent keeps its content. */
 function nibblyNewsletterSaveCampaign(array $input, string $id = ''): array {
-    $existing = $id !== '' ? nibblyNewsletterCampaign($id) : null;
-    if ($id !== '' && $existing === null) throw new InvalidArgumentException('newsletter.error_not_found');
-    if ($existing && !in_array($existing['status'], ['draft', 'scheduled'], true)) throw new InvalidArgumentException('newsletter.error_locked');
-    $line = static fn($value, int $max = 200): string => mb_substr(trim(preg_replace('/[\x00-\x1f]+/', ' ', (string)$value)), 0, $max);
-    $listIds = array_column(nibblyNewsletterLists(), 'id');
-    $campaign = $existing ?? ['id' => 'nl_' . bin2hex(random_bytes(6)), 'status' => 'draft', 'createdAt' => date('c'), 'sendAt' => null, 'stats' => []];
-    $campaign['subject'] = $line($input['subject'] ?? '');
-    $campaign['preheader'] = $line($input['preheader'] ?? '', 250);
-    $campaign['lists'] = array_values(array_intersect(array_map('strval', (array)($input['lists'] ?? [])), $listIds));
-    $campaign['blocks'] = nibblyNewsletterCleanBlocks($input['blocks'] ?? []);
-    $campaign['updatedAt'] = date('c');
-    nibblyNewsletterWriteCampaign($campaign);
-    return $campaign;
+    $new = $id === '';
+    if ($new) $id = 'nl_' . bin2hex(random_bytes(6));
+    if (!nibblyNewsletterValidId($id)) throw new InvalidArgumentException('newsletter.error_not_found');
+    $lock = nibblyJsonLock(nibblyNewsletterPath('campaigns/' . $id . '.json'));
+    if (!$lock) throw new RuntimeException('newsletter.error_storage');
+    try {
+        $existing = nibblyNewsletterRead('campaigns/' . $id . '.json') ?: null;
+        if (!$new && $existing === null) throw new InvalidArgumentException('newsletter.error_not_found');
+        if ($existing) nibblyNewsletterCheckEditor($existing, isset($input['revision']) ? (string)$input['revision'] : null);
+        $line = static fn($value, int $max = 200): string => mb_substr(trim(preg_replace('/[\x00-\x1f]+/', ' ', (string)$value)), 0, $max);
+        $listIds = array_column(nibblyNewsletterLists(), 'id');
+        $campaign = $existing ?? ['id' => $id, 'status' => 'draft', 'createdAt' => date('c'), 'sendAt' => null, 'stats' => []];
+        $campaign['subject'] = $line($input['subject'] ?? '');
+        $campaign['preheader'] = $line($input['preheader'] ?? '', 250);
+        $campaign['lists'] = array_values(array_intersect(array_map('strval', (array)($input['lists'] ?? [])), $listIds));
+        if (count((array)($input['blocks'] ?? [])) > NIBBLY_NEWSLETTER_BLOCK_LIMIT) throw new InvalidArgumentException('newsletter.draft_limit');
+        $campaign['blocks'] = nibblyNewsletterCleanBlocks($input['blocks'] ?? []);
+        $campaign['updatedAt'] = date('c');
+        nibblyNewsletterWriteCampaign($campaign);
+        return $campaign;
+    } finally { fclose($lock); }
 }
 
 function nibblyNewsletterWriteCampaign(array $campaign): void {
@@ -440,7 +468,13 @@ function nibblyNewsletterUpdateCampaign(string $id, callable $update): ?array {
 
 function nibblyNewsletterDeleteCampaign(string $id): void {
     if (!nibblyNewsletterValidId($id)) return;
-    foreach (['.json', '.json.lock', '.rcpt.json', '.rcpt.json.lock'] as $suffix) @unlink(nibblyNewsletterPath('campaigns/' . $id . $suffix));
+    $lock = nibblyJsonLock(nibblyNewsletterPath('campaigns/' . $id . '.json'));
+    if (!$lock) throw new RuntimeException('newsletter.error_storage');
+    try {
+        $campaign = nibblyNewsletterCampaign($id);
+        if (($campaign['status'] ?? '') === 'sending') throw new InvalidArgumentException('newsletter.error_locked');
+        foreach (['.json', '.rcpt.json'] as $suffix) @unlink(nibblyNewsletterPath('campaigns/' . $id . $suffix));
+    } finally { fclose($lock); }
 }
 
 /** Subscribers a campaign goes to: confirmed, and in one of its lists (no list = everyone). */

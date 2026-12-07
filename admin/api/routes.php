@@ -2,6 +2,8 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 return [
+    'load-create-options' => 'visual-create',
+    'create-visual-draft' => 'visual-create',
     'notifications' => 'notifications',
     'load-newsletter' => 'newsletter',
     'load-newsletter-subscribers' => 'newsletter',
@@ -17,6 +19,7 @@ return [
     'newsletter-delete-subscribers' => 'newsletter',
     'newsletter-resend-confirm' => 'newsletter',
     'newsletter-import' => 'newsletter',
+    'newsletter-edit-draft' => 'newsletter',
     'newsletter-save-campaign' => 'newsletter',
     'newsletter-duplicate-campaign' => 'newsletter',
     'newsletter-delete-campaign' => 'newsletter',
