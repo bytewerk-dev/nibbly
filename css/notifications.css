@@ -11,7 +11,11 @@
     width: 32px; height: 32px; padding: 0; margin: 0; flex: none; cursor: pointer;
     color: inherit; background: transparent; border: 0; border-radius: var(--nb-radius-sm, 6px);
 }
-.nb-notice-bell { vertical-align: middle; color: var(--nb-topbar-text, inherit); }
+.nb-notice-bell { vertical-align: middle; color: var(--nb-topbar-text-muted); }
+/* The editor's neighbouring links use 14px icons with a two-unit stroke. */
+#admin-bar .nb-notice-bell > svg { width: 14px; height: 14px; stroke-width: 2; }
+.admin-topbar .nb-notice-bell:is(:hover, :focus-visible) { color: var(--nb-topbar-text-hover, var(--nb-primary)); }
+#admin-bar .nb-notice-bell:is(:hover, :focus-visible) { color: var(--nb-topbar-text); }
 .nb-notice-bell:hover, .nb-notice-bell[aria-expanded="true"], .nb-notice-close:hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
@@ -19,7 +23,7 @@
     outline: 2px solid currentColor; outline-offset: -2px;
 }
 .nb-notice-bell.has-unread::after {
-    content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
+    content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; box-sizing: border-box;
     background: var(--nb-warning, #d97706); border: 1px solid currentColor; border-radius: 50%;
 }
 .nb-notice-layer {

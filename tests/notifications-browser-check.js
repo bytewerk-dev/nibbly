@@ -127,8 +127,10 @@ const assert = require('node:assert/strict');
         await bell(editor).click();
         await exact(editor, editorMessage).waitFor();
         assert.match(await exact(editor, editorMessage).locator('..').locator('.nb-notice-source').textContent(), /Visual editor/i);
-        const box = await panel(editor).boundingBox();
-        assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.y + box.height <= 780, JSON.stringify({box, viewport: await editor.evaluate(() => [innerWidth, innerHeight, visualViewport.width]), css: await panel(editor).evaluate(el=>el.style.cssText)}));
+        // Read viewport-relative bounds after the resized toolbar and its panel have rendered.
+        const box = await panel(editor).evaluate(el => new Promise(resolve => requestAnimationFrame(() =>
+            resolve(el.getBoundingClientRect().toJSON()))));
+        assert.ok(box.left >= 0 && box.right <= 360 && box.top >= 0 && box.bottom <= 780, JSON.stringify(box));
         await editor.screenshot({path: process.env.REVIEW_SCREENSHOTS + '/editor-notifications-360.png'});
         await editor.keyboard.press('Escape');
         await checkContrast(editor, true);

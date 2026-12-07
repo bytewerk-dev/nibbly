@@ -155,7 +155,7 @@
         bell.setAttribute('aria-haspopup', 'dialog');
         bell.setAttribute('aria-controls', 'nb-notice-panel');
         bell.setAttribute('aria-expanded', 'false');
-        bell.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 20a2 2 0 0 0 4 0"/></svg>';
+        bell.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 20a2 2 0 0 0 4 0"/></svg>';
         host.prepend(bell);
         panel = element('section', 'nb-notice-panel');
         panel.id = 'nb-notice-panel';

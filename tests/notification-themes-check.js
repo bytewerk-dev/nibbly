@@ -68,6 +68,16 @@ const assert = require('node:assert/strict');
                     const layer = page.locator(root);
                     assert.equal(await layer.getAttribute('data-theme-preset'), preset, where);
                     assert.equal(await layer.getAttribute('data-site-theme'), mode, where);
+                    const neighbour = surface === 'Dashboard' ? '.topbar-viewsite:not([hidden]) svg' : '.admin-bar-right .admin-bar-link svg';
+                    const bellStyle = await page.locator('.nb-notice-bell').evaluate((button, selector) => {
+                        const glyph = button.querySelector('svg');
+                        const adjacent = document.querySelector(selector);
+                        return { matchesSize: glyph.getBoundingClientRect().width === adjacent.getBoundingClientRect().width,
+                            matchesColor: getComputedStyle(glyph).color === getComputedStyle(adjacent).color,
+                            stroke: getComputedStyle(glyph).strokeWidth, target: button.getBoundingClientRect().width };
+                    }, neighbour);
+                    assert.deepEqual(bellStyle, { matchesSize: true, matchesColor: true,
+                        stroke: surface === 'Dashboard' ? '1.5px' : '2px', target: 32 }, where + ' toolbar bell');
                     for (const type of Object.keys(messages)) {
                         await page.evaluate(([msg, type]) => window.NibblyNotifications.show(msg, type), [messages[type], type]);
                         const toast = page.locator('.nb-notice-toast');
