@@ -28,7 +28,9 @@ const assert = require('node:assert/strict');
             if (actual < minimum) issues.push(where + ': ' + name + ' ' + actual.toFixed(2));
         }
         // Measure the actual painted sRGB values, including relative OKLCH and color-mix().
-        function paint(el, selectors) {
+        function paint(root, {selectors, target}) {
+            // History refreshes replace its rows. Resolve and measure the current row in one browser task.
+            const el = target ? root.querySelector(target) : root;
             const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
             function sample(color) {
                 ctx.clearRect(0, 0, 1, 1);
@@ -83,7 +85,7 @@ const assert = require('node:assert/strict');
                         await page.evaluate(([msg, type]) => window.NibblyNotifications.show(msg, type), [messages[type], type]);
                         const toast = page.locator('.nb-notice-toast');
                         toastIcons[type] = await toast.locator(':scope > svg').innerHTML();
-                        const result = await toast.evaluate(paint, ['.toast-message', ':scope > svg', 'button']);
+                        const result = await toast.evaluate(paint, {selectors: ['.toast-message', ':scope > svg', 'button']});
                         assert.equal(result.bg[3], 255, where);
                         contrast('text', result.ratios[0], 4.5, where + ' ' + type);
                         contrast('icon', result.ratios[1], 3, where + ' ' + type);
@@ -99,10 +101,11 @@ const assert = require('node:assert/strict');
                     const panel = page.locator('.nb-notice-panel');
                     const backgrounds = new Set();
                     for (const type of Object.keys(messages)) {
-                        const row = panel.locator('.nb-notice-entry[data-type="' + type + '"]').first();
+                        const target = '.nb-notice-entry[data-type="' + type + '"]';
+                        const row = panel.locator(target).first();
                         const icon = row.getByRole('img', {name: await page.evaluate(t => window.NB_LANG['notifications.' + t], type)});
                         assert.equal(await icon.locator('svg').innerHTML(), toastIcons[type], where + ' history icon ' + type);
-                        const result = await row.evaluate(paint, ['.nb-notice-text', '.nb-notice-source', 'time', '.nb-notice-kind']);
+                        const result = await panel.evaluate(paint, {target, selectors: ['.nb-notice-text', '.nb-notice-source', 'time', '.nb-notice-kind']});
                         assert.equal(result.bg[3], 255, where);
                         backgrounds.add(result.bg.join(','));
                         for (const [i, name] of ['entry', 'source', 'time', 'historyIcon'].entries()) {
