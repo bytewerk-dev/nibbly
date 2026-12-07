@@ -780,6 +780,11 @@
         var fontSize = pickOne(theme.fontSize, THEME_FONT_SIZES, 'default');
         var fontSizeRadio = document.querySelector('input[name="settingsFontSize"][value="' + fontSize + '"]');
         if (fontSizeRadio) fontSizeRadio.checked = true;
+        var width = theme.contentWidth ?? THEME_DEFAULTS.contentWidth;
+        var widthField = document.getElementById('settingsContentWidth');
+        widthField.disabled = width === 'full';
+        widthField.value = widthField.disabled ? THEME_DEFAULTS.contentWidth : width;
+        document.getElementById('settingsContentWidthFull').checked = widthField.disabled;
 
         updateThemeContrastFeedback();
     }
@@ -794,6 +799,7 @@
             density: pickOne(densityRadio ? densityRadio.value : 'auto', THEME_DENSITIES, 'auto'),
             font: pickOne(document.getElementById('settingsFont')?.value, THEME_FONTS, 'system'),
             fontSize: pickOne(fontSizeRadio ? fontSizeRadio.value : 'default', THEME_FONT_SIZES, 'default'),
+            contentWidth: document.getElementById('settingsContentWidthFull').checked ? 'full' : document.getElementById('settingsContentWidth').valueAsNumber,
             primaryColor: normalizeHexColor(document.getElementById('settingsPrimaryColor').value),
             accentColor: AUTO_STATE.accentColor ? '' : normalizeHexColor(document.getElementById('settingsAccentColor').value),
             sidebarBg: AUTO_STATE.sidebarBg ? '' : normalizeHexColor(document.getElementById('settingsSidebarBg').value),
@@ -1064,6 +1070,13 @@
         radio.addEventListener('change', updateColorPreview);
     });
     document.getElementById('settingsFont')?.addEventListener('change', updateColorPreview);
+    onElement('settingsContentWidthFull', 'change', function() {
+        document.getElementById('settingsContentWidth').disabled = this.checked;
+        updateColorPreview();
+    });
+    onElement('settingsContentWidth', 'input', function() {
+        if (this.validity.valid) updateColorPreview();
+    });
 
     function setLoginColorPair(id, value) {
         var normalized = /^#[0-9a-fA-F]{6}$/.test(value || '') ? normalizeHexColor(value) : '';
@@ -1111,7 +1124,8 @@
     // Reset all colors button — restores defaults (without saving)
     onElement('resetThemeBtn', 'click', function() {
         populateThemeForm(Object.assign({}, THEME_DEFAULTS, {
-            adminTheme: document.getElementById('settingsAdminTheme').value
+            adminTheme: document.getElementById('settingsAdminTheme').value,
+            contentWidth: readThemeFormState().contentWidth
         }));
         document.getElementById('settingsButtonGlow').checked = THEME_DEFAULTS.buttonGlow;
         document.getElementById('settingsButtonRadius').value = THEME_DEFAULTS.buttonRadius;
@@ -1492,6 +1506,10 @@
         root.setAttribute('data-density', pickOne(theme.density, THEME_DENSITIES, 'auto'));
         root.setAttribute('data-font', pickOne(THEME_FONT_ALIASES[theme.font] || theme.font, THEME_FONTS, 'system'));
         root.setAttribute('data-font-size', pickOne(theme.fontSize, THEME_FONT_SIZES, 'default'));
+        var width = theme.contentWidth ?? THEME_DEFAULTS.contentWidth;
+        if (width === 'full' || (Number.isInteger(width) && width >= <?php echo NIBBLY_CONTENT_WIDTH_MIN; ?> && width <= <?php echo NIBBLY_CONTENT_WIDTH_MAX; ?>)) {
+            root.style.setProperty('--nb-list-content-max', width === 'full' ? '100%' : width + 'px');
+        }
 
         var base = HEX_RE.test(theme.primaryColor || '') ? normalizeHexColor(theme.primaryColor) : THEME_DEFAULTS.primaryColor;
         var accent = HEX_RE.test(theme.accentColor || '') ? normalizeHexColor(theme.accentColor) : base;

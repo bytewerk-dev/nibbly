@@ -1306,6 +1306,22 @@ svg.topbar-logo {
     padding: var(--nb-space-6);
 }
 
+.admin-container--overview {
+    box-sizing: content-box;
+    max-width: var(--nb-list-content-max);
+    margin-inline: 0;
+}
+
+.admin-container--mixed {
+    max-width: none;
+}
+
+/* Keep the existing writing canvas when a list opens its editor. */
+.admin-container--mixed > .editor-container,
+#peopleMount > .nb-writing-view {
+    max-width: calc(var(--nb-content-max) - 2 * var(--nb-space-6));
+    margin-inline: auto;
+}
 
 /* Mobile page selectors (shown only on mobile) */
 .mobile-selectors {
@@ -1328,6 +1344,23 @@ svg.topbar-logo {
 
 .page-list-container {
     margin-bottom: var(--nb-space-5);
+}
+
+:where(.admin-container--mixed, #peopleMount) > .page-list-container {
+    max-inline-size: var(--nb-list-content-max);
+}
+
+/* Add the navigation column only while it is beside the content. */
+#pageListContainer { --directory-tree-width: 17rem; }
+@media (width > 70rem) {
+    #pageListContainer:has(> .nb-directory-layout) {
+        max-inline-size: calc(var(--nb-list-content-max) + var(--directory-tree-width) + var(--nb-space-6));
+    }
+}
+@media (width > 760px) {
+    #mediaTab:has(.nb-imgmgr-sidebar:not([hidden])) {
+        max-width: calc(var(--nb-list-content-max) + var(--nb-imgmgr-sidebar-width) + 2px);
+    }
 }
 
 .page-list-header {
@@ -9644,7 +9677,7 @@ button.icon-manager-card__preview,
     stroke-width: 1.5;
 }
 
-@media (max-width: 1120px) {
+@container dashboard (max-width: 1120px) {
     .dashboard-home-grid,
     .dashboard-stat-grid--analytics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -10257,6 +10290,15 @@ button.icon-manager-card__preview,
 .settings-panel .settings-form input[type="number"] {
     max-width: 10rem;
 }
+
+.theme-content-width {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--nb-space-2) var(--nb-space-4);
+}
+.theme-content-width input[type="number"] { width: 7rem; }
+.theme-content-width label { display: inline-flex; align-items: center; gap: var(--nb-space-1-5); margin: 0; }
 
 @media (min-width: 1100px) {
     .settings-panel .form-group-row {
@@ -12687,7 +12729,7 @@ html[data-sidebar="collapsed"][data-theme-preset="pop"] .admin-sidebar .sidebar-
     align-items: center;
     justify-content: flex-end;
     gap: var(--nb-space-2);
-    /* menus.php sets --mf-bleed-left/right to the distance to the edges of .admin-main,
+    /* menus.php sets --mf-bleed-left/right to the distance to the edges of #menusTab,
        so the pinned bar spans the whole content area while the buttons stay aligned */
     margin: var(--nb-space-2) calc(var(--mf-bleed-right, var(--nb-space-6)) * -1) calc(var(--nb-space-6) * -1) calc(var(--mf-bleed-left, var(--nb-space-6)) * -1);
     padding: var(--nb-space-3) var(--mf-bleed-right, var(--nb-space-6)) var(--nb-space-3) var(--mf-bleed-left, var(--nb-space-6));
@@ -13559,7 +13601,7 @@ a.nb-comment-table__title:hover {
 .nl-help code { display: block; margin-top: var(--nb-space-2); overflow-wrap: anywhere; }
 .nl-modal-form { text-align: left; }
 .nl-modal-form textarea.modal-input { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--nb-text-sm); }
-@media (max-width: 1100px) {
+@container dashboard (max-width: 1100px) {
     .nl-editor { grid-template-columns: minmax(0, 1fr); }
     .nl-preview { position: static; }
 }
@@ -13571,7 +13613,7 @@ a.nb-comment-table__title:hover {
 /* A hint between label and field explains the field: close to the label, a step above the control */
 .nl .form-group > label + .form-hint { margin: 0 0 var(--nb-space-2); }
 /* Rubric navigation shares the dashboard token system. */
-.nb-directory-layout { display:grid; grid-template-columns:minmax(12rem,17rem) minmax(0,1fr); gap:var(--nb-space-6); }
+.nb-directory-layout { display:grid; grid-template-columns:minmax(12rem,var(--directory-tree-width)) minmax(0,1fr); gap:var(--nb-space-6); }
 .nb-directory-tree { --directory-available-height:calc(100dvh - var(--nb-topbar-h) - var(--nb-space-6) - var(--nb-space-4)); align-self:start; position:sticky; top:calc(var(--nb-topbar-h) + var(--nb-space-6)); height:var(--directory-available-height); overflow:auto; padding:var(--nb-space-2); border:1px solid var(--nb-border); border-radius:var(--nb-radius-md); }
 .nb-directory-tree h3 { margin:0 0 var(--nb-space-2); font-size:var(--nb-text-sm); }
 .nb-directory-tree button { font:inherit; font-size:var(--nb-text-sm); color:inherit; background:transparent; border:0; text-align:left; padding:var(--nb-space-1); line-height:1.35; cursor:pointer; border-radius:var(--nb-radius-sm); }

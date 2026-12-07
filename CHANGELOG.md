@@ -9,6 +9,14 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Design lets administrators set the dashboard content width to any whole number from 800 to 1400 px or choose Full Width. The default is 1200 px. Overview pages align to the left, and Pages and Media Library allow extra room for their navigation columns.
+
+### Changed
+
+- English dashboard navigation and corresponding page titles use consistent title case, including Media Library, Post Settings and System Status.
+
 ## [2.17.3] — 2026-12-07
 
 ### Added

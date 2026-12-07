@@ -12,6 +12,12 @@
 
 const NIBBLY_THEME_PRESETS = ['soft', 'classic', 'paper', 'studio', 'console', 'pop'];
 const NIBBLY_THEME_DEFAULT_PRESET = 'pop';
+const NIBBLY_CONTENT_WIDTH_MIN = 800;
+const NIBBLY_CONTENT_WIDTH_MAX = 1400;
+
+function nibblyValidContentWidth($width): bool {
+    return $width === 'full' || (is_int($width) && $width >= NIBBLY_CONTENT_WIDTH_MIN && $width <= NIBBLY_CONTENT_WIDTH_MAX);
+}
 
 /** Theme of a new installation: Pop with its own colours, font and radius. */
 function nibblyThemeDefaults(): array {
@@ -21,6 +27,7 @@ function nibblyThemeDefaults(): array {
         'density' => 'auto',
         'font' => 'atkinson',
         'fontSize' => 'default',
+        'contentWidth' => 1200,
         'primaryColor' => '#3d8ee9',
         'accentColor' => '',
         'sidebarBg' => '',
@@ -57,7 +64,10 @@ function nibblyThemeDefaultsFor($saved): array {
 
 /** A stored theme merged over the defaults that apply to it. */
 function nibblyThemeSettings($saved): array {
-    return array_replace(nibblyThemeDefaultsFor($saved), is_array($saved) ? $saved : []);
+    $defaults = nibblyThemeDefaultsFor($saved);
+    $theme = array_replace($defaults, is_array($saved) ? $saved : []);
+    if (!nibblyValidContentWidth($theme['contentWidth'])) $theme['contentWidth'] = $defaults['contentWidth'];
+    return $theme;
 }
 
 /** A valid preset name, else the default one. */
@@ -96,6 +106,7 @@ function nibblyThemeServerStyle(array $theme): string {
     ?>
     <style id="nb-theme-server">
     :root {
+        --nb-list-content-max: <?php echo $_t['contentWidth'] === 'full' ? '100%' : $_t['contentWidth'] . 'px'; ?>;
         --nb-base: <?php echo $_pcLight; ?>;
         --nb-accent-base: <?php echo $_acLight; ?>;
 <?php foreach ($_semantic as $_semVar => $_semHex): ?>

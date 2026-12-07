@@ -189,6 +189,7 @@
     --nb-sidebar-w: 12.5rem;    /* 200px */
     --nb-topbar-h: 3.0625rem;   /* 49px */
     --nb-content-max: 100rem;   /* 1600px at 16px root */
+    --nb-list-content-max: 1200px; /* Dashboard content width before the saved theme is applied */
 
     /* Group dividers (settings groups, sidebar foot, save bars): solid by
        default, Console switches them to dashed */

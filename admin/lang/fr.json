@@ -217,6 +217,8 @@
     "settings.font_size_default": "Standard",
     "settings.font_size_large": "Grande",
     "settings.font_geist_mono": "Geist Mono",
+    "settings.content_width": "Largeur du contenu (px)",
+    "settings.content_width_hint": "Saisissez une valeur entre 800 et 1400 px. L’arborescence des pages et les dossiers de la médiathèque disposent de leur propre colonne.",
     "settings.density": "Densité",
     "settings.density_hint": "« Automatique » suit la largeur de la fenêtre : compact sur petit écran, plus aéré sur grand écran.",
     "settings.density_auto": "Automatique",

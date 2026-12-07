@@ -490,7 +490,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php endif; ?>
 
     <!-- Content Tab -->
-    <div class="admin-container" id="contentTab" style="display: none;">
+    <div class="admin-container admin-container--mixed" id="contentTab" style="display: none;">
         <!-- Mobile Page Selector (hidden on desktop) -->
         <div class="mobile-selectors" id="mobileSelectors" hidden>
             <select id="langSelectMobile" class="topbar-select" onchange="syncSelect('langSelect', this.value)">
@@ -628,7 +628,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
 
     <!-- Events Tab — list view -->
-    <div class="admin-container" id="eventsTab" style="display: none;">
+    <div class="admin-container admin-container--mixed" id="eventsTab" style="display: none;">
         <div class="page-list-container" id="eventsListView">
             <div class="page-list-header">
                 <div class="page-list-header-left">
@@ -722,7 +722,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
 
     <!-- News Tab -->
-    <div class="admin-container" id="newsTab" style="display: none;">
+    <div class="admin-container admin-container--mixed" id="newsTab" style="display: none;">
         <!-- News List -->
         <div class="page-list-container" id="newsListContainer">
             <div class="page-list-header">
@@ -841,7 +841,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
 
     <!-- Mails Tab -->
-    <div class="admin-container" id="mailsTab" style="display: none;">
+    <div class="admin-container admin-container--overview" id="mailsTab" style="display: none;">
         <!-- List view -->
         <div class="page-list-container" id="mailsListView">
             <div class="info-banner info-banner--warning mail-config-banner" id="mailConfigBanner" hidden>
@@ -930,7 +930,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
     <?php if (!empty($dashboardModules['comments'])): ?>
     <!-- Comments Tab -->
-    <div class="admin-container" id="commentsTab" style="display: none;">
+    <div class="admin-container admin-container--overview" id="commentsTab" style="display: none;">
         <div class="page-list-container" id="commentsListView">
             <div class="page-list-header page-list-header--mails">
                 <div class="page-list-header-left">
@@ -958,7 +958,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
     <?php if ($isAdminUser): ?>
     <!-- Media Library Tab -->
-    <div class="admin-container" id="mediaTab" style="display: none;">
+    <div class="admin-container admin-container--overview" id="mediaTab" style="display: none;">
         <div class="page-list-container media-library-page">
             <div class="page-list-header">
                 <div class="page-list-header-left">
@@ -971,7 +971,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php endif; ?>
 
     <!-- Dashboard Home Tab -->
-    <div class="admin-container" id="homeTab">
+    <div class="admin-container admin-container--overview" id="homeTab">
         <div class="dashboard-home">
             <div class="page-list-header">
                 <div class="page-list-header-left">
@@ -1309,18 +1309,18 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
 
     <?php if (!empty($dashboardModules['people'])): ?>
-    <div class="admin-container" id="peopleTab" style="display:none"><div id="peopleMount"></div></div>
+    <div class="admin-container admin-container--mixed" id="peopleTab" style="display:none"><div id="peopleMount"></div></div>
     <?php endif; ?>
 
     <?php if (!empty($dashboardModules['newsletter'])): ?>
     <!-- Newsletter: rendered by dashboard/scripts/newsletter.php -->
-    <div class="admin-container" id="newsletterTab" style="display:none"><div id="newsletterMount"></div></div>
+    <div class="admin-container admin-container--overview" id="newsletterTab" style="display:none"><div id="newsletterMount"></div></div>
     <?php endif; ?>
 
     <?php if ($isAdminUser): ?>
     <!-- Icon Manager Tab -->
     <?php if ($isAdminUser && !empty($dashboardModules['menus'])): ?>
-    <div class="admin-container" id="menusTab" style="display: none;">
+    <div class="admin-container admin-container--overview" id="menusTab" style="display: none;">
         <div class="page-list-header mf-header">
             <div class="page-list-header-left">
                 <h2><?php echo t('menus.title'); ?></h2>
@@ -1356,7 +1356,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     </div>
     <?php endif; ?>
 
-    <div class="admin-container" id="iconsTab" style="display: none;">
+    <div class="admin-container admin-container--overview" id="iconsTab" style="display: none;">
         <div class="page-list-container">
             <div class="page-list-header">
                 <div class="page-list-header-left">
@@ -1679,6 +1679,15 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 <label><input type="radio" name="settingsFontSize" value="large"><span><?php echo t('settings.font_size_large'); ?></span></label>
                             </div>
                             <small class="form-hint"><?php echo t('settings.font_size_hint'); ?></small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="settingsContentWidth"><?php echo t('settings.content_width'); ?></label>
+                            <div class="theme-content-width">
+                                <input type="number" id="settingsContentWidth" min="<?php echo NIBBLY_CONTENT_WIDTH_MIN; ?>" max="<?php echo NIBBLY_CONTENT_WIDTH_MAX; ?>" required aria-describedby="settingsContentWidthHint">
+                                <label><input type="checkbox" id="settingsContentWidthFull"> <?php echo t('option.full_width'); ?></label>
+                            </div>
+                            <small class="form-hint" id="settingsContentWidthHint"><?php echo t('settings.content_width_hint'); ?></small>
                         </div>
                     </fieldset>
 
