@@ -7,7 +7,7 @@ function nibblyAiModelCatalog(): array {
 function nibblyAiCatalogImageModel(string $provider, string $model): string {
     $entry = nibblyAiModelCatalog()[$provider];
     $model = $entry['imageAliases'][$model] ?? $model;
-    if ($provider === 'openrouter') return $model; // Live/custom image models are valid beyond the fallback presets.
+    if ($provider === 'openrouter' || ($provider === 'kie' && $model !== '')) return $model;
     $valid = array_column($entry['images'], 'value');
     return in_array($model, $valid, true) ? $model : ($valid[0] ?? '');
 }

@@ -22,6 +22,7 @@
  */
 
 require_once __DIR__ . '/agent/net.php';
+require_once __DIR__ . '/kie-schema.php';
 
 const NIBBLY_AI_IMAGE_SERVICE_IDS = ['openai-compatible', 'openrouter', 'kie', 'fal', 'comet', 'custom'];
 const NIBBLY_AI_IMAGE_RESERVED_PARAMS = ['prompt', 'model', 'n', 'contents', 'messages', 'input', 'image', 'images', 'image_urls', 'num_images'];
@@ -41,12 +42,18 @@ function nibblyAiImageServicesForUi(): array {
     foreach (nibblyAiImageServiceRegistry()['services'] as $id => $entry) {
         $models = [];
         foreach ((array)($entry['models'] ?? []) as $model) {
-            $models[] = [
+            $item = [
                 'id' => (string)$model['id'], 'label' => (string)($model['label'] ?? $model['id']),
                 'verified' => $model['verified'] ?? false, 'note' => (string)($model['note'] ?? ''),
                 'aspects' => (array)($model['aspects'] ?? []), 'resolutions' => (array)($model['resolutions'] ?? []),
                 'references' => !empty($model['references']), 'price' => $model['price'] ?? null,
+                'maxReferences' => (int)($model['references']['max'] ?? 0),
             ];
+            if (!empty($model['kie']['editModel'])) {
+                $item['textModel'] = $model['kie']['model'];
+                $item['editModel'] = $model['kie']['editModel'];
+            }
+            $models[] = $item;
         }
         $services[$id] = [
             'label' => (string)$entry['label'], 'adapter' => (string)$entry['adapter'], 'catalogModels' => !empty($entry['catalogModels']),
@@ -105,6 +112,19 @@ function nibblyAiImageModelSpec(string $serviceId, string $model): array {
     $service = nibblyAiImageServiceRegistry()['services'][$serviceId] ?? [];
     foreach ((array)($service['models'] ?? []) as $entry) {
         if (strtolower((string)$entry['id']) === strtolower($model)) return $entry + ['known' => true];
+    }
+    if ($serviceId === 'kie') {
+        $profiles = $service['taskProfiles'] + nibblyAiKieDiscoveredSpecs();
+        if (isset($profiles[$model])) {
+            $spec = $profiles[$model];
+            $edit = nibblyAiKieEditVariant($model, $service);
+            if ($edit !== '' && !empty($profiles[$edit]['references'])) {
+                $spec['kie']['editModel'] = $edit;
+                $spec['editSpec'] = $profiles[$edit];
+                $spec['references'] = $profiles[$edit]['references'];
+            }
+            return $spec + ['known' => true];
+        }
     }
     return (array)($service['defaults'] ?? []) + ['known' => false];
 }
@@ -320,7 +340,7 @@ function nibblyAiImagePriceKey(string $serviceId, string $model): string {
 }
 
 /** Steps of the resolution and quality tables a price entry may carry. */
-const NIBBLY_AI_IMAGE_PRICE_RESOLUTIONS = ['0.5K', '1K', '2K', '4K'];
+const NIBBLY_AI_IMAGE_PRICE_RESOLUTIONS = ['0.5K', '1K', '2K', '3K', '4K'];
 const NIBBLY_AI_IMAGE_PRICE_QUALITIES = ['auto', 'low', 'medium', 'high'];
 
 /** A price in its own currency as euro cents. */
@@ -445,8 +465,9 @@ function nibblyAiImageNearestAspect(string $ratio, array $supported): string {
 /** The resolution step ("1K", "2K", "4K") for a long-edge scale, limited to what the model offers. */
 function nibblyAiImageResolutionFor($scale, array $offered): string {
     $wanted = nibblyAiKieResolution($scale ?? 2048);
+    if ((int)$scale === 3072 && in_array('3K', $offered, true)) return '3K';
     if (!$offered || in_array($wanted, $offered, true)) return $wanted;
-    $order = ['0.5K' => 0, '1K' => 1, '2K' => 2, '4K' => 3];
+    $order = ['0.5K' => 0, '1K' => 1, '2K' => 2, '3K' => 3, '4K' => 4];
     $best = (string)$offered[0];
     foreach ($offered as $candidate) {
         if (($order[$candidate] ?? 9) <= ($order[$wanted] ?? 0) && ($order[$candidate] ?? 0) >= ($order[$best] ?? 0)) $best = (string)$candidate;
@@ -533,10 +554,10 @@ function nibblyAiImageFetchBinary(array $img, string $source): string {
 }
 
 // ---------------------------------------------------------------------------
-// Live model lists (fal.ai, Comet API)
+// Live model lists (Kie.ai, fal.ai, Comet API)
 // ---------------------------------------------------------------------------
 
-const NIBBLY_AI_IMAGE_LIVE_SERVICES = ['fal', 'comet'];
+const NIBBLY_AI_IMAGE_LIVE_SERVICES = ['fal', 'comet', 'kie'];
 const NIBBLY_AI_IMAGE_LIVE_TTL = 86400;
 
 function nibblyAiImageModelsCachePath(): string {
@@ -552,23 +573,39 @@ function nibblyAiImageModelsCachePath(): string {
  * @return array{service:string,models:array<int,array{id:string,label:string}>,fetchedAt:int,cached:bool}
  * @throws RuntimeException
  */
-function nibblyAiImageLiveModels(array $settings, string $service, bool $refresh = false): array {
+function nibblyAiImageLiveModels(array $settings, string $service, bool $refresh = false, ?bool $inherit = null): array {
     if (!in_array($service, NIBBLY_AI_IMAGE_LIVE_SERVICES, true)) throw new RuntimeException('This image service has no model list.');
+    $kieKey = '';
+    if ($service === 'kie') {
+        $kieKey = nibblyAiImageChatKey($settings, 'kie');
+        $inherit ??= nibblyAiImageServiceConfig($settings)['provider'] === 'inherit' && nibblyAiIsKieSettings($settings);
+        if (!$inherit) $kieKey = trim((string)($settings['imageServices']['kie']['apiKey'] ?? '')) ?: $kieKey;
+        if ($kieKey === '') throw new RuntimeException('Save the Kie.ai API key to load its image models.');
+    }
     $path = nibblyAiImageModelsCachePath();
     $cache = is_file($path) ? json_decode((string)file_get_contents($path), true) : [];
+    if (!is_array($cache)) $cache = [];
     $entry = is_array($cache[$service] ?? null) ? $cache[$service] : null;
-    $fresh = $entry !== null && (time() - (int)($entry['fetchedAt'] ?? 0)) < NIBBLY_AI_IMAGE_LIVE_TTL && is_array($entry['models'] ?? null);
+    if ($service === 'kie' && ($entry['version'] ?? 0) !== 2) $entry = null;
+    $ttl = !empty($entry['partial']) ? 60 : NIBBLY_AI_IMAGE_LIVE_TTL;
+    $fresh = $entry !== null && (time() - (int)($entry['fetchedAt'] ?? 0)) < $ttl && is_array($entry['models'] ?? null);
     if ($fresh && !$refresh) return ['service' => $service, 'models' => $entry['models'], 'fetchedAt' => (int)$entry['fetchedAt'], 'cached' => true];
+    $partial = false;
     try {
-        $models = $service === 'fal' ? nibblyAiImageLiveFal($settings) : nibblyAiImageLiveComet();
+        $models = match ($service) {
+            'fal' => nibblyAiImageLiveFal($settings),
+            'kie' => nibblyAiImageLiveKie($kieKey, $partial, $cache),
+            'comet' => nibblyAiImageLiveComet(),
+        };
     } catch (RuntimeException $e) {
-        if ($entry !== null && is_array($entry['models'] ?? null)) return ['service' => $service, 'models' => $entry['models'], 'fetchedAt' => (int)($entry['fetchedAt'] ?? 0), 'cached' => true];
+        if ($entry !== null && is_array($entry['models'] ?? null)) return ['service' => $service, 'models' => $entry['models'], 'fetchedAt' => (int)($entry['fetchedAt'] ?? 0), 'cached' => true, 'refreshError' => $e->getMessage()];
         throw $e;
     }
-    $cache = is_array($cache) ? $cache : [];
-    $cache[$service] = ['fetchedAt' => time(), 'models' => $models];
-    nibblyJsonAtomicWrite($path, $cache);
-    return ['service' => $service, 'models' => $models, 'fetchedAt' => $cache[$service]['fetchedAt'], 'cached' => false];
+    $entry = ['fetchedAt' => time(), 'models' => $models];
+    if ($service === 'kie') $entry['version'] = 2;
+    if ($partial) $entry['partial'] = true;
+    nibblyJsonUpdate($path, static function (&$cache) use ($service, $entry) { $cache[$service] = $entry; });
+    return ['service' => $service, 'cached' => false] + $entry;
 }
 
 /** GET a JSON list from a service's public API through the hardened fetch (public hosts, size and type limits). */
@@ -592,7 +629,178 @@ function nibblyAiImageLiveGet(string $url, array $headers = []): array {
 function nibblyAiImageLiveBase(string $service): string {
     $test = nibblyNetTestConfig();
     if ($test !== null && isset($test['raw']['imageListBases'][$service])) return rtrim((string)$test['raw']['imageListBases'][$service], '/');
-    return $service === 'fal' ? 'https://api.fal.ai' : 'https://api.cometapi.com';
+    return match ($service) {
+        'kie' => 'https://api.kie.ai',
+        'fal' => 'https://api.fal.ai',
+        'comet' => 'https://api.cometapi.com',
+    };
+}
+
+/** Only adapters for the standard createTask image endpoint can be used by the generator. */
+function nibblyAiKieImageSchemaSpec(string $id, array $openapi, bool $editOnly = false): ?array {
+    $op = $openapi['paths']['/api/v1/jobs/createTask']['post'] ?? [];
+    $body = nibblyAiKieRequestFields($op, $openapi);
+    $input = nibblyAiKieSchemaNode($body['input'] ?? [], $openapi);
+    $model = nibblyAiKieSchemaNode($body['model'] ?? [], $openapi);
+    $fields = [];
+    foreach ($input['properties'] ?? [] as $field => $schema) {
+        $fields[$field] = nibblyAiKieSchemaNode($schema, $openapi);
+    }
+    if (!empty($op['deprecated']) || !in_array($id, $model['enum'] ?? [$model['const'] ?? null], true)
+        || ($fields['prompt']['type'] ?? '') !== 'string') return null;
+    $spec = [];
+    $handled = ['prompt'];
+    foreach (['input_urls', 'image_urls', 'image_input', 'reference_image_urls', 'image_url'] as $field) {
+        $urls = $fields[$field] ?? [];
+        if ($editOnly && $field === 'image_url' && ($urls['type'] ?? '') === 'string') {
+            $spec['references'] = ['param' => $field, 'max' => 1, 'scalar' => true, 'transport' => 'url'];
+            $handled[] = $field;
+            break;
+        }
+        if (($urls['type'] ?? '') === 'array' && ($urls['items']['format'] ?? '') === 'uri'
+            && ($editOnly || !in_array($field, $input['required'] ?? [], true))) {
+            $spec['references'] = ['param' => $field, 'max' => max(1, (int)($urls['maxItems'] ?? 1)), 'transport' => 'url'];
+            if (($urls['minItems'] ?? 0) > 1) $spec['references']['min'] = (int)$urls['minItems'];
+            $handled[] = $field;
+            break;
+        }
+    }
+    if ($editOnly) {
+        if (empty($spec['references'])) return null;
+        $spec['requiresReference'] = true;
+    }
+    foreach (['aspect_ratio', 'image_size'] as $field) {
+        $choices = (array)($fields[$field]['enum'] ?? []);
+        $ratios = preg_grep('/^[1-9][0-9]?:[1-9][0-9]?$/D', $choices);
+        if (!$ratios) continue;
+        $spec += ['aspectParam' => $field, 'aspects' => array_values($ratios), 'aspectAuto' => in_array('auto', $choices, true)];
+        $handled[] = $field;
+        break;
+    }
+    foreach (['resolution', 'image_resolution', 'size'] as $field) {
+        $steps = preg_grep('/^[1-4]k$/iD', (array)($fields[$field]['enum'] ?? []));
+        if (!$steps) continue;
+        $map = array_combine(array_map('strtoupper', $steps), $steps);
+        $spec += ['resolutionParam' => $field, 'resolutions' => array_keys($map), 'resolutionMap' => $map];
+        $handled[] = $field;
+        break;
+    }
+    $formats = array_values(array_intersect((array)($fields['output_format']['enum'] ?? []), ['png', 'webp', 'jpeg', 'jpg']));
+    if ($formats) {
+        $spec += ['formatParam' => 'output_format', 'formats' => $formats];
+        if (in_array('jpg', $formats, true)) $spec['formatAliases'] = ['jpeg' => 'jpg'];
+        $handled[] = 'output_format';
+    }
+    $quality = (array)($fields['quality']['enum'] ?? []);
+    if ($quality && in_array('medium', $quality, true)) {
+        $spec['qualities'] = array_values(array_intersect(['auto', 'low', 'medium', 'high'], $quality));
+        $handled[] = 'quality';
+    }
+    // Seedream uses named quality tiers for resolution.
+    if (in_array($id, ['seedream/4.5-text-to-image', 'seedream/4.5-edit', 'seedream/5-lite-text-to-image', 'seedream/5-lite-image-to-image'], true) && in_array('high', $quality, true)) {
+        $map = str_starts_with($id, 'seedream/5-lite-')
+            ? ['2K' => 'basic', '3K' => 'high', '4K' => 'ultra'] : ['2K' => 'basic', '4K' => 'high'];
+        $spec += ['resolutionParam' => 'quality', 'resolutions' => array_keys($map), 'resolutionMap' => $map];
+        $handled[] = 'quality';
+    }
+    if (array_diff($input['required'] ?? [], $handled)) return null;
+    return $spec;
+}
+
+function nibblyAiKieDiscoveredSpecs(): array {
+    $path = nibblyAiImageModelsCachePath();
+    $cache = is_file($path) ? json_decode((string)file_get_contents($path), true) : [];
+    return (array)($cache['kieImageSpecsV2'] ?? []);
+}
+
+/** Match Kie's separate operations. Callers verify the candidate in the catalog or its schema profiles. */
+function nibblyAiKieEditVariant(string $id, array $registry): string {
+    if (isset($registry['editVariants'][$id])) return $registry['editVariants'][$id];
+    return str_ends_with($id, 'text-to-image') ? substr($id, 0, -strlen('text-to-image')) . 'image-to-image' : '';
+}
+
+function nibblyAiImageLiveKie(string $key, bool &$partial, array $cache): array {
+    $headers = ['Authorization: Bearer ' . $key];
+    $base = nibblyAiImageLiveBase('kie') . '/api/v1/models';
+    $catalog = nibblyAiImageLiveGet($base, $headers);
+    if (($catalog['code'] ?? null) !== 200 || !is_array($catalog['data']['models'] ?? null)) throw new RuntimeException('Kie.ai did not return an image catalog.');
+    $registry = nibblyAiImageServiceRegistry()['services']['kie'];
+    $registered = array_column($registry['models'], null, 'id');
+    $profiles = $registry['taskProfiles'] + ($cache['kieImageSpecsV2'] ?? []);
+    $checked = $cache['kieSchemaCheckedAt'] ?? [];
+    $now = time();
+    $discovered = [];
+    $operations = [];
+    $parents = [];
+    $rows = [];
+    foreach ($catalog['data']['models'] as $row) {
+        $id = $row['model'] ?? '';
+        $types = (array)($row['taskType'] ?? []);
+        $text = in_array('Text to Image', $types, true);
+        $edit = in_array('Image to Image', $types, true);
+        if (!is_string($id) || !preg_match('~^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*$~D', $id) || strlen($id) > 120
+            || (!$text && !$edit) || in_array('Image to Video', $types, true) || !empty($row['deprecated'])) continue;
+        // A catalog can advertise the two tasks in separate rows for the same model.
+        $rows[$id] ??= $row;
+        $rows[$id]['taskType'] = array_unique(array_merge((array)$rows[$id]['taskType'], $types));
+    }
+    $deadline = microtime(true) + 8;
+    foreach ($rows as $id => $row) {
+        $text = in_array('Text to Image', $row['taskType'], true);
+        $edit = in_array('Image to Image', $row['taskType'], true);
+        $model = nibblyAiNormalizeKieImageModel($id);
+        $entry = $registered[$model] ?? null;
+        if ($entry && !in_array($id, [$entry['kie']['model'] ?? $model, $entry['kie']['editModel'] ?? null], true)) continue;
+        if (!$entry && !array_key_exists($id, $registry['taskProfiles']) && ($checked[$id] ?? 0) <= $now - NIBBLY_AI_IMAGE_LIVE_TTL) {
+            if (microtime(true) < $deadline) {
+                try {
+                    $schema = nibblyAiKieModelSchema($base, $id, $headers);
+                    $discovered[$id] = $profiles[$id] = nibblyAiKieImageSchemaSpec($id, $schema, !$text);
+                    $checked[$id] = $now;
+                } catch (RuntimeException $error) {
+                    $partial = true;
+                }
+            } else {
+                $partial = true;
+            }
+        }
+        if (!$entry && !isset($profiles[$id])) continue;
+        $spec = $entry ?? $profiles[$id];
+        if (!empty($spec['requiresReference'])) $text = false;
+        $refs = (array)($spec['references'] ?? []);
+        if (!$text && !$refs) continue;
+        if ($text) {
+            $editId = $entry['kie']['editModel'] ?? nibblyAiKieEditVariant($id, $registry);
+            if ($editId !== '') $parents[$editId] = $model;
+        }
+        $vendor = mb_substr(trim(strip_tags((string)($row['provider'] ?? ''))), 0, 60);
+        $label = mb_substr(trim(strip_tags((string)($row['title'] ?? ''))), 0, 120);
+        $operations[$id] = ['model' => $model, 'label' => $label ?: $id, 'vendor' => $vendor ?: 'Kie.ai',
+            'text' => $text, 'edit' => $edit && !empty($refs), 'references' => $refs, 'resolutions' => $spec['resolutions'] ?? []];
+    }
+    // Keep the saved family ID while presenting the label for the applicable operation.
+    $models = [];
+    foreach ($operations as $id => $op) {
+        $model = $parents[$id] ?? $op['model'];
+        $models[$model] ??= ['id' => $model, 'label' => $op['label'], 'vendor' => $op['vendor'],
+            'textLabel' => null, 'editLabel' => null, 'resolutions' => $op['resolutions']];
+        if ($op['text']) {
+            $models[$model]['textLabel'] = $models[$model]['label'] = $op['label'];
+            $models[$model]['resolutions'] = $op['resolutions'];
+        }
+        if ($op['edit']) {
+            $models[$model]['editLabel'] = $op['label'];
+            $models[$model]['minReferences'] = (int)($op['references']['min'] ?? 1);
+            $models[$model]['maxReferences'] = (int)$op['references']['max'];
+            $models[$model]['editResolutions'] = $op['resolutions'];
+        }
+    }
+    if (!$models) throw new RuntimeException('Kie.ai returned no compatible image models.');
+    if ($discovered && !nibblyJsonUpdate(nibblyAiImageModelsCachePath(), static function (&$cache) use ($discovered, $now) {
+        $cache['kieImageSpecsV2'] = $discovered + ($cache['kieImageSpecsV2'] ?? []);
+        $cache['kieSchemaCheckedAt'] = array_fill_keys(array_keys($discovered), $now) + ($cache['kieSchemaCheckedAt'] ?? []);
+    })) throw new RuntimeException('Could not save the image model parameters.');
+    return nibblyAiImageLiveSorted($models);
 }
 
 function nibblyAiImageLiveFal(array $settings): array {

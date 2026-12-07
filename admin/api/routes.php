@@ -107,6 +107,8 @@ return [
     'page-tools-review' => 'page-tools',
     'ai-generate-seo' => 'ai',
     'ai-openrouter-models' => 'ai',
+    'ai-kie-models' => 'ai',
+    'ai-kie-model-tools' => 'ai',
     'ai-image-models' => 'ai',
     'ai-list-models' => 'ai',
     'ai-content-audit' => 'ai',

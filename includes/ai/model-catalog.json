@@ -137,7 +137,7 @@
             "text": true,
             "images": true,
             "stream": false,
-            "toolCalling": false,
+            "toolCalling": "per_model",
             "persistentTasks": true
         },
         "imageAliases": {

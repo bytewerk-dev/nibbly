@@ -734,6 +734,9 @@ if (trim($_footerSummaryHtml) === '') {
             ];
         }
     }
+    if ($_aiAgentConfig === null && !empty($_aiPublicSettings['agent']['enabled']) && ($_aiPublicSettings['agent']['classicMode'] ?? true) === false) {
+        $_aiCopilotAvailable = false;
+    }
     ?>
     <link rel="stylesheet" href="<?php echo $_v('css/nibbly-admin-tokens.css'); ?>">
     <link rel="stylesheet" href="<?php echo $_v('css/image-manager.css'); ?>">

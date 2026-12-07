@@ -11,6 +11,14 @@ from support import ROOT, Site
 with tempfile.TemporaryDirectory(prefix="nibbly-browser-review-") as folder:
     site = Site(folder).start()
     script = sys.argv[1] if len(sys.argv) > 1 else 'browser-check.js'
+    if script == 'dashboard-feedback-check.js':
+        (site.root / 'content/settings.json').write_text(json.dumps({
+            'modules': {'ai': True}, 'email': {'method': 'smtp', 'smtpHost': 'smtp.example.invalid', 'recipientEmail': 'inbox@example.invalid'}
+        }))
+        (site.root / 'content/ai-settings.json').write_text(json.dumps({
+            'enabled': True, 'provider': 'openai-compatible', 'allowLocalProvider': True,
+            'providerCredentials': {'openai-compatible': {'apiKey': 'fixture', 'baseUrl': 'http://127.0.0.1:9'}}
+        }))
     if script == 'icon-placement-check.js':
         (site.root / 'en').mkdir(exist_ok=True)
         (site.root / 'en/placements.php').write_text("""<?php

@@ -6837,7 +6837,10 @@ input.color-hex-input,
     font-size: 0.8125rem;
     z-index: var(--nb-z-toast);
     animation: nb-slide-in-right var(--nb-duration-normal) var(--nb-ease);
-    max-width: 380px;
+    max-width: min(380px, calc(100vw - 2 * var(--nb-space-5)));
+    max-height: calc(100dvh - 56px - 2 * var(--nb-space-4) - var(--nb-copilot-toggle-size, 0px) - var(--nb-copilot-inset, 0px));
+    overflow-y: auto;
+    overflow-wrap: anywhere;
 }
 
 .toast::before {
@@ -10426,8 +10429,19 @@ button.icon-manager-card__preview,
     margin-right: auto;
 }
 
-.settings-actions .settings-test-result {
+.settings-actions > .settings-test-result {
     margin-top: 0;
+    min-width: 0;
+    max-height: 35vh;
+    overflow: auto;
+    order: 11;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* Keep inline feedback clear of the floating assistant at the right edge. */
+body:has(> .nb-copilot:not([hidden], .nb-copilot--embedded)) .settings-actions {
+    padding-right: calc(var(--nb-copilot-toggle-size) + var(--nb-copilot-inset));
 }
 
 /* --- List rows: one height, everything centred, actions on hover and focus --- */

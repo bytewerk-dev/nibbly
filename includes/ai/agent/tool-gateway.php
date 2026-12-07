@@ -34,8 +34,14 @@ function nibblyAiProviderKey(array $settings): string {
     return 'openai-compatible';
 }
 
+function nibblyAiToolStatus(array $settings, ?string $model = null): string {
+    $capability = nibblyAiModelCatalog()[nibblyAiProviderKey($settings)]['capabilities']['toolCalling'] ?? false;
+    if ($capability === 'per_model') return nibblyAiKieToolStatus($settings, $model ?? (string)($settings['chatModel'] ?? ''));
+    return $capability === true ? 'ready' : 'no_tools';
+}
+
 function nibblyAiSupportsToolCalling(array $settings): bool {
-    return !empty(nibblyAiModelCatalog()[nibblyAiProviderKey($settings)]['capabilities']['toolCalling']);
+    return nibblyAiToolStatus($settings) === 'ready';
 }
 
 // ---------------------------------------------------------------------------
@@ -624,6 +630,43 @@ function nibblyAiChatWithTools(array $messages, array $tools, array $options = [
     return nibblyAiWithRequest(fn() => nibblyAiChatWithToolsExecute($messages, $tools, $options), $options['_requestId'] ?? null);
 }
 
+/** Send one tool turn to the exact Kie endpoint that advertised these functions. */
+function nibblyAgentKieTurn(array $settings, array $messages, array $tools, string $model, int $maxOutput, float $temperature, array $plan): array {
+    $path = nibblyAiKieChatPath($model);
+    [$url, $headers] = nibblyAiKieChatTarget($settings, $path);
+    if ($path === '/claude/v1/messages') {
+        $body = nibblyAgentAnthropicBody($messages, $tools, $model, $maxOutput, $temperature);
+        unset($body['temperature'], $body['tool_choice']);
+        $body['stream'] = false;
+        return nibblyAgentParseAnthropicResponse(nibblyAiKieChatPost($settings, $url, $headers, $body));
+    }
+    if (str_ends_with($path, '/chat/completions')) {
+        $body = nibblyAgentOpenAiBody($messages, $tools, $model, $maxOutput, $temperature);
+        return nibblyAgentParseOpenAiResponse(nibblyAiKieChatPost($settings, $url, $headers, nibblyAiApplyReasoning($body, $plan, 'chat')));
+    }
+    $body = nibblyAgentResponsesBody($messages, $tools, $model, $maxOutput, $temperature);
+    unset($body['temperature'], $body['include']);
+    if (isset($body['instructions'])) {
+        array_unshift($body['input'], ['role' => 'system', 'content' => $body['instructions']]);
+        unset($body['instructions']);
+    }
+    foreach ($body['input'] as &$item) {
+        if (isset($item['role']) && is_string($item['content'])) {
+            $item['content'] = [['type' => $item['role'] === 'assistant' ? 'output_text' : 'input_text', 'text' => $item['content']]];
+        }
+    }
+    unset($item);
+    if ($path === '/codex/v1/responses') $body['reasoning'] = ['effort' => 'low'];
+    if ($path === '/grok/v1/responses') $body['text'] = nibblyAiKieGrokTextFormat();
+    $response = nibblyAiKieChatPost($settings, $url, $headers, nibblyAiApplyReasoning($body, $plan, 'responses'));
+    $parsed = nibblyAgentParseResponsesResponse($response);
+    if ($path === '/grok/v1/responses') {
+        $reply = json_decode($parsed['text'], true);
+        if (is_string($reply['answer'] ?? null)) $parsed['text'] = $reply['answer'];
+    }
+    return $parsed;
+}
+
 function nibblyAiChatWithToolsExecute(array $messages, array $tools, array $options): array {
     $settings = nibblyAiLoadSettings(false);
     nibblyAiEnsureEnabled($settings);
@@ -631,8 +674,9 @@ function nibblyAiChatWithToolsExecute(array $messages, array $tools, array $opti
     if ($feature !== '') {
         nibblyAiEnsureFeature($settings, $feature);
     }
-    if (!nibblyAiSupportsToolCalling($settings)) {
-        throw new RuntimeException('The configured AI provider does not support tool calling.');
+    $model = trim((string)($options['model'] ?? '')) ?: (string)$settings['chatModel'];
+    if (nibblyAiToolStatus($settings, $model) !== 'ready') {
+        throw new RuntimeException('The selected model is unavailable for agent tool calling.');
     }
 
     $tools = nibblyAgentNormalizeTools($tools);
@@ -648,17 +692,18 @@ function nibblyAiChatWithToolsExecute(array $messages, array $tools, array $opti
     if ($inputTokens > (int)$settings['limits']['maxInputTokens']) {
         throw new RuntimeException('AI input is too long for the configured limit.');
     }
-    $model = trim((string)($options['model'] ?? '')) ?: (string)$settings['chatModel'];
     $plan = nibblyAiReasoningPlan($settings, $model, nibblyAiOptionPurpose($options));
     $maxOutput = nibblyAiOutputBudget($settings, $options, $plan);
     $reservation = nibblyAiReservationCost($settings, $model, $inputTokens, $maxOutput);
     nibblyAiAssertWithinLimits($settings, 'text', $reservation['cents'], ['model' => $model, 'priced' => $reservation['priced']]);
 
     $temperature = isset($options['temperature']) ? (float)$options['temperature'] : 0.3;
-    $anthropic = nibblyAiProviderKey($settings) === 'anthropic';
+    $provider = nibblyAiProviderKey($settings);
 
     $started = microtime(true);
-    if ($anthropic) {
+    if ($provider === 'kie') {
+        $parsed = nibblyAgentKieTurn($settings, $clean, $tools, $model, $maxOutput, $temperature, $plan);
+    } elseif ($provider === 'anthropic') {
         [$url, $headers] = nibblyAiAnthropicRequestTarget($settings);
         $response = nibblyAiExecuteJsonRequest($settings, $url, $headers, nibblyAiApplyReasoning(nibblyAgentAnthropicBody($clean, $tools, $model, $maxOutput, $temperature), $plan, 'anthropic'));
         $parsed = nibblyAgentParseAnthropicResponse($response);

@@ -272,6 +272,7 @@
     async function saveFormEditor(event) {
         event.preventDefault();
         const resultBox = document.getElementById('formsAdminResult');
+        setSettingsResult(resultBox);
         try {
             const formData = new FormData();
             formData.append('action', 'save-form');
@@ -280,19 +281,14 @@
             const response = await fetch('api.php', { method: 'POST', body: formData });
             const result = await response.json();
             if (!result.success) {
-                showToast(result.message || t('forms.save_error'), 'error');
+                setSettingsResult(resultBox, result.message || t('forms.save_error'));
                 return;
             }
             populateFormEditor(result.data);
             await loadFormsAdmin();
-            if (resultBox) {
-                resultBox.className = 'settings-test-result settings-test-result--success';
-                resultBox.textContent = t('forms.saved');
-                resultBox.style.display = '';
-            }
-            showToast(t('forms.saved'), 'success');
+            setSettingsResult(resultBox, t('forms.saved'), true);
         } catch (error) {
-            showToast(t('toast.error_generic', {message: error.message}), 'error');
+            setSettingsResult(resultBox, t('toast.error_generic', {message: error.message}));
         }
     }
 

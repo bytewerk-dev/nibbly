@@ -1527,6 +1527,8 @@ switch ($action) {
         break;
 
     case 'ai-openrouter-models':
+    case 'ai-kie-models':
+    case 'ai-kie-model-tools':
         if (!dashboardAiModuleEnabled()) {
             jsonResponse(false, null, 'AI module is disabled');
         }
@@ -1537,14 +1539,27 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid CSRF token');
         }
         try {
-            jsonResponse(true, nibblyApiOpenRouterModels(!empty($_POST['refresh']) || !empty($_GET['refresh'])));
+            if ($action === 'ai-kie-model-tools') {
+                $settings = nibblyAiLoadSettings(false);
+                if (nibblyAiBaseUrlHost($settings['baseUrl']) !== 'api.kie.ai') {
+                    $settings['apiKey'] = nibblyAiImageChatKey($settings, 'kie');
+                    $settings['baseUrl'] = nibblyAiModelCatalog()['kie']['baseUrl'];
+                }
+                $model = trim((string)($_POST['model'] ?? ''));
+                jsonResponse(true, ['status' => nibblyAiKieToolStatus($settings, $model)]);
+            }
+            $refresh = !empty($_POST['refresh']) || !empty($_GET['refresh']);
+            $catalog = $action === 'ai-kie-models'
+                ? nibblyAiKieModels(nibblyAiLoadSettings(false), $refresh)
+                : nibblyApiOpenRouterModels($refresh);
+            jsonResponse(true, $catalog);
         } catch (Throwable $e) {
-            jsonResponse(false, null, 'Could not load the OpenRouter model list: ' . $e->getMessage());
+            jsonResponse(false, null, $e->getMessage());
         }
         break;
 
     case 'ai-image-models':
-        // The image models fal.ai or Comet list themselves, for the model suggestions (cached for a day).
+        // Server-side image service catalogs for the generator and settings.
         if (!dashboardAiModuleEnabled()) {
             jsonResponse(false, null, 'AI module is disabled');
         }
@@ -1555,7 +1570,8 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid CSRF token');
         }
         try {
-            jsonResponse(true, nibblyAiImageLiveModels(nibblyAiLoadSettings(false), (string)($_POST['service'] ?? ''), !empty($_POST['refresh'])));
+            $inherit = isset($_POST['inherit']) ? $_POST['inherit'] === '1' : null;
+            jsonResponse(true, nibblyAiImageLiveModels(nibblyAiLoadSettings(false), (string)($_POST['service'] ?? ''), !empty($_POST['refresh']), $inherit));
         } catch (Throwable $e) {
             jsonResponse(false, null, $e->getMessage());
         }
