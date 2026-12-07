@@ -75,9 +75,10 @@ def check(site, browser=False):
     assert editor.api('create-visual-draft', type='page', title='Moved page', segment='old-address',
                       lang='en', requestId=secrets.token_hex(16))[0] >= 400
     assert not (site.root / 'content/pages/en_old-address.json').exists()
+    # As in the PHP reader, only non-hidden JSON files are posts. The index cache is separate.
+    posts = [json.loads(f.read_text()) for f in (site.root / 'content/news').glob('[!.]*.json')]
     for kind in news:
-        post = next(p for p in (json.loads(f.read_text()) for f in (site.root / 'content/news').glob('*.json'))
-                    if p['title'] == 'Editorial draft ' + kind.replace('/', '-'))
+        [post] = [p for p in posts if p['title'] == 'Editorial draft ' + kind.replace('/', '-')]
         assert post['hidden'] and post['sections'] == []
         if '/' in kind: assert post['categories'] == [kind.split('/')[1]]
     assert 'Editorial draft' not in (site.root / 'content/search-index.json').read_text()
