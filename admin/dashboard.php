@@ -3037,7 +3037,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     <h3><?php echo t('settings.restore_title'); ?></h3>
                     <p><?php echo t('settings.restore_desc'); ?></p>
                 </div>
-                <div class="backup-site-card__action">
+                <div class="backup-site-card__action backup-site-card__action--restore">
                     <div class="restore-upload-area" id="restoreUploadArea">
                         <input type="file" id="restoreFileInput" accept=".zip" style="display: none;">
                         <button type="button" class="btn btn-secondary" id="restoreSelectBtn">

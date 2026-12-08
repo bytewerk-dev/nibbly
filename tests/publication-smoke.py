@@ -142,6 +142,8 @@ with tempfile.TemporaryDirectory(prefix="nibbly-publication-") as tmp:
         write_json(recovery.root / "content/project-files.json", dict(rules, privateFiles=["operator-key"]))
         result = admin.api("restore-site-backup", pool_file=name, restore_mode="full")[1]
         assert result["success"] and any("ai-secrets.json" in w for w in result["data"]["warnings"]), result
+        assert any("misc/linked" in w for w in result["data"]["archiveNotes"]), result
+        assert not set(result["data"]["warnings"]).intersection(result["data"]["archiveNotes"]), result
         assert json.loads((recovery.root / "content/project-files.json").read_text())["privateFiles"] == ["operator-key"]
         assert not (recovery.root / "deploy.sh").exists()
         assert not (recovery.root / "local-only").exists() and not (recovery.root / ".nibbly-backup.json").exists()

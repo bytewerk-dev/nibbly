@@ -5835,6 +5835,44 @@ input.color-hex-input,
 }
 
 /* Restore from Backup */
+.backup-site-card__action--restore {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nb-space-4);
+}
+
+.modal-restore-result {
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-restore-result #modalCancel {
+    display: none;
+}
+
+.modal-restore-result .modal-text {
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+.modal-restore-result ul {
+    margin: 0;
+    padding-inline-start: 1.4em;
+    list-style: disc;
+}
+
+.modal-restore-result li + li {
+    margin-top: var(--nb-space-2);
+}
+
+.modal-restore-result h4 {
+    margin: 0 0 var(--nb-space-2);
+}
+
+.modal-restore-result ul + h4 {
+    margin-top: var(--nb-space-4);
+}
+
 .restore-upload-area {
     display: flex;
     align-items: center;
@@ -5849,12 +5887,10 @@ input.color-hex-input,
 }
 
 .restore-filename {
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-size: 0.8125rem;
     color: var(--nb-text-muted);
-}
-
-.restore-mode-block {
-    margin-top: var(--nb-space-4);
 }
 
 .restore-mode-heading {
@@ -5866,7 +5902,7 @@ input.color-hex-input,
 
 .restore-mode-selector {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: var(--nb-space-3);
 }
 
@@ -5900,6 +5936,7 @@ input.color-hex-input,
 }
 
 .restore-mode-card strong {
+    overflow-wrap: anywhere;
     font-size: 0.875rem;
     font-weight: 600;
 }
@@ -5960,10 +5997,6 @@ input.color-hex-input,
 .restore-mode-option input[type="radio"]:focus-visible + .restore-mode-card {
     outline: 2px solid var(--nb-primary);
     outline-offset: 2px;
-}
-
-.restore-actions {
-    margin-top: var(--nb-space-4);
 }
 
 .restore-actions .btn {

@@ -20,6 +20,19 @@ const { writeFileSync } = require('node:fs');
             for (const tab of ['backup', 'settings', 'content', 'news', 'events', 'mails', 'media', 'menus', 'icons', 'home', 'system', ...settingsTabs]) {
                 await page.evaluate(tab => { switchTab(tab.split(':')[0]); if (tab.includes(':')) document.querySelector('[data-settings-tab="' + tab.split(':')[1] + '"]').click(); }, tab);
                 await page.waitForLoadState('networkidle');
+                if (tab === 'backup') {
+                    await page.locator('#restoreFileInput').setInputFiles({
+                        name: 'localhost-backup-' + 'projektname'.repeat(8) + '-manual.zip',
+                        mimeType: 'application/zip',
+                        buffer: Buffer.alloc(0)
+                    });
+                    const upload = await page.locator('#restoreUploadArea').boundingBox();
+                    const modes = await page.locator('#restoreModeSelector').boundingBox();
+                    const actions = await page.locator('#restoreActions').boundingBox();
+                    if (modes.y < upload.y + upload.height || actions.y < modes.y + modes.height) {
+                        findings.push({ width, tab, reason: 'Restore steps overlap or share a row' });
+                    }
+                }
                 if (tab === 'menus') {
                     // An expanded entry and the "add entry" form are the widest states of the menu editor.
                     await page.waitForSelector('#mfMenus [data-mf-toggle]');

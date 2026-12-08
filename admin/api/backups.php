@@ -264,6 +264,7 @@ switch ($action) {
         $directories = [];
         $skipped = 0;
         $warnings = [];
+        $archiveNotes = [];
         try {
             $policy = new NibblyProjectFiles($siteRoot);
             $privateFiles = $policy->privateFiles;
@@ -275,6 +276,9 @@ switch ($action) {
                 } else {
                     foreach ($notes['privateFiles'] as $name) {
                         if (is_string($name) && NibblyProjectFiles::validPath($name)) $privateFiles[] = $name;
+                    }
+                    if (is_array($notes['warnings'] ?? null)) {
+                        $archiveNotes = array_filter($notes['warnings'], 'is_string');
                     }
                 }
             }
@@ -327,6 +331,7 @@ switch ($action) {
             'extracted' => $extracted,
             'skipped' => $skipped,
             'warnings' => array_values(array_unique($warnings)),
+            'archiveNotes' => array_values(array_diff(array_unique($archiveNotes), $warnings)),
             'mode' => $mode,
         ], $mode === 'full' ? 'Full site restored' : 'Content restored');
         break;
