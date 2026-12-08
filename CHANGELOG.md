@@ -12,10 +12,16 @@ Git milestones and the gaps in publication records.
 ### Added
 
 - Settings → Design lets administrators set the dashboard content width to any whole number from 800 to 1400 px or choose Full Width. The default is 1200 px. Overview pages align to the left, and Pages and Media Library allow extra room for their navigation columns.
+- Signed-in editors can use **+ New** on the website to create a page or post draft. Enabled modules also offer newsletters, events and people. Newsletter drafts open in a private preview and can be reopened from the dashboard.
 
 ### Changed
 
 - English dashboard navigation and corresponding page titles use consistent title case, including Media Library, Post Settings and System Status.
+- The frontend toolbar groups **+ New** with the editing actions, between **Content Editor** and **Page Tools**. As the toolbar narrows, it switches to the site icon, shortens the backup selector and SEO label, and shows Dashboard and Handbook as labelled icons. The SEO score stays visible.
+
+### Fixed
+
+- The **+ New** dialog on the website and in the newsletter draft preview now follows the dashboard’s colours, typography, spacing and button styling. The heading has less space above it. **Create Draft** and **Back** use the dashboard’s primary and secondary hover effects and respect reduced-motion preferences.
 
 ## [2.17.3] — 2026-12-07
 

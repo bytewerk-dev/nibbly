@@ -7,7 +7,7 @@
 <div class="hb-prose"><p>The toolbar’s <b>Page tools</b> also provides proofreading, SEO settings and the featured image with alternative text. Save pending editor changes first. See <?php echo $hb->ref('ai'); ?>.</p></div>
 
 <h3>Create a draft</h3>
-<div class="hb-prose"><p>Choose <b>+ New</b> beside Dashboard, pick the content type, fill in its starting details and select <b>Create Draft</b>. Pages and posts open in the Visual Editor. The first block can be added directly on the draft. Save your work as a draft or choose <b>Publish</b> when it is ready.</p>
+<div class="hb-prose"><p>Choose <b>+ New</b> beside <b>Content Editor</b>, pick the content type, fill in its starting details and select <b>Create Draft</b>. Pages and posts open in the Visual Editor. The first block can be added directly on the draft. Save your work as a draft or choose <b>Publish</b> when it is ready.</p>
 <?php if ($hb->module('newsletter')): ?><p>For a newsletter, enter its subject to open a private campaign editor. Add and arrange blocks there. Open the campaign in the dashboard to choose recipients and prepare delivery.</p><?php endif; ?></div>
 
 <h3>Switching on edit mode</h3>

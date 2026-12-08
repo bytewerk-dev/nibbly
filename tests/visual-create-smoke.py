@@ -15,6 +15,8 @@ def check(site, browser=False):
     settings_file = site.root / 'content/settings.json'
     settings = json.loads(settings_file.read_text())
     settings.setdefault('modules', {})['newsletter'] = True
+    settings['theme'] = {'preset': 'soft', 'primaryColor': '#e8b22a', 'font': 'inter',
+                         'buttonRadius': 12, 'buttonGlow': False}
     write_json(settings_file, settings)
     admin = Client(site).login()
     editor = Client(site).login('editor')

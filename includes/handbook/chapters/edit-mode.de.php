@@ -7,7 +7,7 @@
 <div class="hb-prose"><p>Über <b>Seitenwerkzeuge</b> in der Leiste erreichst du außerdem Korrekturlesen, SEO-Einstellungen und das Beitragsbild mit Alternativtext. Speichere offene Änderungen im Editor zuerst. Mehr dazu unter <?php echo $hb->ref('ai'); ?>.</p></div>
 
 <h3>Einen Entwurf anlegen</h3>
-<div class="hb-prose"><p>Wähle <b>+ Neu</b> neben Dashboard, dann den Inhaltstyp. Gib die Startdaten ein und klicke auf <b>Entwurf anlegen</b>. Seiten und Beiträge öffnen sich im visuellen Editor. Dort kannst du den ersten Block hinzufügen, als Entwurf speichern und den fertigen Inhalt mit <b>Veröffentlichen</b> freigeben.</p>
+<div class="hb-prose"><p>Wähle <b>+ Neu</b> neben <b>Content Editor</b>, dann den Inhaltstyp. Gib die Startdaten ein und klicke auf <b>Entwurf anlegen</b>. Seiten und Beiträge öffnen sich im visuellen Editor. Dort kannst du den ersten Block hinzufügen, als Entwurf speichern und den fertigen Inhalt mit <b>Veröffentlichen</b> freigeben.</p>
 <?php if ($hb->module('newsletter')): ?><p>Bei einem Newsletter öffnet sich nach der Eingabe des Betreffs der geschützte Kampagneneditor. Hier kannst du Blöcke einfügen und anordnen. Empfänger und Versand legst du anschließend im Dashboard fest.</p><?php endif; ?></div>
 
 <h3>Bearbeitungsmodus einschalten</h3>

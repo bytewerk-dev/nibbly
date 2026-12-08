@@ -21,6 +21,9 @@ $dashboard = 'dashboard.php#newsletter/' . $id;
 if (($campaign['status'] ?? '') !== 'draft') { header('Location: ' . $dashboard); exit; }
 
 require_once __DIR__ . '/lang/i18n.php';
+require_once __DIR__ . '/../includes/theme-defaults.php';
+$theme = nibblyThemeSettings(nibblyNewsletterSiteSettings()['theme'] ?? []);
+$editorTheme = nibblyEditorThemeOptions($theme);
 $escape = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $settings = nibblyNewsletterSettings();
 $lang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
@@ -40,17 +43,29 @@ $context = ['id' => $id, 'revision' => nibblyNewsletterContentRevision($campaign
     'csrfToken' => $_SESSION['csrf_token'], 'lang' => $lang, 'imageWidth' => !empty($view['imageWidth']), 'blocks' => []];
 ?>
 <!doctype html>
-<html lang="<?= $escape(_nbAdminLang()) ?>"><head>
+<html lang="<?= $escape(_nbAdminLang()) ?>" data-site-theme="<?= $editorTheme['mode'] === 'dark' ? 'dark' : 'light' ?>"
+      data-theme-preset="<?= $escape($editorTheme['preset']) ?>" data-density="<?= $escape($editorTheme['density']) ?>"
+      data-font="<?= $escape($editorTheme['font']) ?>" data-font-size="<?= $escape($editorTheme['fontSize']) ?>"<?= empty($theme['buttonGlow']) ? ' class="editor-flat"' : '' ?>><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= $escape($campaign['subject'] . ' · ' . t('newsletter.status_draft')) ?></title>
 <?php foreach (array_merge(['admin/fonts.css', 'css/nibbly-admin-tokens.css', 'css/nibbly-admin-components.css', 'css/inline-editor.css', 'css/rich-editor.css', 'css/image-manager.css'], $view['styles'] ?? [], ['css/newsletter-draft.css']) as $style): ?>
 <link rel="stylesheet" href="<?= $escape($asset($style)) ?>">
 <?php endforeach; ?>
 <?php if (is_file(dirname(__DIR__) . '/css/visual-create.css')): ?><link rel="stylesheet" href="<?= $escape($asset('css/visual-create.css')) ?>"><?php endif; ?>
+<?= nibblyThemeServerStyle($theme) ?>
+<style>:root { --editor-btn-radius: <?= max(0, min(24, (int)$theme['buttonRadius'])) ?>px; }</style>
+<?php if ($editorTheme['mode'] === 'system'): ?>
+<script>
+const adminColorScheme = matchMedia('(prefers-color-scheme: dark)');
+function syncDraftTheme() { document.documentElement.dataset.siteTheme = adminColorScheme.matches ? 'dark' : 'light'; }
+syncDraftTheme();
+adminColorScheme.addEventListener('change', syncDraftTheme);
+</script>
+<?php endif; ?>
 </head><body class="nl-draft">
 <nav class="nl-draft-nav" aria-label="<?= $escape(t('visual_editor')) ?>">
     <a href="dashboard.php"><?= $escape(t('dashboard')) ?></a>
-    <button type="button" data-nb-create><?= $escape('+ ' . t('create.new')) ?></button>
+    <button type="button" data-nb-create aria-haspopup="dialog"><?= $escape('+ ' . t('create.new')) ?></button>
     <a href="<?= $escape($dashboard) ?>" id="draft-content-editor"><?= $escape(t('newsletter.edit_campaign')) ?></a>
     <span><?= $escape(t('newsletter.status_draft')) ?></span>
 </nav>

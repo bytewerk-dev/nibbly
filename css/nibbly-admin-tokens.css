@@ -31,8 +31,6 @@
     --nb-hover-lift: color-mix(in srgb, var(--nb-primary) 90%, white);
     --nb-hover-settle: color-mix(in srgb, var(--nb-primary) 95%, white);
     /* Tinted hover for outlined and quiet controls, derived from the surface they sit on */
-    --nb-hover-tint: color-mix(in srgb, var(--nb-primary) 16%, var(--nb-bg-elevated));
-    --nb-hover-tint-settle: color-mix(in srgb, var(--nb-primary) 9%, var(--nb-bg-elevated));
     --nb-primary-subtle: rgba(56, 88, 233, 0.08);
     --nb-primary-muted: rgba(56, 88, 233, 0.15);
     --nb-primary-medium: rgba(56, 88, 233, 0.30);
@@ -148,9 +146,13 @@
     --nb-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
     --nb-font-display: var(--nb-font-sans);
 
-    /* Density factor. The admin sets it from the viewport or the user's
-       "Dichte" setting (see admin/style.css); everywhere else it is 1.
-       It scales spacing and control heights, never font sizes. */
+}
+
+/* Resolve sizing and hover tints on the themed element, including a dark toolbar
+   embedded in a light public page. */
+:root, [data-site-theme] {
+    --nb-hover-tint: color-mix(in srgb, var(--nb-primary) 16%, var(--nb-bg-elevated));
+    --nb-hover-tint-settle: color-mix(in srgb, var(--nb-primary) 9%, var(--nb-bg-elevated));
     --nb-d: 1;
 
     /* Spacing (4px grid, scaled by density). Values in comments are for
@@ -185,6 +187,19 @@
     --nb-control-h: calc(2.25rem * var(--nb-d, 1) + 0.25rem);     /* 40px */
     --nb-control-h-sm: calc(1.75rem * var(--nb-d, 1) + 0.25rem);  /* 32px */
 
+}
+
+@media (max-width: 1100px) {
+    [data-density="auto"] { --nb-d: 0.85; }
+}
+@media (min-width: 1900px) {
+    [data-density="auto"] { --nb-d: 1.08; }
+}
+[data-density="compact"] { --nb-d: 0.8; }
+[data-density="comfortable"] { --nb-d: 1.12; }
+
+:root,
+[data-site-theme="light"] {
     /* Admin shell geometry (rem so it grows with the root font size) */
     --nb-sidebar-w: 12.5rem;    /* 200px */
     --nb-topbar-h: 3.0625rem;   /* 49px */
@@ -299,6 +314,11 @@
 
 @supports (color: oklch(from red l c h)) {
 
+    :root, [data-site-theme] {
+        --nb-hover-tint: color-mix(in oklab, var(--nb-primary) 16%, var(--nb-bg-elevated));
+        --nb-hover-tint-settle: color-mix(in oklab, var(--nb-primary) 9%, var(--nb-bg-elevated));
+    }
+
     /* --- Interactive colour, every preset, light --- */
     :root,
     [data-site-theme="light"] {
@@ -315,8 +335,6 @@
            more saturated, with an extra step for very dark primaries so the change stays visible */
         --nb-hover-lift: oklch(from var(--nb-primary) min(calc(l + 0.045 + max(0, 0.3 - l) * 0.25), 0.95) calc(c * 1.16) h);
         --nb-hover-settle: oklch(from var(--nb-primary) min(calc(l + 0.03 + max(0, 0.3 - l) * 0.15), 0.93) calc(c * 1.08) h);
-        --nb-hover-tint: color-mix(in oklab, var(--nb-primary) 16%, var(--nb-bg-elevated));
-        --nb-hover-tint-settle: color-mix(in oklab, var(--nb-primary) 9%, var(--nb-bg-elevated));
         --nb-border-focus: var(--nb-primary);
         --nb-focus-ring: var(--nb-primary-muted);
         /* Text on the primary colour: near-white on dark primaries, near-black

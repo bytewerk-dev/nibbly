@@ -1,33 +1,114 @@
+@import url('nibbly-admin-components.css');
+
 /* Authenticated editorial controls, shared with the newsletter draft view. */
 .nb-create-dialog {
     box-sizing: border-box;
     width: min(28rem, calc(100vw - 2rem));
     max-height: calc(100dvh - 2rem);
     margin: auto;
-    border: 1px solid var(--nb-border, #d7d4ce);
-    border-radius: .75rem;
-    padding: 1.25rem;
-    color: var(--nb-text, #222);
-    background: var(--nb-bg-elevated, white);
-    font: 400 .9375rem/1.45 system-ui, sans-serif;
-    box-shadow: 0 1rem 4rem #0003;
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-xl);
+    padding: var(--nb-space-2) var(--nb-space-5) var(--nb-space-5);
+    color: var(--nb-text);
+    background: var(--nb-bg-elevated);
+    font: 400 var(--nb-text-md)/1.45 var(--nb-font-sans);
+    text-align: start;
+    color-scheme: light;
+    box-shadow: var(--nb-shadow-lg);
 }
+[data-site-theme="dark"] .nb-create-dialog { color-scheme: dark; }
 .nb-create-dialog::backdrop { background: rgb(0 0 0 / .45); }
-.nb-create-dialog header, .nb-create-dialog footer { position: static; display: flex; align-items: center; gap: .5rem; background: transparent; padding: 0; width: auto; height: auto; min-height: 0; color: inherit; }
-.nb-create-dialog header { justify-content: space-between; margin-bottom: 1rem; }
-.nb-create-dialog h2 { font: 600 1.15rem/1.3 system-ui, sans-serif; color: inherit; margin: 0; }
-.nb-create-dialog footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 1rem; }
-.nb-create-dialog button, .nb-create-dialog input, .nb-create-dialog select { box-sizing: border-box; border-radius: .4rem; border: 1px solid var(--nb-border, #cbc9c4); font: inherit; padding: .5rem .75rem; background: var(--nb-bg-elevated, white); color: inherit; }
-.nb-create-dialog button { cursor: pointer; }
-.nb-create-dialog header button { font-size: 1.25rem; border: 0; }
-.nb-create-dialog .nb-create-primary { background: var(--nb-primary, #262626); color: var(--nb-text-on-primary, white); }
+.nb-create-header, .nb-create-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--nb-space-2);
+}
+.nb-create-header { justify-content: space-between; margin-bottom: var(--nb-space-2); }
+.nb-create-header h2 {
+    margin: 0;
+    font: 600 var(--nb-text-lg)/1.3 var(--nb-font-sans);
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+.nb-create-footer { justify-content: flex-end; flex-wrap: wrap; margin-top: var(--nb-space-4); }
+.nb-create-dialog :is(button:where(:not(.nb-btn)), input, select) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--nb-control-h);
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-md);
+    padding: var(--nb-space-1) var(--nb-space-3);
+    background: var(--nb-bg-elevated);
+    color: var(--nb-text);
+    font: inherit;
+}
+.nb-create-dialog button { border-radius: var(--editor-btn-radius, var(--nb-radius-md)); cursor: pointer; }
+.nb-create-dialog button:where(:not(.nb-btn)):hover { background-color: var(--nb-bg-hover); border-color: var(--nb-border-strong); }
+.nb-create-dialog :is(button, input, select):focus-visible {
+    outline: 2px solid var(--nb-border-focus);
+    outline-offset: 2px;
+}
+.nb-create-header button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--nb-control-h-sm);
+    height: var(--nb-control-h-sm);
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: var(--nb-text-xl);
+    line-height: 1;
+}
+/* Keep both actions at the dialog's compact size. */
+.nb-create-footer .nb-btn {
+    height: auto;
+    min-height: var(--nb-control-h);
+    padding: var(--nb-space-1) var(--nb-space-3);
+    font: inherit;
+    white-space: normal;
+}
+.nb-create-footer .nb-create-primary { font-weight: 600; }
+
+/* The outlined dashboard action uses the same fill animation with a surface tint. */
+.nb-create-footer .nb-create-back {
+    --nb-hover-from: var(--nb-bg-elevated);
+    --nb-hover-peak: var(--nb-hover-tint);
+    --nb-hover-to: var(--nb-hover-tint-settle);
+    background-color: var(--nb-hover-from);
+    color: var(--nb-text);
+    border-color: var(--nb-border-strong);
+    transition: background-color var(--nb-duration-hover-out) ease-out,
+                border-color var(--nb-duration-hover-out) ease-out,
+                color var(--nb-duration-fast) var(--nb-ease),
+                transform var(--nb-duration-fast) var(--nb-ease);
+}
+.nb-create-footer .nb-create-back:hover {
+    background-color: var(--nb-hover-to);
+    border-color: var(--nb-text-muted);
+    animation: nb-hover-fill var(--nb-duration-hover-in) linear both;
+}
+.nb-create-footer .nb-create-back:active {
+    background-color: var(--nb-hover-peak);
+    animation: none;
+    transition-duration: var(--nb-duration-press);
+}
+[data-theme-preset="studio"] .nb-create-back { border-color: var(--nb-border); }
+[data-theme-preset="studio"] .nb-create-back:hover { background-color: var(--nb-bg); border-color: var(--nb-border-strong); }
+[data-theme-preset="console"] .nb-create-back { --nb-hover-from: transparent; }
+[data-theme-preset="console"] .nb-create-back:hover { background-color: var(--nb-bg-hover); border-color: var(--nb-text); }
+
+.editor-flat .nb-create-dialog .nb-create-primary { background-image: none; box-shadow: none; text-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+    .nb-create-dialog .nb-btn,
+    .nb-create-dialog .nb-btn:hover { animation: none; transition: none; }
+}
 .nb-create-dialog .nb-create-choice { text-align: start; width: 100%; }
-.nb-create-dialog button:hover { border-color: currentColor; }
-.nb-create-fields, .nb-create-fields label { display: grid; gap: .5rem; }
-.nb-create-fields label { gap: .25rem; font-size: .875rem; }
-.nb-create-fields p, .nb-create-error { margin: .5rem 0 0; font: inherit; }
+.nb-create-fields, .nb-create-fields label { display: grid; gap: var(--nb-space-2); }
+.nb-create-fields label { gap: var(--nb-space-1); }
+.nb-create-fields p, .nb-create-error { margin: var(--nb-space-2) 0 0; font: inherit; }
 .nb-create-error:empty { display: none; }
 .nb-create-fields output { overflow-wrap: anywhere; }
 .nb-first-block { display: none; }
 .visual-editing .nb-first-block { display: inline-flex; cursor: pointer; padding: .5rem .85rem; border: 1px dashed currentColor; border-radius: .4rem; font: 500 .875rem/1.4 system-ui, sans-serif; color: inherit; background: transparent; }
-#admin-bar [data-nb-create] { cursor: pointer; font-family: inherit; background: transparent; border: 0; }

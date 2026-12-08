@@ -854,6 +854,7 @@
             document.getElementById('admin-bar').classList.toggle('has-page-backups', !group.hidden);
             const busy = this.loading || this.restoring || EditorConfig.saving;
             select.disabled = busy || this.loadFailed || this.reloadRequired;
+            select.title = select.options[select.selectedIndex]?.textContent || '';
             button.disabled = busy || this.reloadRequired || (!this.loadFailed && !select.value);
             button.textContent = t(this.restoring ? 'page_backups.restoring' : this.loadFailed ? 'page_backups.retry' : 'page_backups.apply');
             button.title = t(this.reloadRequired ? 'page_backups.reload' : 'page_backups.restore_title');
@@ -991,12 +992,14 @@
     async function showAdminBar() {
         // Load branding settings
         let brandLogo = '/assets/images/favicon.svg';
+        let brandFavicon = '';
         let brandName = 'CMS';
         let showBranding = true;
         const inlineBranding = window.NB_ADMIN_BRANDING;
         if (inlineBranding && typeof inlineBranding === 'object') {
             // Delivered with the page (includes/footer.php): no request before the bar shows
             brandLogo = inlineBranding.logo || brandLogo;
+            brandFavicon = inlineBranding.favicon || '';
             brandName = inlineBranding.name || brandName;
             showBranding = inlineBranding.showBranding !== false;
         } else try {
@@ -1006,7 +1009,8 @@
             if (settingsResult.success && settingsResult.data) {
                 const d = settingsResult.data;
                 const b = d.branding || {};
-                brandLogo = d.logo || d.favicon || b.logo || brandLogo;
+                brandFavicon = d.favicon || brandLogo;
+                brandLogo = b.adminLogo || d.logo || brandFavicon;
                 brandName = d.siteName || b.name || brandName;
                 showBranding = b.showBranding !== false;
             }
@@ -1017,8 +1021,12 @@
         applyAdminBarTheme(bar);
         // Monochrome treatment (--default) is decided from the rendered logo, see markAdminBarLogo()
         // Same order as the dashboard's topbar: logo, site name, divider, then the way back
+        const logoImage = (src, variant = '') => `<img src="${escHtml(src)}" alt="" title="${escHtml(brandName)}" width="24" height="24" class="admin-bar-logo-icon${variant}">`;
+        const brandImages = brandFavicon && brandFavicon !== brandLogo
+            ? logoImage(brandLogo, ' admin-bar-logo-icon--wide') + logoImage(brandFavicon, ' admin-bar-logo-icon--compact')
+            : logoImage(brandLogo);
         const logoHtml = showBranding
-            ? `<img src="${escHtml(brandLogo)}" alt="" width="24" height="24" class="admin-bar-logo-icon"><span class="admin-bar-brand">${escHtml(brandName)}</span><span class="admin-bar-divider" aria-hidden="true"></span>`
+            ? `${brandImages}<span class="admin-bar-brand">${escHtml(brandName)}</span><span class="admin-bar-divider" aria-hidden="true"></span>`
             : '';
         const seoHealth = window.NB_SEO_HEALTH || { status: 'yellow', score: 0, label: 'SEO prüfen', issues: ['Keine SEO-Prüfung verfügbar.'] };
         const seoIssues = Array.isArray(seoHealth.issues) ? seoHealth.issues : [];
@@ -1034,12 +1042,12 @@
         if (EditorConfig.csrfToken) logoutUrl.searchParams.set('csrf_token', EditorConfig.csrfToken);
         // The guide (Settings → Modules → Guide) opens in a new tab next to the page being edited
         const handbookHtml = window.NB_HANDBOOK_ENABLED === false ? '' : `
-            <span class="admin-bar-divider admin-bar-divider--handbook" aria-hidden="true"></span>
-            <a href="${escHtml(adminBaseUrl)}handbook" class="admin-bar-link admin-bar-link--handbook" target="_blank" rel="noopener" title="${escHtml(t('handbook.link_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg> <span class="admin-bar-link-label">${escHtml(t('handbook.link'))}</span></a>`;
+            <a href="${escHtml(adminBaseUrl)}handbook" class="admin-bar-link admin-bar-link--handbook" aria-label="${escHtml(t('handbook.link'))}" target="_blank" rel="noopener" title="${escHtml(t('handbook.link_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg> <span class="admin-bar-link-label">${escHtml(t('handbook.link'))}</span></a>`;
         const seoHtml = `
             <a class="admin-bar-seo admin-bar-seo--${escHtml(seoHealth.status || 'yellow')}" href="${contentEditorHref}" aria-label="${escHtml(seoA11yLabel)}">
                 <span class="admin-bar-seo-dot" aria-hidden="true"></span>
                 <span class="admin-bar-seo-label">${escHtml(seoHealth.label || 'SEO')}</span>
+                <span class="admin-bar-seo-short" aria-hidden="true">${escHtml(t('page_tools.seo'))}</span>
                 <span class="admin-bar-seo-score">${Number(seoHealth.score || 0)}/100</span>
                 <div class="admin-bar-seo-popover" role="tooltip">
                     <strong>${escHtml(seoHealth.label || 'SEO')}</strong>
@@ -1051,8 +1059,7 @@
             <div class="admin-bar-inner">
                 <div class="admin-bar-left">
                     ${logoHtml}
-                    <a href="/admin/dashboard" class="admin-bar-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></g></svg> ${t('dashboard')}</a>
-                    <button type="button" class="admin-bar-link" data-nb-create aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escHtml(t('create.new'))}</button>
+                    <a href="/admin/dashboard" class="admin-bar-link" aria-label="${escHtml(t('dashboard'))}" title="${escHtml(t('dashboard'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></g></svg> <span class="admin-bar-link-label">${escHtml(t('dashboard'))}</span></a>
                     ${handbookHtml}
                 </div>
                 <div class="admin-bar-center">
@@ -1088,6 +1095,7 @@
                             ${t('content_editor')}
                         </a>
                     </div>
+                    <button type="button" class="admin-bar-btn" data-nb-create aria-haspopup="dialog"><span aria-hidden="true">+</span> ${escHtml(t('create.new'))}</button>
                 </div>
                 <div class="admin-bar-right">
                     ${seoHtml}
@@ -1099,7 +1107,7 @@
         const create = bar.querySelector('[data-nb-create]');
         create.addEventListener('click', () => window.NibblyCreate.open({
             button: create, apiUrl: window.NB_ADMIN_API_URL || EditorConfig.apiUrl, csrfToken: EditorConfig.csrfToken,
-            theme: target => Object.assign(target.dataset, bar.dataset),
+            themeHost: bar,
             lang: document.documentElement.lang, currentPage: EditorConfig.isNewsPost ? '' : EditorConfig.currentPage,
             isDirty() { flushActiveInlineEdits(); return EditorConfig.dirtyPages.size > 0; },
             save: () => saveAllChanges({beforeNavigation: true}),
@@ -1108,8 +1116,7 @@
         window.NibblyNotifications.mount(bar.querySelector('.admin-bar-right'), {
             editor: true, theme: applyAdminBarTheme, successIcon: Icons.check, source: () => t('visual_editor') + ' · ' + document.title
         });
-        const barLogo = bar.querySelector('.admin-bar-logo-icon');
-        if (barLogo) markAdminBarLogo(barLogo, brandLogo);
+        bar.querySelectorAll('.admin-bar-logo-icon').forEach(img => markAdminBarLogo(img, img.getAttribute('src')));
         document.body.classList.add('has-admin-bar');
 
         // Rounded down: whatever is placed below the bar (sticky headers, body padding) may tuck under
