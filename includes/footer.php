@@ -759,22 +759,12 @@ if (trim($_footerSummaryHtml) === '') {
     $_abHex = static function ($value): string {
         return (is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value)) ? strtolower($value) : '';
     };
-    $_abPick = static function ($value, array $allowed, string $fallback): string {
-        return in_array($value, $allowed, true) ? $value : $fallback;
-    };
     $_abBase = $_abHex($_abTheme['primaryColor'] ?? '') ?: nibblyThemeDefaults()['primaryColor'];
     $_abAccent = $_abHex($_abTheme['accentColor'] ?? '');
     if ($_abAccent === '') $_abAccent = $_abBase;
-    $_abFontRaw = $_abTheme['font'];
-    if ($_abFontRaw === 'geist') $_abFontRaw = 'plex';
-    $_abConfig = [
-        'mode' => $_abPick($_abTheme['adminTheme'] ?? 'light', ['light', 'dark', 'system'], 'light'),
-        'preset' => nibblyThemePreset($_abTheme['preset']),
-        'density' => $_abPick($_abTheme['density'] ?? 'auto', ['auto', 'compact', 'comfortable'], 'auto'),
-        'font' => $_abPick($_abFontRaw, ['system', 'inter', 'plex', 'atkinson', 'public', 'geist-mono'], 'system'),
-        'fontSize' => $_abPick($_abTheme['fontSize'] ?? 'default', ['small', 'default', 'large'], 'default'),
-    ];
-    $_abVars = ['--nb-base:' . $_abBase, '--nb-accent-base:' . $_abAccent];
+    $_abConfig = nibblyEditorThemeOptions($_abTheme);
+    $_abVars = ['--nb-base:' . $_abBase, '--nb-accent-base:' . $_abAccent,
+        '--editor-btn-radius:' . max(0, min(24, (int)$_abTheme['buttonRadius'])) . 'px'];
     $_abSemantic = [];
     foreach (['dangerColor' => '--nb-danger-base', 'warningColor' => '--nb-warning-base', 'successColor' => '--nb-success-base'] as $_abKey => $_abVar) {
         $_abColor = $_abHex($_abTheme[$_abKey] ?? '');
@@ -821,10 +811,11 @@ if (trim($_footerSummaryHtml) === '') {
     // drawn at once instead of waiting for a settings request
     $_abBranding = is_array($_settings['branding'] ?? null) ? $_settings['branding'] : [];
     $_abDefaultFavicon = defined('NIBBLY_DEFAULT_FAVICON') ? NIBBLY_DEFAULT_FAVICON : '/assets/images/favicon.svg';
-    $_abLogo = (string)($_settings['logo'] ?? '') ?: (string)($_settings['favicon'] ?? $_abDefaultFavicon) ?: (string)($_abBranding['logo'] ?? '') ?: '/assets/images/favicon.svg';
+    $_abFavicon = (string)($_settings['favicon'] ?? '') ?: $_abDefaultFavicon;
+    $_abLogo = (string)($_abBranding['adminLogo'] ?? '') ?: (string)($_settings['logo'] ?? '') ?: $_abFavicon;
     $_abName = (string)($_settings['siteName'] ?? '') ?: (string)($_abBranding['name'] ?? '') ?: (defined('SITE_NAME') ? SITE_NAME : 'CMS');
     ?>
-    window.NB_ADMIN_BRANDING = <?php echo json_encode(['logo' => $_abLogo, 'name' => $_abName, 'showBranding' => ($_abBranding['showBranding'] ?? true) !== false], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
+    window.NB_ADMIN_BRANDING = <?php echo json_encode(['logo' => $_abLogo, 'favicon' => $_abFavicon, 'name' => $_abName, 'showBranding' => ($_abBranding['showBranding'] ?? true) !== false], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
     window.NB_SEO_HEALTH = <?php echo json_encode($_seoHealth ?? ['status' => 'yellow', 'score' => 0, 'label' => 'SEO prüfen', 'issues' => ['SEO-Daten konnten nicht berechnet werden.']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_AI_FEATURES_ENABLED = <?php echo json_encode($_aiModuleEnabled, JSON_HEX_TAG); ?>;
     window.NB_AI_COPILOT_AVAILABLE = <?php echo json_encode($_aiCopilotAvailable, JSON_HEX_TAG); ?>;

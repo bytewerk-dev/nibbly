@@ -75,6 +75,22 @@ function nibblyThemePreset($value): string {
     return in_array($value, NIBBLY_THEME_PRESETS, true) ? $value : NIBBLY_THEME_DEFAULT_PRESET;
 }
 
+/** Validated settings shared by the frontend toolbar and the private draft editor. */
+function nibblyEditorThemeOptions(array $theme): array {
+    $pick = static function ($value, array $allowed, string $fallback): string {
+        return in_array($value, $allowed, true) ? $value : $fallback;
+    };
+    $font = $theme['font'];
+    if ($font === 'geist') $font = 'plex';
+    return [
+        'mode' => $pick($theme['adminTheme'] ?? 'light', ['light', 'dark', 'system'], 'light'),
+        'preset' => nibblyThemePreset($theme['preset']),
+        'density' => $pick($theme['density'] ?? 'auto', ['auto', 'compact', 'comfortable'], 'auto'),
+        'font' => $pick($font, ['system', 'inter', 'plex', 'atkinson', 'public', 'geist-mono'], 'system'),
+        'fontSize' => $pick($theme['fontSize'] ?? 'default', ['small', 'default', 'large'], 'default'),
+    ];
+}
+
 /**
  * The saved base colour and the optional overrides as custom properties on
  * :root; css/nibbly-admin-tokens.css derives everything else per preset.

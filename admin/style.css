@@ -20,20 +20,15 @@
    content width all scale together. Not shared with the public site. */
 html {
     font-size: clamp(14px, 11.1px + 0.26vw, 18px);
-    --nb-d: 1;
 }
 
-/* Density: "auto" follows the viewport, the user setting overrides it. */
+/* Older admin screens without a density attribute also use automatic spacing. */
 @media (max-width: 1100px) {
-    html:not([data-density]),
-    html[data-density="auto"] { --nb-d: 0.85; }
+    html:not([data-density]) { --nb-d: 0.85; }
 }
 @media (min-width: 1900px) {
-    html:not([data-density]),
-    html[data-density="auto"] { --nb-d: 1.08; }
+    html:not([data-density]) { --nb-d: 1.08; }
 }
-html[data-density="compact"] { --nb-d: 0.8; }
-html[data-density="comfortable"] { --nb-d: 1.12; }
 
 body {
     font-family: var(--nb-font-sans);

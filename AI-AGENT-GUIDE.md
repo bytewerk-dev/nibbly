@@ -1099,7 +1099,7 @@ selection or unwraps an existing footnote. The inline sanitizer keeps `class`, `
 
 ## Creating content from the frontend
 
-Signed-in editors can use **+ New** next to Dashboard before or during editing. Pages
+Signed-in editors can use **+ New** in the frontend editing toolbar before or during editing. Pages
 and posts start as drafts. The page title and first block are editable on the new
 page. Drafts have their own **Publish** action. A newsletter draft opens at
 `admin/newsletter-draft.php?id=…`, an authenticated editor independent of the public

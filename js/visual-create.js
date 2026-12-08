@@ -10,8 +10,13 @@
     function button(label, action, primary = false) {
         const node = element('button', label);
         node.type = 'button';
-        node.className = primary ? 'nb-create-primary' : 'nb-create-secondary';
+        node.className = primary ? 'nb-btn nb-btn--primary nb-create-primary' : 'nb-create-secondary';
         node.onclick = action;
+        return node;
+    }
+    function backButton(action) {
+        const node = button(tr('create.back'), action);
+        node.className = 'nb-btn nb-create-back';
         return node;
     }
     function segment(title) {
@@ -26,18 +31,21 @@
         dialog.className = 'nb-create-dialog';
         context.theme?.(dialog);
         dialog.setAttribute('aria-labelledby', 'nb-create-heading');
-        const header = element('header'), heading = element('h2', tr('create.heading'));
+        const header = element('div'), heading = element('h2', tr('create.heading'));
+        header.className = 'nb-create-header';
         heading.id = 'nb-create-heading';
         const close = button('×', () => dialog.close());
         close.setAttribute('aria-label', tr('cancel'));
         header.append(heading, close);
-        const form = element('form'), fields = element('div'), footer = element('footer'), error = element('p');
+        const form = element('form'), fields = element('div'), footer = element('div'), error = element('p');
+        footer.className = 'nb-create-footer';
         fields.className = 'nb-create-fields';
         error.className = 'nb-create-error';
         error.setAttribute('role', 'alert');
         form.append(fields, error, footer);
         dialog.append(header, form);
-        document.body.append(dialog);
+        // A modal enters the browser's top layer but inherits tokens from its DOM parent.
+        (context.themeHost || document.body).append(dialog);
         let busy = false, options, selection, pending, lastBody, requestId;
         const setBusy = value => {
             busy = value;
@@ -138,7 +146,7 @@
                 if (type.kind === 'people') fields.append(element('p', tr('create.profile_hint')));
                 title.focus();
             }
-            footer.append(button(tr('create.back'), choose));
+            footer.append(backButton(choose));
             const submit = button(tr(type.kind === 'editor' ? 'create.open_editor' : 'create.draft'), null, true);
             submit.type = 'submit';
             footer.append(submit);
@@ -191,7 +199,7 @@
             fields.inert = true;
             const original = [...footer.children];
             error.textContent = tr('create.unsaved');
-            footer.replaceChildren(button(tr('create.back'), () => {
+            footer.replaceChildren(backButton(() => {
                 delete footer.dataset.confirming;
                 fields.inert = false;
                 footer.replaceChildren(...original);
