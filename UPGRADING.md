@@ -3,6 +3,13 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.17.2 or 2.17.3 to 2.17.4
+
+1. Deploy the complete core using your usual update procedure. Preserve site-owned templates, configuration, content, media and private credentials. Existing posts, galleries and newsletter lists require no manual conversion.
+2. On sites with the Newsletter module enabled, its settings are now under **Settings → Newsletter**, directly after **Email**. To enable manual post delivery, select **Mailing list for individual posts** and save. Editors can then review a published post and approve delivery under **Page Tools → Newsletter Delivery**. Leaving the list empty keeps this feature off.
+3. Notification history is stored per account in `content/notification-history.json` and is created on demand. PHP needs write access to `content/`. History is limited to 50 entries per account and expires after 24 hours.
+4. To add local preview images to existing YouTube blocks, run `php cli/youtube-posters.php VIDEO_ID [VIDEO_ID ...]` with the desired video IDs. Include the resulting images under `assets/images/youtube/` when deploying the site's media.
+
 ## Upgrading from 2.17.1 to 2.17.2
 
 Patch release. Deploy the complete core; the only runtime change is `router.php`, the router of PHP's built-in development server. Existing content, configuration, and backups require no migration.
