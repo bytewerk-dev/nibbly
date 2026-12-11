@@ -13,7 +13,7 @@
 <?php echo $hb->note('Nicht vergessen', 'Klickst du im Bearbeitungsmodus auf einen Link zu einer anderen Seite, fragt nibbly nach, ob du den Bearbeitungsmodus verlassen möchtest. Beim Schließen des Tabs warnt der Browser. Abschnitte und Listeneinträge hinzufügen oder löschen speichert nibbly dagegen sofort.'); ?>
 
 <div class="hb-prose">
-  <p>Über die Glocke oben rechts kannst du im Dashboard und im visuellen Editor die letzten 30 Mitteilungen deiner Anmeldung nachlesen. Ein Punkt kennzeichnet neue Warnungen oder Fehler. Das × an einer Meldung schließt die Einblendung. Ihr Text bleibt bis zur Abmeldung im Verlauf, solange er zu den letzten 30 Mitteilungen gehört.</p>
+  <p>Die Glocke oben rechts im Dashboard und im visuellen Editor zeigt die 50 neuesten Mitteilungen deines Benutzerkontos. Sie bleiben nach dem Abmelden erhalten und verfallen nach 24 Stunden. Mit dem Papierkorb löschst du eine einzelne Mitteilung. Mit „Alle Mitteilungen löschen“ in der Fußleiste leerst du deinen Verlauf. Ein Punkt an der Glocke kennzeichnet neue Warnungen oder Fehler. Das × an einer Einblendung schließt sie und lässt ihren Eintrag im Verlauf stehen.</p>
 </div>
 
 <h3>Wenn zwei gleichzeitig arbeiten</h3>

@@ -13,7 +13,7 @@
 <?php echo $hb->note('Don’t forget', 'If you click a link to another page in edit mode, nibbly asks whether you want to leave edit mode. When you close the tab, the browser warns you. Adding or deleting sections and list items, on the other hand, nibbly saves at once.'); ?>
 
 <div class="hb-prose">
-  <p>Use the bell at the top right of the dashboard or visual editor to read the last 30 notifications from your current login. A dot marks new warnings or errors. The × dismisses a toast. Its text stays in the history until logout or until 30 newer notifications have arrived.</p>
+  <p>The bell at the top right of the dashboard and visual editor shows the 50 newest notifications for your account. They remain available after logout and expire after 24 hours. Use the trash button to delete an entry or “Delete all notifications” in the footer to clear your history. A dot on the bell marks new warnings or errors. The × on a toast dismisses the pop-up and keeps its history entry.</p>
 </div>
 
 <h3>When two people work at the same time</h3>

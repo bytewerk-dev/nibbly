@@ -97,7 +97,8 @@ final class NibblyProjectFiles {
     public function role(string $path): string {
         $top = explode('/', $path, 2)[0];
         $base = basename($path);
-        if (($this->externalAiSecrets && $path === 'content/ai-secrets.json')
+        if ($path === 'content/notification-history.json'
+            || ($this->externalAiSecrets && $path === 'content/ai-secrets.json')
             || preg_match('~(?:^|/)(?:local-only|not-for-git|\.git|\.svn|\.github|\.idea|\.vscode|\.claude|\.codex(?:-qa)?|node_modules|__pycache__)(?:/|$)~i', $path)
             || preg_match('~^(?:\.DS_Store|\._.*|\.gitkeep|Thumbs\.db|\.nibbly-json-.*|nibbly-access-check-.*|.*\.(?:swp|tmp|lock)|(?:.*-)?deploy(?:\.example)?\.sh)$~i', $base)
             || preg_match('~(?:^|/)\.restore-[^/]+(?:/|$)~', $path)

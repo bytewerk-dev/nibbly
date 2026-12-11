@@ -801,10 +801,13 @@ button for the active source language. The generated translations are written
 only into the still-open dialog fields and are persisted only if the editor uses
 the normal Save action.
 
-Dashboard and visual-editor toasts use `js/notifications.js`. The bell shows the latest 30
-messages of the authenticated PHP session, including inline SMTP, AI and form results. It
-marks new errors and warnings and works across tabs. Each toast can be dismissed independently
-of its history entry. Text and backgrounds use opaque theme surfaces for both colour modes.
+Dashboard and visual-editor toasts use `js/notifications.js`. The bell keeps the latest 50 messages per user ID for up
+to 24 hours across login sessions, including SMTP, AI and form results. It marks new errors
+and warnings. Dismissing a toast keeps its history entry. Users can delete one entry or
+clear their own history in the panel footer. The lock-protected runtime store
+`content/notification-history.json` is excluded from publication, backups and restoration.
+Access to the history prunes all accounts. Ordinary page requests also run the cleanup
+when the next expiry is due. Text and backgrounds use opaque theme surfaces for both colour modes.
 
 ## Accessibility Best Practices
 
