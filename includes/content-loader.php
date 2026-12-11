@@ -58,6 +58,12 @@ function nibblyContentReadonly(): bool {
         || !empty($_SERVER['HTTP_X_NIBBLY_READONLY']); // background dashboard/tool probes must never mutate page JSON
 }
 
+// Even a signed-out page view can expire old notifications when their deadline is due.
+if (PHP_SAPI !== 'cli' && !nibblyContentReadonly()) {
+    require_once __DIR__ . '/notification-history.php';
+    nibblyExpireNoticesIfDue();
+}
+
 /** News posts and events replaced in memory (preview, render check): id => record, null = removed. */
 function nibblyNewsOverlay(): array {
     return is_array($GLOBALS['nibblyNewsOverlay'] ?? null) ? $GLOBALS['nibblyNewsOverlay'] : [];

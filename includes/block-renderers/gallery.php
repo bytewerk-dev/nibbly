@@ -1,7 +1,8 @@
 <?php
 /**
  * Block renderer: gallery
- * Data: images => [{src, alt, caption, credit}], layout => column|grid|natural|full
+ * Data: images => [{src, alt, caption, credit}], layout => column|grid|natural|full,
+ * optional columns => 2–5 for grid and natural. Without it the theme chooses the tracks.
  *
  * column: image column the text flows around (a swipeable strip on phones), grid: tiles,
  * natural: tiles that keep each image's aspect ratio (covers, portraits), full: stacked at
@@ -24,6 +25,10 @@ if (!$images && $attrs === '') {
     return '';
 }
 $layout = in_array($section['layout'] ?? '', ['grid', 'natural', 'full'], true) ? $section['layout'] : 'column';
+$columns = filter_var($section['columns'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 5]]);
+if ($columns !== false && in_array($layout, ['grid', 'natural'], true)) {
+    $attrs .= ' data-gallery-columns="' . $columns . '"';
+}
 
 $html = '<div class="block-gallery block-gallery--' . $layout . '"' . $attrs . '>' . "\n";
 foreach ($images as $i => $image) {

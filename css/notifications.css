@@ -6,7 +6,7 @@
     #admin-bar .nb-notice-bell { position: absolute; inset-block-start: 5px; inset-inline-end: 8px; }
 }
 
-.nb-notice-bell, .nb-notice-close {
+.nb-notice-bell, .nb-notice-close, .nb-notice-delete {
     position: relative; display: inline-flex; align-items: center; justify-content: center;
     width: 32px; height: 32px; padding: 0; margin: 0; flex: none; cursor: pointer;
     color: inherit; background: transparent; border: 0; border-radius: var(--nb-radius-sm, 6px);
@@ -16,10 +16,10 @@
 #admin-bar .nb-notice-bell > svg { width: 14px; height: 14px; stroke-width: 2; }
 .admin-topbar .nb-notice-bell:is(:hover, :focus-visible) { color: var(--nb-topbar-text-hover, var(--nb-primary)); }
 #admin-bar .nb-notice-bell:is(:hover, :focus-visible) { color: var(--nb-topbar-text); }
-.nb-notice-bell:hover, .nb-notice-bell[aria-expanded="true"], .nb-notice-close:hover {
+.nb-notice-bell:hover, .nb-notice-bell[aria-expanded="true"], .nb-notice-close:hover, .nb-notice-delete:hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.nb-notice-bell:focus-visible, .nb-notice-close:focus-visible, .nb-notice-list:focus-visible {
+.nb-notice-bell:focus-visible, .nb-notice-close:focus-visible, .nb-notice-delete:focus-visible, .nb-notice-list:focus-visible {
     outline: 2px solid currentColor; outline-offset: -2px;
 }
 .nb-notice-bell.has-unread::after {
@@ -41,21 +41,36 @@
 body:has(> .nb-copilot:not([hidden], .nb-copilot--embedded)) .nb-notice-panel {
     --nb-notice-bottom: calc(var(--nb-copilot-toggle-size) + var(--nb-copilot-inset) + 8px);
 }
-.nb-notice-panel[hidden], .nb-notice-bell[hidden], .nb-notice-empty[hidden] { display: none; }
+.nb-notice-panel[hidden], .nb-notice-bell[hidden], .nb-notice-empty[hidden], .nb-notice-error[hidden] { display: none; }
 .nb-notice-heading { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px 8px 16px; border-bottom: 1px var(--nb-divider-style, solid) var(--nb-border); }
 .nb-notice-heading h2 { margin: 0; color: inherit; font: 600 calc(16px * var(--nb-font-scale, 1))/1.3 var(--nb-font-sans, system-ui); }
 .nb-notice-panel .nb-notice-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
 .nb-notice-list:empty { display: none; }
+.nb-notice-footer {
+    flex: none; display: flex; justify-content: flex-end; padding: 3px 12px;
+    border-top: 1px solid var(--nb-border);
+}
+.nb-notice-clear {
+    min-height: 28px; padding: 2px 4px; background: transparent; border: 0; border-radius: var(--nb-radius-sm, 6px);
+    color: inherit; font: inherit; font-size: calc(12px * var(--nb-font-scale, 1));
+    text-decoration: underline; text-underline-offset: .18em; cursor: pointer;
+}
+.nb-notice-clear:hover:not(:disabled) { color: var(--nb-danger-text); }
+.nb-notice-clear:focus-visible { outline: 2px solid currentColor; }
+.nb-notice-clear:disabled { color: var(--nb-text-muted); text-decoration: none; cursor: default; }
 .nb-notice-panel .nb-notice-entry {
     list-style: none; margin: 0; padding: 14px 16px;
     background: color-mix(in srgb, var(--nb-notice-accent) 9%, var(--nb-bg-elevated));
 }
 .nb-notice-entry + .nb-notice-entry { border-top: 1px var(--nb-divider-style, solid) var(--nb-border-subtle); }
 .nb-notice-meta {
-    display: grid; grid-template-columns: 24px minmax(0, 1fr) max-content; align-items: start; gap: 8px;
+    display: grid; grid-template-columns: 24px minmax(0, 1fr) max-content auto; align-items: center; gap: 8px;
     color: color-mix(in srgb, var(--nb-text-muted) 80%, var(--nb-text)); font-size: calc(12px * var(--nb-font-scale, 1));
 }
 .nb-notice-meta time { white-space: nowrap; }
+.nb-notice-delete { width: 28px; height: 28px; }
+.nb-notice-delete[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.nb-notice-panel .nb-notice-error { margin: 0; padding: 8px 16px; color: var(--nb-danger-text); }
 .nb-notice-kind { color: var(--nb-notice-ink); }
 .nb-notice-kind > svg { display: block; width: 18px; height: 18px; }
 .nb-notice-source { min-width: 0; overflow-wrap: anywhere; }

@@ -36,8 +36,9 @@ function nibblyDashboardSections(bool $isAdmin): array {
 /** Settings tabs and their label keys, by role (from the Nibbly map; the reset tab is never offered as an action). */
 function nibblyDashboardSettingsTabs(bool $isAdmin, bool $aiEnabled): array {
     $tabs = [];
-    foreach (nibblyMapSettingsTabs() as $id => [$label, $role, $needsAi]) {
-        if ($id === 'danger' || ($role === 'admin' && !$isAdmin) || ($needsAi && !$aiEnabled)) continue;
+    foreach (nibblyMapSettingsTabs() as $id => [$label, $role, $module]) {
+        $enabled = $module === 'ai' ? $aiEnabled : nibblyMapModuleEnabled($module);
+        if ($id === 'danger' || ($role === 'admin' && !$isAdmin) || !$enabled) continue;
         $tabs[$id] = $label;
     }
     return $tabs;

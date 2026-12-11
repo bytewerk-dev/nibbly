@@ -792,6 +792,8 @@
     overflow: hidden;
 }
 
+.news-page .news-card__excerpt { display: block; overflow: visible; }
+
 .news-card__author {
     font-size: 0.8rem;
     color: var(--color-text-on-dark-muted);
@@ -1183,6 +1185,9 @@ body.edit-mode-active .news-post-page__kicker:empty::before {
     line-height: 1.4;
 }
 
+.news-post-page__content, .news-page .news-card__excerpt { hyphenate-limit-chars: 6 3 3; }
+.news-post-page__hero .block-image__credit:not(.news-editable):empty { display: none; }
+.news-post-page__hero figcaption:has([data-news-field="imageCaption"]:empty):has([data-news-field="imageCredit"]:empty) { margin: 0; }
 .news-post-page__photo-credit-label {
     font-weight: 600;
 }
@@ -1400,15 +1405,29 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 
 /* Lightbox (js/lightbox.js): caption and previous/next */
 .gallery-lightbox__figure {
-    margin: 0;
-    max-width: 90vw;
-    text-align: center;
+    margin: auto;
+    max-width: min(90vw, 100%);
+    min-width: 0;
+    width: min-content;
+    cursor: default;
 }
 
 .gallery-lightbox__caption {
+    min-width: min(18rem, 80vw);
+    text-align: start;
+    overflow-wrap: anywhere;
+    white-space: normal;
     margin-top: 0.75rem;
     font-size: 0.9rem;
     color: rgba(255, 255, 255, 0.8);
+}
+
+.gallery-lightbox__credit {
+    display: block;
+    margin-top: .25em;
+    font-size: .85em;
+    opacity: .8;
+    text-align: end;
 }
 
 .gallery-lightbox__caption[hidden] {
@@ -1515,6 +1534,9 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 
 .gallery-lightbox:not([hidden]) {
     display: flex;
+    overflow-y: auto;
+    padding-block: 3.25rem;
+    box-sizing: border-box;
 }
 
 .gallery-lightbox__close {
@@ -1541,8 +1563,9 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 }
 
 .gallery-lightbox__img {
+    display: block;
     max-width: 90vw;
-    max-height: 85vh;
+    max-height: 72vh;
     object-fit: contain;
     border-radius: 4px;
 }
@@ -1809,7 +1832,9 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
 }
 
 [data-theme="light"] .news-card__excerpt,
-[data-theme="light"] .news-card__author {
+[data-theme="light"] .news-page .news-card__excerpt { display: block; overflow: visible; }
+
+.news-card__author {
     color: var(--color-text-secondary);
 }
 

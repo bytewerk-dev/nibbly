@@ -60,6 +60,15 @@ if (!$post || (!$_postIsPublic && !$_isAdmin)) {
     exit;
 }
 
+foreach (nibblyNewsSlugList($post['categories'] ?? []) as $categorySlug) {
+    $category = nibblyNewsCategory($categorySlug);
+    if ($category) {
+        $_newsPath = ltrim(nibblyNewsArchiveUrl('category', $categorySlug, $currentLang), '/');
+        $_backLabel = '&larr; ' . htmlspecialchars($category['name']);
+        break;
+    }
+}
+
 if (!$_postIsPublic) {
     header('Cache-Control: private, no-store');
     header('X-Robots-Tag: noindex, nofollow');
@@ -70,6 +79,15 @@ $pageDescription = trim(strip_tags((string)($post['excerpt'] ?? '')));
 // SEO context of the post: canonical at its pattern URL (the date part is tolerant, so every variant
 // names the same address), optional "seo" overrides from the record (title, description, ogImage)
 $_postSeo = is_array($post['seo'] ?? null) ? $post['seo'] : [];
+foreach (nibblyNewsSlugList($post['categories'] ?? []) as $categorySlug) {
+    $category = nibblyNewsCategory($categorySlug);
+    if ($category) {
+        $_newsPath = ltrim(nibblyNewsArchiveUrl('category', $categorySlug, $currentLang), '/');
+        $_backLabel = '&larr; ' . htmlspecialchars($category['name']);
+        break;
+    }
+}
+
 if (!$_postIsPublic) {
     $_postSeo['robots'] = 'noindex, nofollow';
 }
@@ -173,8 +191,8 @@ $_showImage = !empty($post['image']) && ($_imageLayout !== 'hidden' || $_isAdmin
                         ? '<img src="' . htmlspecialchars((string)$post['image']) . '" alt="' . htmlspecialchars((string)($post['imageAlt'] ?? $pageTitle)) . '">'
                         : nibblyImageTag((string)$post['image'], (string)($post['imageAlt'] ?? $pageTitle), ['lazy' => false]);
                     echo nibblyAiLabelHtml((string)$post['image']); ?>
-                    <?php if (!empty($post['imageCaption'])): ?>
-                    <figcaption><?php echo htmlspecialchars((string)$post['imageCaption']); ?></figcaption>
+                    <?php if ($_isAdmin || !empty($post['imageCaption']) || !empty($post['imageCredit'])): ?>
+                    <figcaption><span<?= $_newsField('imageCaption') ?><?php if ($_isAdmin): ?> data-placeholder="<?= htmlspecialchars(t('field.caption')) ?>"<?php endif; ?>><?= htmlspecialchars((string)($post['imageCaption'] ?? '')) ?></span> <span class="block-image__credit"<?= $_newsField('imageCredit') ?><?php if ($_isAdmin): ?> data-placeholder="<?= htmlspecialchars(t('field.credit')) ?>"<?php endif; ?>><?= htmlspecialchars((string)($post['imageCredit'] ?? '')) ?></span></figcaption>
                     <?php endif; ?>
                 </figure>
                 <?php endif; ?>
@@ -188,7 +206,7 @@ $_showImage = !empty($post['image']) && ($_imageLayout !== 'hidden' || $_isAdmin
                 // admins see the empty line to fill it in the visual editor
                 $_photoCredit = trim((string)($post['photoCredit'] ?? ''));
                 if ($_photoCredit !== '' || $_isAdmin):
-                    $_photoLabel = nibblyPublicString(nibblyNewsImageCount($post) === 1 ? 'news_photo_credit' : 'news_photo_credits', $currentLang);
+                    $_photoLabel = nibblyPublicString(nibblyNewsImageCount($post, true) === 1 ? 'news_photo_credit' : 'news_photo_credits', $currentLang);
                 ?>
                 <p class="news-post-page__photo-credit<?php echo $_photoCredit === '' ? ' news-post-page__photo-credit--empty' : ''; ?>"><span class="news-post-page__photo-credit-label"><?php echo htmlspecialchars($_photoLabel); ?></span> <span class="news-post-page__photo-credit-text"<?php echo $_newsField('photoCredit'); ?> data-placeholder="<?php echo htmlspecialchars(nibblyPublicString('news_photo_credit_placeholder', $currentLang)); ?>"><?php echo htmlspecialchars($_photoCredit); ?></span></p>
                 <?php endif; ?>

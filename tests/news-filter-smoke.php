@@ -108,6 +108,7 @@ newsAssert(str_contains($html, 'aria-label="Pagination"') && str_contains($html,
 newsAssert(str_contains($html, 'href="/blog/a?x=1"') && str_contains($html, 'href="/blog/a?x=1&amp;seite=3"') && !str_contains($html, 'seite=2"'), 'page 1 is the bare URL, other query keys kept: ' . $html);
 newsAssert(str_contains($html, 'aria-current="page" aria-label="Page 2">2<') && str_contains($html, 'Page 2 of 3'), 'current page and summary');
 newsAssert(substr_count($html, 'class="pagination__arrow" aria-hidden="true"') === 2, 'pagination arrows in their own span');
+newsAssert(nibblyNewsImageCount(['image' => '/a.jpg', 'imageCredit' => 'A', 'sections' => [['type' => 'gallery', 'images' => [['src' => '/b.jpg'], ['src' => '/c.jpg', 'credit' => 'C']]]]], true) === 1, 'only uncredited images use the shared credit');
 newsAssert(nibblyNewsImageCount(['image' => '/a.jpg']) === 1 && nibblyNewsImageCount(['image' => '/a.jpg', 'sections' => [['type' => 'gallery', 'images' => [['src' => '/b.jpg'], ['src' => '/c.jpg']]], ['type' => 'image', 'src' => '/d.jpg', 'hidden' => true]]]) === 3 && nibblyNewsImageCount([]) === 0, 'image count for the photo credit label');
 newsAssert(nibblyNewsPagination(4, 1, 4, '/blog') === '' && nibblyNewsPagination(0, 1, 4, '/blog') === '', 'no pagination for a single page');
 $long = nibblyNewsPagination(100, 10, 4, '/blog', 'de');

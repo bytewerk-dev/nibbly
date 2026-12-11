@@ -1,4 +1,4 @@
-/* Dashboard and visual editor notifications share the current login's PHP session. */
+/* Dashboard and visual editor notifications share the signed-in account's history. */
 (() => {
     'use strict';
     const {api, token, lang} = document.currentScript.dataset;
@@ -7,9 +7,13 @@
     const pending = new Map();
     const writing = new Set();
     const marking = new Set();
+    const removing = new Set();
+    const maxEntries = 50;
+    const maxAge = 24 * 60 * 60 * 1000;
     let entries = [], revision = -1, lastTime = 0;
-    let bell, panel, list, empty, closePanel, surface, layer, dismissToast;
+    let bell, panel, list, empty, deleteError, closePanel, surface, layer, dismissToast, expiryTimer;
     let ended = false;
+    let clearButton, clearing = false;
     const label = key => window.NB_LANG[key] || key;
     const types = ['success', 'info', 'warning', 'error'];
 
@@ -38,13 +42,14 @@
         body.set('action', 'notifications');
         body.set('csrf_token', token);
         for (const [key, value] of Object.entries(fields)) {
-            if (key === 'seen') value.forEach(id => body.append('seen[]', id));
+            if (Array.isArray(value)) value.forEach(id => body.append(key + '[]', id));
             else body.set(key, value);
         }
         try {
             const response = await fetch(api, {method: 'POST', body, keepalive: true, cache: 'no-store'});
             if (response.status === 401 || response.status === 403) {
                 ended = true;
+                clearTimeout(expiryTimer);
                 entries = [];
                 pending.clear();
                 dismissToast?.();
@@ -55,12 +60,14 @@
             const result = await response.json();
             if (ended || !result.success) return false;
             if (fields.id) pending.delete(fields.id);
+            if (fields.remove) pending.delete(fields.remove);
+            if (fields.clear) fields.pending.forEach(id => pending.delete(id));
             if (result.data.revision >= revision) {
                 revision = result.data.revision;
                 entries = result.data.entries;
             }
             render();
-            if (fields.id || fields.seen) channel?.postMessage(revision);
+            if (fields.id || fields.seen || fields.remove || fields.clear) channel?.postMessage(revision);
             return true;
         } catch {
             // Keep unsent entries available in the current page and retry when connectivity returns.
@@ -69,13 +76,14 @@
     }
 
     function send(entry) {
-        if (writing.has(entry.id)) return;
+        if (writing.has(entry.id) || removing.has(entry.id)) return;
         writing.add(entry.id);
         request(entry).finally(() => writing.delete(entry.id));
     }
 
     function refresh() {
         if (!bell || ended) return;
+        render();
         pending.forEach(send);
         request();
     }
@@ -84,24 +92,44 @@
         if (ended || !message) return;
         const time = lastTime = Math.max(Date.now(), lastTime + 1);
         const id = time.toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
-        const entry = {id, time, type: types.includes(type) ? type : 'info',
+        const entry = {id, time, revision, type: types.includes(type) ? type : 'info',
             message: String(message).slice(0, 12000), source: String(source || '').slice(0, 240)};
         pending.set(id, entry);
-        if (pending.size > 30) pending.delete(pending.keys().next().value);
+        if (pending.size > maxEntries) pending.delete(pending.keys().next().value);
         render();
         send(entry);
     }
 
     function render() {
-        if (!bell) return;
-        const recent = [...pending.values(), ...entries].sort((a, b) => b.time - a.time || b.id.localeCompare(a.id)).slice(0, 30);
+        if (!bell || ended) return;
+        clearTimeout(expiryTimer);
+        const now = Date.now();
+        const cutoff = now - maxAge;
+        for (const [id, entry] of pending) {
+            if (entry.time <= cutoff) pending.delete(id);
+        }
+        entries = entries.filter(entry => entry.time > cutoff);
+        const byId = new Map(entries.map(entry => [entry.id, entry]));
+        pending.forEach((entry, id) => { if (!byId.has(id)) byId.set(id, entry); });
+        const recent = [...byId.values()].sort((a, b) => b.time - a.time || b.id.localeCompare(a.id)).slice(0, maxEntries);
+        if (recent.length) {
+            const expiresIn = recent[recent.length - 1].time + maxAge - now;
+            expiryTimer = setTimeout(render, Math.min(maxAge, expiresIn));
+        }
         const unread = recent.filter(e => e.unread ?? (e.type === 'error' || e.type === 'warning'));
         bell.classList.toggle('has-unread', unread.length > 0);
         bell.setAttribute('aria-label', label(unread.length ? 'notifications.unread' : 'notifications.title'));
         if (panel.hidden) return;
+        if (!recent.length && document.activeElement === clearButton) closePanel.focus({preventScroll: true});
+        clearButton.disabled = recent.length === 0;
+        clearButton.setAttribute('aria-disabled', String(clearing || clearButton.disabled));
+        const focusedButton = document.activeElement?.closest('.nb-notice-delete');
+        const focusedRow = focusedButton?.closest('li');
+        const focusIndex = focusedRow ? Array.from(list.children).indexOf(focusedRow) : -1;
         empty.hidden = recent.length > 0;
         list.replaceChildren(...recent.map(entry => {
             const row = element('li', 'nb-notice-entry');
+            row.dataset.id = entry.id;
             row.dataset.type = entry.type;
             const meta = element('div', 'nb-notice-meta');
             const date = new Date(entry.time);
@@ -113,10 +141,24 @@
             kind.setAttribute('role', 'img');
             kind.setAttribute('aria-label', kind.title);
             kind.innerHTML = categoryIcon(entry.type);
-            meta.append(kind, element('span', 'nb-notice-source', entry.source), time);
-            row.append(meta, element('p', 'nb-notice-text', entry.message));
+            const text = element('p', 'nb-notice-text', entry.message);
+            text.id = 'nb-notice-text-' + entry.id;
+            const remove = element('button', 'nb-notice-delete');
+            remove.type = 'button';
+            remove.title = label('notifications.delete');
+            remove.setAttribute('aria-label', remove.title);
+            remove.setAttribute('aria-describedby', text.id);
+            if (removing.has(entry.id)) remove.setAttribute('aria-disabled', 'true');
+            remove.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/></svg>';
+            meta.append(kind, element('span', 'nb-notice-source', entry.source), time, remove);
+            row.append(meta, text);
             return row;
         }));
+        if (focusIndex >= 0) {
+            const row = Array.from(list.children).find(row => row.dataset.id === focusedRow.dataset.id)
+                || list.children[focusIndex] || list.lastElementChild;
+            (row?.querySelector('button') || closePanel).focus({preventScroll: true});
+        }
         // Acknowledge only records already saved and displayed in this panel.
         const seen = unread.filter(e => e.unread && !marking.has(e.id)).map(e => e.id);
         if (seen.length && !document.hidden) {
@@ -139,10 +181,10 @@
         bell.setAttribute('aria-expanded', String(open));
         if (open) {
             dismissToast?.();
-            render();
+            deleteError.hidden = true;
+            refresh();
             position();
             closePanel.focus({preventScroll: true});
-            refresh();
         } else if (restoreFocus) bell.focus({preventScroll: true});
     }
 
@@ -187,8 +229,40 @@
         list = element('ol', 'nb-notice-list');
         list.tabIndex = 0;
         list.setAttribute('aria-labelledby', title.id);
-        panel.append(heading, empty, list);
+        deleteError = element('p', 'nb-notice-error', label('toast.error_deleting'));
+        deleteError.setAttribute('role', 'alert');
+        deleteError.hidden = true;
+        const footer = element('div', 'nb-notice-footer');
+        clearButton = element('button', 'nb-notice-clear', label('notifications.clear'));
+        clearButton.type = 'button';
+        footer.append(clearButton);
+        panel.append(heading, deleteError, empty, list, footer);
         layer.append(panel);
+        clearButton.addEventListener('click', async () => {
+            if (clearing || clearButton.disabled) return;
+            clearing = true;
+            clearButton.setAttribute('aria-disabled', 'true');
+            deleteError.hidden = true;
+            const success = await request({clear: '1', revision, pending: [...pending.keys()]});
+            clearing = false;
+            if (!success && !ended) deleteError.hidden = false;
+            render();
+        });
+        list.addEventListener('click', async event => {
+            const button = event.target.closest('.nb-notice-delete');
+            if (!button) return;
+            const id = button.closest('li').dataset.id;
+            if (removing.has(id)) return;
+            removing.add(id);
+            button.setAttribute('aria-disabled', 'true');
+            deleteError.hidden = true;
+            const success = await request({remove: id});
+            removing.delete(id);
+            if (!success && !ended) {
+                deleteError.hidden = false;
+                render();
+            }
+        });
         bell.addEventListener('click', () => toggle(panel.hidden));
         closePanel.addEventListener('click', () => toggle(false));
         document.addEventListener('pointerdown', e => {
@@ -202,7 +276,6 @@
         }, true);
         window.addEventListener('resize', position);
         window.addEventListener('scroll', position, {passive: true});
-        render();
         refresh();
     }
 

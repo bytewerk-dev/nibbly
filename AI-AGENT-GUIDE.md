@@ -801,10 +801,13 @@ button for the active source language. The generated translations are written
 only into the still-open dialog fields and are persisted only if the editor uses
 the normal Save action.
 
-Dashboard and visual-editor toasts use `js/notifications.js`. The bell shows the latest 30
-messages of the authenticated PHP session, including inline SMTP, AI and form results. It
-marks new errors and warnings and works across tabs. Each toast can be dismissed independently
-of its history entry. Text and backgrounds use opaque theme surfaces for both colour modes.
+Dashboard and visual-editor toasts use `js/notifications.js`. The bell keeps the latest 50 messages per user ID for up
+to 24 hours across login sessions, including SMTP, AI and form results. It marks new errors
+and warnings. Dismissing a toast keeps its history entry. Users can delete one entry or
+clear their own history in the panel footer. The lock-protected runtime store
+`content/notification-history.json` is excluded from publication, backups and restoration.
+Access to the history prunes all accounts. Ordinary page requests also run the cleanup
+when the next expiry is due. Text and backgrounds use opaque theme surfaces for both colour modes.
 
 ## Accessibility Best Practices
 
@@ -2412,6 +2415,8 @@ The default count policy keeps the newest `MAX_BACKUPS` unprotected versions per
 
 Backup tab → "Create backup" downloads a complete site ZIP and also adds it to the server-side pool tagged `manual`. Manual backups are never auto-evicted by retention or storage limits, so they're the right choice for "snapshot before a risky change."
 
+Large backups can be restored as a single ZIP. Transfer the original pool filename by SFTP to the protected `backups/` directory on the target, then select it under **Stored Backups**. For direct browser uploads, configure PHP’s `upload_max_filesize`, a larger `post_max_size` and any proxy or web server request limit. `NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size and the maximum total size of selected files after expansion. Both default to 2048 MiB.
+
 ### 3. Automated scheduled backups (cron-driven)
 
 The dashboard's "Automated backups" card is the operator surface for `cli/backup.php`. The CLI runner is meant to live in a system cron job; the dashboard reflects what cron has produced and lets you tune the policy.
@@ -2845,6 +2850,10 @@ whatever is not recognised stays where it is. A site adds a provider with
 `NbBlockDetect.register('my-type', (url, title) => block || null)`; `url` is a `URL`
 object and the returned block must be of a registered block type.
 
+### Manual post newsletters
+
+Enable the newsletter module and select a mailing list under Settings → Newsletter. Published posts then offer delivery review in the dashboard and visual editor. Publication never creates a mailing. Approval queues only the selected subscribers; delivery rechecks list membership, address and publication status. A deliberate individual resend requires a new approval. Administrators can set the footer for post emails and an optional legal notice URL. The ordinary newsletter worker handles approved deliveries.
+
 ### Click-to-load external video
 
 The `youtube` block renders a local placeholder; it never includes an iframe or an
@@ -2866,3 +2875,5 @@ No activation is persisted, and each player requires its own click. Public label
 follow the page language (German/English with English fallback). No-JavaScript users
 get a direct provider link. This is a technical activation mechanism, not a general
 consent-management system or a substitute for a site's privacy notice.
+
+For a local YouTube preview, run `php cli/youtube-posters.php VIDEO_ID [VIDEO_ID ...]` before publishing. The renderer looks for `assets/images/youtube/VIDEO_ID.jpg`; existing JPEGs at that path can also be supplied through the media library. Include the thumbnails with the site's media. Rendering a page never downloads a thumbnail from YouTube.

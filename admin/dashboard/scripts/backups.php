@@ -3,15 +3,48 @@
     // SITE BACKUP
     // ============================================================
 
-    function backupFeedback(message, warnings, reload) {
-        if (warnings && warnings.length) {
-            showModal(message, warnings.join(' • '), function() {
-                closeModal();
-                if (reload) location.reload();
-            }, { confirmText: t('btn.close'), confirmClass: 'btn btn-primary' });
-        } else {
+    function restoreUploadHelp() {
+        return t('backup.restore_upload_help', { list: t('settings.backup_list_title') });
+    }
+
+    async function readRestoreResponse(response, uploaded) {
+        if (uploaded && response.status === 413) throw new Error(restoreUploadHelp());
+        try {
+            return await response.json();
+        } catch {
+            throw new Error(t('backup.restore_response_error', { status: response.status }));
+        }
+    }
+
+    function showRestoreResult(message, result) {
+        var warnings = result.warnings || [];
+        var archiveNotes = result.archiveNotes || [];
+        if (!warnings.length && !archiveNotes.length) {
             showToast(message, 'success');
-            if (reload) setTimeout(function() { location.reload(); }, 2000);
+            setTimeout(function() { location.reload(); }, 2000);
+            return;
+        }
+
+        showModal(message, '', function() {
+            closeModal();
+            location.reload();
+        }, { modalClass: 'modal-restore-result', confirmText: t('btn.close'), confirmClass: 'btn btn-primary' });
+        var body = document.getElementById('modalText');
+        function appendList(notes) {
+            var list = document.createElement('ul');
+            notes.forEach(function(note) {
+                var item = document.createElement('li');
+                item.textContent = note;
+                list.appendChild(item);
+            });
+            body.appendChild(list);
+        }
+        if (warnings.length) appendList(warnings);
+        if (archiveNotes.length) {
+            var heading = document.createElement('h4');
+            heading.textContent = t('backup.archive_notes');
+            body.appendChild(heading);
+            appendList(archiveNotes);
         }
     }
 
@@ -48,7 +81,7 @@
                     a.click();
                     document.body.removeChild(a);
 
-                    backupFeedback(t('toast.backup_site_created'), result.data.warnings, false);
+                    showToast(t('toast.backup_site_created'), 'success');
                 } else {
                     showToast(t('toast.backup_site_failed', {message: result.message}), 'error');
                 }
@@ -72,6 +105,7 @@
     (function() {
         var fileInput = document.getElementById('restoreFileInput');
         var selectBtn = document.getElementById('restoreSelectBtn');
+        var limitHint = document.getElementById('restoreLimitHint');
         var filenameEl = document.getElementById('restoreFilename');
         var modeSelector = document.getElementById('restoreModeSelector');
         var actionsEl = document.getElementById('restoreActions');
@@ -85,12 +119,18 @@
 
         fileInput.addEventListener('change', function() {
             var file = fileInput.files[0];
+            var limit = Number(fileInput.dataset.uploadLimit);
+            var tooLarge = file && file.size > limit;
+            limitHint.hidden = !tooLarge;
+            limitHint.textContent = tooLarge
+                ? t('media.server_limit', { max: limit / 1048576 }) + '. ' + restoreUploadHelp()
+                : '';
             if (file) {
                 filenameEl.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)';
                 filenameEl.style.display = '';
                 selectBtn.querySelector('span').textContent = t('settings.restore_change_file');
-                modeSelector.style.display = '';
-                actionsEl.style.display = '';
+                modeSelector.style.display = tooLarge ? 'none' : '';
+                actionsEl.style.display = tooLarge ? 'none' : '';
             } else {
                 filenameEl.style.display = 'none';
                 selectBtn.querySelector('span').textContent = t('settings.restore_select_file');
@@ -120,11 +160,11 @@
                     formData.append('backup_zip', file);
 
                     var response = await fetch('api.php', { method: 'POST', body: formData });
-                    var result = await response.json();
+                    var result = await readRestoreResponse(response, true);
 
                     if (result.success) {
                         var toastKey = mode === 'full' ? 'toast.restore_success_full' : 'toast.restore_success_content';
-                        backupFeedback(t(toastKey, {extracted: result.data.extracted}), result.data.warnings, true);
+                        showRestoreResult(t(toastKey, {extracted: result.data.extracted}), result.data);
                     } else {
                         showToast(t('toast.restore_failed', {message: result.message}), 'error');
                         restoreBtn.disabled = false;
@@ -857,6 +897,7 @@
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
+                showToast(t('toast.backup_download_started'), 'success');
             } catch (err) {
                 showToast(t('toast.backup_site_failed', { message: err.message || String(err) }), 'error');
             }
@@ -893,10 +934,10 @@
                             fd.append('restore_mode', mode);
                             fd.append('pool_file', file);
                             var res = await fetch('api.php', { method: 'POST', body: fd });
-                            var json = await res.json();
+                            var json = await readRestoreResponse(res, false);
                             if (json.success) {
                                 var toastKey = mode === 'full' ? 'toast.restore_success_full' : 'toast.restore_success_content';
-                                backupFeedback(t(toastKey, { extracted: json.data.extracted }), json.data.warnings, true);
+                                showRestoreResult(t(toastKey, { extracted: json.data.extracted }), json.data);
                             } else {
                                 showToast(t('toast.restore_failed', { message: json.message }), 'error');
                             }

@@ -1185,34 +1185,36 @@ PHPTPL;
  * Returns the PHP template string for the news listing page.
  */
 function getNewsTemplate($lang, $title, $intro) {
-    return <<<'PHPTPL'
+    $template = <<<'PHPTPL'
 <?php
-$pageTitle = '{TITLE}';
-$pageDescription = '{INTRO}';
-$currentLang = '{LANG}';
+$currentLang = {LANG};
+$contentPage = $currentLang . '_news';
 $currentPage = 'news';
 if (!isset($basePath)) $basePath = '../';
 
 $_includeBase = dirname(__DIR__) . '/';
 
+require_once $_includeBase . 'includes/content-loader.php';
+$pageTitle = getContentValue($contentPage, 'title') ?? {TITLE};
+$pageDescription = getContentValue($contentPage, 'description') ?? {INTRO};
 include $_includeBase . 'includes/header.php';
-include $_includeBase . 'includes/content-loader.php';
 ?>
 
     <main class="main-content">
         <div class="content-inner">
             <div class="news-page">
                 <div class="news-page__header">
-                    <h1 class="news-page__title">{TITLE}</h1>
-                    <p class="news-page__intro">{INTRO}</p>
+                    <h1 class="news-page__title"><?= editableText($contentPage, 'title', $pageTitle) ?></h1>
+                    <p class="news-page__intro"><?= editableText($contentPage, 'description', $pageDescription) ?></p>
                 </div>
-                <?php echo renderNewsList(0, '{LANG}'); ?>
+                <?php echo renderNewsList(0, $currentLang); ?>
             </div>
         </div>
     </main>
 
 <?php include $_includeBase . 'includes/footer.php'; ?>
 PHPTPL;
+    return strtr($template, ['{LANG}' => var_export($lang, true), '{TITLE}' => var_export($title, true), '{INTRO}' => var_export($intro, true)]);
 }
 
 /**

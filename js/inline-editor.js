@@ -7603,6 +7603,10 @@
         if (authorEl) data.author = authorEl.textContent.trim().replace(/^by\s+/i, '');
         if (excerptEl) data.excerpt = newsUnwrapParagraph(newsEditableHtml(excerptEl));
         // photo credit for the whole post (data-news-field="photoCredit", the "Photos:" label is not part of it)
+        for (const field of ['imageCaption', 'imageCredit']) {
+            const node = newsPostField(postEl, field);
+            if (node) data[field] = node.textContent.trim();
+        }
         const photoCreditEl = newsPostField(postEl, 'photoCredit');
         if (photoCreditEl) data.photoCredit = photoCreditEl.textContent.trim();
         collectNewsBlockFields(postEl);
@@ -8152,6 +8156,24 @@
                 button.setAttribute('aria-pressed', layout === current ? 'true' : 'false');
                 buttons.push(button);
             });
+            if (current === 'grid' || current === 'natural') {
+                const label = document.createElement('label');
+                label.className = 'editor-gallery-columns';
+                label.textContent = t('people.columns');
+                const select = document.createElement('select');
+                select.dataset.nativeSelect = '';
+                select.add(new Option(t('option.default'), ''));
+                for (const count of ['5', '4', '3', '2']) {
+                    select.add(new Option(count, count, false, String(block.columns) === count));
+                }
+                select.addEventListener('change', () => newsStructuralChange(() => {
+                    const gallery = newsBlockList(ref.field)[ref.index];
+                    if (select.value) gallery.columns = select.value;
+                    else delete gallery.columns;
+                }));
+                label.appendChild(select);
+                buttons.push(label);
+            }
             // a gallery down to one image can become a single image block again
             if (Array.isArray(block.images) && block.images.length === 1) {
                 buttons.push(newsToolButton(Icons.image, t('news_block.to_image'), () => convertNewsGalleryToImage(ref.field, ref.index)));
@@ -8400,7 +8422,7 @@
         const postEl = document.querySelector('[data-news-post]');
         if (!postEl) return;
 
-        ['title', 'subtitle', 'content', 'author', 'excerpt', 'photoCredit'].forEach(name => {
+        ['title', 'subtitle', 'content', 'author', 'excerpt', 'photoCredit', 'imageCaption', 'imageCredit'].forEach(name => {
             const el = newsPostField(postEl, name);
             if (!el) return;
             el.contentEditable = 'true';
@@ -8487,7 +8509,7 @@
         const postEl = document.querySelector('[data-news-post]');
         if (!postEl) return;
 
-        ['title', 'subtitle', 'content', 'author', 'excerpt', 'photoCredit'].forEach(name => {
+        ['title', 'subtitle', 'content', 'author', 'excerpt', 'photoCredit', 'imageCaption', 'imageCredit'].forEach(name => {
             const el = newsPostField(postEl, name);
             if (!el) return;
             el.contentEditable = 'false';

@@ -33,6 +33,8 @@ content/login_attempts.json
 content/login_attempts.json.lock
 content/mails.json
 content/users.json
+content/notification-history.json
+content/notification-history.json.lock
 content/redirects.json
 content/form-tokens.json
 content/form-rate-limit.json

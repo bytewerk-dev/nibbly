@@ -1,7 +1,14 @@
 <?php defined('NIBBLY_HANDBOOK') || exit; ?>
 <div class="hb-prose">
-  <p>Under <?php echo $hb->nav('Newsletter', 'mail'); ?> you manage subscribers, write campaigns and send them. The area has five tabs: <?php echo $hb->ui('Campaigns'); ?>, <?php echo $hb->ui('Subscribers'); ?>, <?php echo $hb->ui('Lists'); ?>, <?php echo $hb->ui('Log'); ?> and, for admins, <?php echo $hb->ui('Settings'); ?>.</p>
+  <p>Under <?php echo $hb->nav('Newsletter', 'mail'); ?> you manage campaigns, subscribers, lists and the delivery log.<?php if ($hb->isAdmin): ?> To change the sender, delivery method or design, open <a href="dashboard#settings/newsletter">Settings → Newsletter</a>.<?php endif; ?></p>
 </div>
+<h3>Email individual posts</h3>
+<div class="hb-prose">
+  <p>Choose a mailing list in <b>Settings → Newsletter → Newsletter delivery</b>. You can then open <b>Page tools → Newsletter delivery</b> for a published post in the dashboard or visual editor.</p>
+  <p>Save the post, review the subject and preview, edit the introduction if needed and choose recipients. Press Send to approve this delivery. After the first delivery, follow-up lets you reach new subscribers on the selected list. Previously contacted people are marked and can be selected individually for a repeat delivery.</p>
+  <p>Edit the post email footer and optional legal notice link in newsletter settings. Each email also includes a personal unsubscribe link.</p>
+</div>
+<?php if ($hb->isAdmin) echo $hb->shot('newsletter-settings.webp', 'Selecting a mailing list in newsletter settings', 'The selected list determines who can receive individual posts.'); ?>
 <h3>Subscribers and lists</h3>
 <div class="hb-prose">
   <p>Subscribers arrive through the sign-up form on the website, through <?php echo $hb->ui('Import'); ?> (a CSV file with a header row) or one by one with <?php echo $hb->ui('Add subscriber'); ?>. Only add people who have agreed to receive the newsletter.</p>

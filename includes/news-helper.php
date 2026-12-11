@@ -218,7 +218,7 @@ function nibblyNewsPostMetaIndex(bool $fresh = false): array {
         $maxMtime = max($maxMtime, (int)@filemtime($file));
         $bytes += (int)@filesize($file);
     }
-    $indexFields = array_merge(NIBBLY_NEWS_INDEX_FIELDS, array_column(nibblyNewsPostFields(), 'key'));
+    $indexFields = array_merge(NIBBLY_NEWS_INDEX_FIELDS, ['newsletterPostId'], array_column(nibblyNewsPostFields(), 'key'), nibblyNewsSiteDeclarations()['indexFields'] ?? []);
     $signature = sha1(implode(',', $indexFields)) . ':' . count($files) . ':' . $maxMtime . ':' . $bytes;
 
     $cachePath = $dir . '.index-cache.json';
@@ -682,14 +682,18 @@ function nibblyNewsPagination(int $total, int $page, int $perPage, string $baseU
  * Number of images a post shows: the title image plus image blocks and gallery images of "sections"
  * and "aside". Decides between the labels "Photo:" and "Photos:" of the photo credit (field "photoCredit").
  */
-function nibblyNewsImageCount(array $post): int {
-    $count = !empty($post['image']) ? 1 : 0;
+function nibblyNewsImageCount(array $post, bool $withoutCredit = false): int {
+    $count = !empty($post['image']) && ($post['imageLayout'] ?? '') !== 'hidden'
+        && (!$withoutCredit || trim((string)($post['imageCredit'] ?? '')) === '') ? 1 : 0;
     foreach (['sections', 'aside'] as $field) {
         foreach (is_array($post[$field] ?? null) ? $post[$field] : [] as $block) {
             if (!is_array($block) || !empty($block['hidden'])) continue;
-            $type = (string)($block['type'] ?? '');
-            if ($type === 'image' && !empty($block['src'] ?? $block['image'] ?? '')) $count++;
-            elseif ($type === 'gallery') $count += count(array_filter(is_array($block['images'] ?? null) ? $block['images'] : [], 'is_array'));
+            $type = $block['type'] ?? '';
+            $images = $type === 'image' ? [$block] : ($type === 'gallery' ? ($block['images'] ?? []) : []);
+            foreach (is_array($images) ? $images : [] as $image) {
+                if (!is_array($image) || empty($image['src'] ?? $image['image'] ?? '')) continue;
+                if (!$withoutCredit || trim((string)($image['credit'] ?? '')) === '') $count++;
+            }
         }
     }
     return $count;
@@ -768,6 +772,19 @@ function nibblyNewsRenderBlocks(array $blocks, string $field = ''): string {
         }
     }
     return $html;
+}
+
+/** Let the site carry server-owned publication metadata across editorial writes. */
+function nibblyNewsPrepareSiteSave(array $post, ?array $previous, bool $restore = false): array {
+    $callback = nibblyNewsSiteDeclarations()['prepareSave'] ?? null;
+    if (is_callable($callback)) $post = $callback($post, $previous, $restore);
+    require_once __DIR__ . '/newsletter-posts.php';
+    // Keep an existing identity through slug changes, restores and publish/unpublish.
+    unset($post['newsletterPostId']);
+    if (isset($previous['newsletterPostId']) || nibblyPostMailList() !== '') {
+        $post['newsletterPostId'] = $previous ? nibblyPostMailPostKey($previous) : bin2hex(random_bytes(16));
+    }
+    return $post;
 }
 
 /** Declarations of includes/site-news.php: what the site adds to posts ("post" => [...]). */

@@ -599,6 +599,12 @@
                                 ${imageLayoutChoices.map(([v, label]) => `<option value="${v}"${imageLayout === v ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}
                             </select>
                         </label>
+                        <label for="newsImageAlt" class="ce-field-label">${t('field.alt_text')}</label>
+                        <input type="text" id="newsImageAlt" class="editor-input" value="${escapeHtml(post.imageAlt || '')}" autocomplete="off">
+                        <label for="newsImageCaption" class="ce-field-label">${t('field.caption')}</label>
+                        <input type="text" id="newsImageCaption" class="editor-input" value="${escapeHtml(post.imageCaption || '')}" autocomplete="off">
+                        <label for="newsImageCredit" class="ce-field-label">${t('field.credit')}</label>
+                        <input type="text" id="newsImageCredit" class="editor-input" value="${escapeHtml(post.imageCredit || '')}" autocomplete="off">
                         ${AI_FEATURES_ENABLED ? `<p class="ai-field-hint"${dashboardAiImageUsable ? '' : ' hidden'}>${t('ai.image_field_hint')} <button type="button" class="btn btn-secondary btn-sm" onclick="openAiImageGenerator(getNewsImagePrompt(), '16:9')">${t('ai.open_image_generator')}</button></p>` : ''}
                     </section>
                     ${newsSiteFieldPanels(post)}
@@ -964,16 +970,8 @@
                 </div>
             </div>`;
         }).join('');
-        const layout = ['grid', 'natural', 'full'].includes(block.layout) ? block.layout : 'column';
         return `<div class="nb-news-gallery" data-gallery>
-            <label class="nb-news-gallery-layout">${escapeHtml(t('news.gallery_layout'))}
-                <select class="ce-input nb-news-gallery-layout-select">
-                    <option value="column"${layout === 'column' ? ' selected' : ''}>${escapeHtml(t('news.gallery_layout_column'))}</option>
-                    <option value="grid"${layout === 'grid' ? ' selected' : ''}>${escapeHtml(t('news.gallery_layout_grid'))}</option>
-                    <option value="natural"${layout === 'natural' ? ' selected' : ''}>${escapeHtml(t('news.gallery_layout_natural'))}</option>
-                    <option value="full"${layout === 'full' ? ' selected' : ''}>${escapeHtml(t('news.gallery_layout_full'))}</option>
-                </select>
-            </label>
+            ${galleryLayoutFieldsHtml(block)}
             ${rows || `<p class="form-hint nb-news-gallery-empty">${escapeHtml(t('news.gallery_empty'))}</p>`}
             <div class="nb-news-gallery-add"><button type="button" class="btn btn-sm btn-secondary" onclick="addNewsGalleryImage('${field}', ${index})">+ ${escapeHtml(t('news.gallery_add'))}</button></div>
         </div>`;
@@ -1087,6 +1085,9 @@
                 block.images = newsGalleryImages(el, forHistory);
                 const layoutValue = el.querySelector('.nb-news-gallery-layout-select')?.value;
                 block.layout = ['grid', 'natural', 'full'].includes(layoutValue) ? layoutValue : 'column';
+                const columns = el.querySelector('select[data-key="columns"]').value;
+                if (columns) block.columns = columns;
+                else delete block.columns;
                 return;
             }
             el.querySelectorAll('[data-section-reference-key]').forEach(host=>{if(host.nbReference)block[host.dataset.sectionReferenceKey]=host.nbReference.read();});
@@ -1230,7 +1231,7 @@
 
     // The post as it stands in the editor; also compared with newsSavedState to spot unsaved changes
     // Keys the form edits; everything else of the loaded record (imageAlt, wpId, ...) is passed through
-    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
+    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'imageAlt', 'imageCaption', 'imageCredit', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
         ...NEWS_POST_FIELDS.map(field => field.key)];
 
     // A history snapshot also keeps unfinished input, e.g. a trailing comma in the tag field.
@@ -1256,6 +1257,9 @@
             excerpt: text('newsExcerpt'),
             image: text('newsImage'),
             imageLayout: document.getElementById('newsImageLayout')?.value || 'column',
+            imageAlt: text('newsImageAlt'),
+            imageCaption: text('newsImageCaption'),
+            imageCredit: text('newsImageCredit'),
             photoCredit: text('newsPhotoCredit'),
             ...collectNewsSiteFields(text, forHistory),
             sidebar: !!document.getElementById('newsSidebar')?.checked,

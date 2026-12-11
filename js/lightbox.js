@@ -57,11 +57,21 @@
         if (!link) return;
         var img = link.querySelector('img');
         var figure = link.closest('figure');
-        var text = figure && figure.querySelector('figcaption') ? figure.querySelector('figcaption').textContent.trim() : '';
+        var original = figure && figure.querySelector('figcaption');
+        var copy = original && original.cloneNode(true);
+        var credit = copy && copy.querySelector('.block-image__credit');
+        if (credit) credit.remove();
+        var text = copy ? copy.textContent.trim() : '';
         image.src = link.getAttribute('href');
         image.alt = img ? (img.getAttribute('alt') || '') : '';
         caption.textContent = text;
-        caption.hidden = text === '';
+        if (credit && credit.textContent.trim()) {
+            var byline = document.createElement('span');
+            byline.className = 'gallery-lightbox__credit';
+            byline.textContent = credit.textContent.trim();
+            caption.appendChild(byline);
+        }
+        caption.hidden = caption.textContent === '';
         var many = group.length > 1;
         prevBtn.hidden = !many;
         nextBtn.hidden = !many;

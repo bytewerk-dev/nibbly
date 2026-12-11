@@ -81,6 +81,7 @@
         if (tab === 'ai' && AI_FEATURES_ENABLED && typeof loadAiSettings === 'function') {
             loadAiSettings();
         }
+        if (tab === 'newsletter') window.NbNewsletter?.openSettings();
         if (tab === 'news' && typeof loadNewsSettings === 'function') {
             loadNewsSettings();
         }

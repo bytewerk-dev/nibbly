@@ -212,12 +212,12 @@ change nothing until an admin switches it on under Settings → Modules. No data
    `api/SmtpMailer.php`, `css/components.css`, `includes/block-types.php`,
    `includes/block-icons.php`, `includes/handbook.php`, `includes/ai/nibbly-map.php`.
 2. To use it: switch the module on, set the website address (Settings → Branding → Search
-   engines; links in mails need it) and choose the delivery under Newsletter → Settings.
+   engines; links in mails need it) and choose the delivery under Settings → Newsletter.
 3. Runtime data is written to `content/newsletter/`. The folder is covered by the existing
    protection of `content/` and by full backups; on nginx hosts check the security status as usual.
 4. For scheduled campaigns and reminders set up one cron job per minute:
-   `php /path/to/site/cli/newsletter.php`, or call the web cron address shown under Newsletter →
-   Settings. Without it, campaigns are sent while the dashboard is open.
+   `php /path/to/site/cli/newsletter.php`, or call the web cron address shown under Settings →
+   Newsletter. Without it, campaigns are sent while the dashboard is open.
 5. Sites with their own `css/` overrides: the sign-up form uses the classes
    `.nibbly-newsletter-form`, `-field`, `-consent`, `-actions`, `-message` (`css/components.css`).
 

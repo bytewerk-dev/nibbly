@@ -4,7 +4,7 @@
  *
  *   * * * * * php /path/to/site/cli/newsletter.php
  *
- * Each run sends at most one batch (Newsletter → Settings → Mails per run) and respects the
+ * Each run sends at most one batch (Settings → Newsletter → Mails per run) and respects the
  * daily limit. Exit codes: 0 done or nothing to do, 1 error, 2 another run is still active.
  */
 

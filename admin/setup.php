@@ -116,7 +116,6 @@ PHPTPL;
 
         // News listing template
         $newsTpl = getNewsTemplate($lang, $t['news_page_title'], $t['news_intro']);
-        $newsTpl = str_replace(['{TITLE}', '{INTRO}', '{LANG}'], [$t['news_page_title'], $t['news_intro'], $lang], $newsTpl);
         file_put_contents($dir . '/news.php', $newsTpl);
 
         // News post detail template

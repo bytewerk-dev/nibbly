@@ -230,7 +230,7 @@
         automaticSeoHints(state);
         const offerPlan = syncArticle(state);
         const dirty = hasMetadataChanges(state);
-        state.root.querySelector('[data-action=save]').hidden = ['proofread','formatting'].includes(state.root.querySelector('[aria-selected=true][data-tab]')?.dataset.tab) && !dirty;
+        state.root.querySelector('[data-action=save]').hidden = ['proofread','formatting','newsletter'].includes(state.root.querySelector('[aria-selected=true][data-tab]')?.dataset.tab) && !dirty;
         state.root.querySelectorAll('[data-action=save],[data-action=save-draft],[data-action=save-seo]').forEach(button => {
             button.disabled = state.busy || !(dirty || (offerPlan && button.dataset.action === 'save'));
         });
@@ -249,7 +249,11 @@
         if (state.target.dirty && name !== 'formatting') return;
         if (!window.NbFormatReview && name === 'formatting') name = state.data?.ai === false ? 'seo' : 'proofread';
         if (state.data?.ai === false && name === 'proofread') name = 'seo';
-        if (!['proofread', 'seo', 'image', 'formatting', 'article'].includes(name) || (name === 'article' && !state.data?.newsSettings)) name = state.data?.ai === false ? 'seo' : 'proofread';
+        if (name === 'newsletter' && !state.mailPanel) return;
+        if (!['proofread', 'seo', 'image', 'formatting', 'article', 'newsletter'].includes(name) || (name === 'article' && !state.data?.newsSettings)) name = state.data?.ai === false ? 'seo' : 'proofread';
+        if (name === 'newsletter' && state.mailPanel.hidden) {
+            window.NbPostMail.open(state.mailPanel, state.target.key.slice(5), request, state.mailDirty);
+        }
         state.root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== name; });
         state.root.querySelectorAll('[data-tab]').forEach(el => {
             el.setAttribute('aria-selected', String(el.dataset.tab === name));
@@ -485,18 +489,24 @@
             const style = getComputedStyle(themeSource);
             for (const name of style) if (name.startsWith('--nb-') || name.startsWith('--editor-')) root.style.setProperty(name,style.getPropertyValue(name));
         }
-        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${(visualNews ? ['article','proofread','seo','image','formatting'] : ['proofread','seo','image','formatting']).map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${(name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false)||(name==='formatting'&&!window.NbFormatReview)?' hidden':''}>${esc(t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${visualNews ? `<div class="nb-pt-actions"><button type="button" class="nb-btn nb-btn--secondary" data-action="save-draft" hidden>${esc(newsLabel('save_draft'))}</button>${button('save','save')}</div>` : button('save','save')}</footer></section>`;
+        const tabs = visualNews ? ['article','proofread','seo','image','formatting'] : ['proofread','seo','image','formatting'];
+        if (dest.key.startsWith('news:') && window.NbPostMail?.enabled) tabs.push('newsletter');
+        root.innerHTML = `<section class="nb-pt-dialog" role="dialog" aria-modal="true" aria-labelledby="nb-pt-title"><header><div><h2 id="nb-pt-title">${esc(t('title'))}</h2><p class="nb-pt-page"></p></div><button type="button" class="nb-pt-close" aria-label="${esc(t('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header><nav role="tablist" aria-label="${esc(t('title'))}">${tabs.map(name=>`<button type="button" data-tab="${name}" id="nb-pt-tab-${name}" role="tab" aria-controls="nb-pt-panel-${name}" aria-selected="false" tabindex="-1"${(name==='proofread'&&window.NB_PAGE_TOOLS_AI_AVAILABLE===false)||(name==='formatting'&&!window.NbFormatReview)?' hidden':''}>${esc(name === 'newsletter' ? window.NbPostMail.label : t(name))}</button>`).join('')}</nav><div class="nb-pt-body"><p>${esc(t('loading'))}</p></div><footer><p class="nb-pt-status" role="status" aria-live="polite"></p>${visualNews ? `<div class="nb-pt-actions"><button type="button" class="nb-btn nb-btn--secondary" data-action="save-draft" hidden>${esc(newsLabel('save_draft'))}</button>${button('save','save')}</div>` : button('save','save')}</footer></section>`;
         for (const el of document.body.children) { state.background.push([el,el.inert]); el.inert = true; }
         document.body.append(root); document.body.style.overflow = 'hidden';
         root.querySelector('.nb-pt-close').onclick = () => close(state);
-        root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>choosePanel(state,b.dataset.tab));
+        function selectTab(name) {
+            if (state.data) choosePanel(state, name);
+            else panel = name;
+        }
+        root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
         root.querySelector('[role=tablist]').addEventListener('keydown',event=>{
             const tabs=[...root.querySelectorAll('[data-tab]')].filter(el=>!el.hidden&&!el.disabled);
             const current=tabs.indexOf(document.activeElement);
             if(current < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
             event.preventDefault();
             const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(current+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
-            choosePanel(state,tabs[next].dataset.tab);tabs[next].focus();
+            selectTab(tabs[next].dataset.tab);tabs[next].focus();
         });
         root.addEventListener('input', event => {
             if (event.target.matches('[data-news-setting],[data-news-category]') && root.querySelector('.nb-pt-status.is-error')) message(state, '');
@@ -563,6 +573,14 @@
                 formatPanel.append(heading,hint,scan,results); root.querySelector('.nb-pt-body').append(formatPanel); scan.click();
             } else {
                 root.querySelector('[data-tab="formatting"]')?.setAttribute('hidden', '');
+            }
+            if (tabs.includes('newsletter')) {
+                state.mailPanel = document.createElement('section');
+                state.mailPanel.dataset.panel = 'newsletter';
+                state.mailPanel.className = 'nb-pt-mail';
+                state.mailPanel.hidden = true;
+                state.mailDirty = () => hasMetadataChanges(state) || target(kind)?.dirty;
+                root.querySelector('.nb-pt-body').append(state.mailPanel);
             }
             root.querySelectorAll('[data-panel]').forEach(el=>{el.id='nb-pt-panel-'+el.dataset.panel;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','nb-pt-tab-'+el.dataset.panel);});
             root.querySelectorAll('[data-meta]').forEach(input=>{input.value=metadataValue(state,input.dataset.meta);});

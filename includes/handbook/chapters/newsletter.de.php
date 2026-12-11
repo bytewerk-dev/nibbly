@@ -1,7 +1,14 @@
 <?php defined('NIBBLY_HANDBOOK') || exit; ?>
 <div class="hb-prose">
-  <p>Unter <?php echo $hb->nav('Newsletter', 'mail'); ?> verwaltest du Abonnenten, schreibst Kampagnen und versendest sie. Der Bereich hat fünf Reiter: <?php echo $hb->ui('Kampagnen'); ?>, <?php echo $hb->ui('Abonnenten'); ?>, <?php echo $hb->ui('Listen'); ?>, <?php echo $hb->ui('Protokoll'); ?> und, für Admins, <?php echo $hb->ui('Einstellungen'); ?>.</p>
+  <p>Unter <?php echo $hb->nav('Newsletter', 'mail'); ?> verwaltest du Kampagnen, Abonnenten, Listen und das Versandprotokoll.<?php if ($hb->isAdmin): ?> Absender, Versand und Gestaltung findest du unter <a href="dashboard#settings/newsletter">Einstellungen → Newsletter</a>.<?php endif; ?></p>
 </div>
+<h3>Einzelne Beiträge versenden</h3>
+<div class="hb-prose">
+  <p>Wähle unter <b>Einstellungen → Newsletter → Newsletter-Versand</b> die Versandliste aus. Ab dann erscheint bei veröffentlichten Beiträgen unter <b>Seitenwerkzeuge → Newsletter-Versand</b> die Versandprüfung. Das funktioniert im Dashboard und im visuellen Editor.</p>
+  <p>Speichere zuerst den Beitrag. Prüfe dann Betreff und Vorschau, passe bei Bedarf die Einleitung an und wähle die Empfänger. Erst die Schaltfläche zum Senden gibt die Auswahl frei. Nach dem Erstversand zeigt der Nachversand neue Abonnenten der Liste an. Bereits angeschriebene Personen sind markiert und lassen sich einzeln erneut auswählen.</p>
+  <p>Die Fußzeile für Beitragsmails und den optionalen Impressumslink bearbeitest du in den Newsletter-Einstellungen. Der persönliche Abmeldelink wird automatisch ergänzt.</p>
+</div>
+<?php if ($hb->isAdmin) echo $hb->shot('newsletter-settings.webp', 'Auswahl der Versandliste in den Newsletter-Einstellungen', 'Die ausgewählte Liste bestimmt, wer Beitragsmails erhalten kann.'); ?>
 <h3>Abonnenten und Listen</h3>
 <div class="hb-prose">
   <p>Abonnenten kommen über das Anmeldeformular auf der Website, über <?php echo $hb->ui('Importieren'); ?> (CSV-Datei mit Kopfzeile) oder einzeln über <?php echo $hb->ui('Abonnent hinzufügen'); ?>. Trage nur Personen ein, die dem Empfang zugestimmt haben.</p>

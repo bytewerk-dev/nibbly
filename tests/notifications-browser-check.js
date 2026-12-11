@@ -70,7 +70,7 @@ const assert = require('node:assert/strict');
         await login(page, 'admin');
         await bell(page).focus();
         await page.keyboard.press('Enter');
-        await page.getByText('No notifications in this session yet.').waitFor();
+        await page.getByText('No notifications.').waitFor();
         await page.keyboard.press('Escape');
         assert.equal(await bell(page).evaluate(b => b === document.activeElement), true);
         // Produce a real settings result. The provider response is local and deterministic.
@@ -139,32 +139,58 @@ const assert = require('node:assert/strict');
         await exact(page, editorMessage).waitFor();
         await page.keyboard.press('Escape');
 
-        // One burst replaces transient toasts, but every entry is journalled in the login session.
-        await page.evaluate(() => { for (let i = 1; i <= 33; i++) showToast('Burst ' + i, 'success'); });
+        // One burst replaces transient toasts, and the server and panel keep only the latest fifty.
+        await page.evaluate(() => { for (let i = 1; i <= 63; i++) showToast('Burst ' + i, 'success'); });
         await bell(page).click();
-        await page.waitForFunction(() => document.querySelectorAll('.nb-notice-entry').length === 30);
+        await page.waitForFunction(() => document.querySelectorAll('.nb-notice-entry').length === 50);
         await page.waitForFunction(async () => {
             const body = new FormData();
             body.set('action','notifications'); body.set('csrf_token',CSRF_TOKEN);
             const {data} = await (await fetch('api.php',{method:'POST',body})).json();
-            return data.entries.length === 30 && data.entries[29].message === 'Burst 4' && data.entries[0].message === 'Burst 33';
+            return data.entries.length === 50 && data.entries[49].message === 'Burst 14' && data.entries[0].message === 'Burst 63';
         });
         await page.reload();
         await bell(page).click();
-        await exact(page, 'Burst 33').waitFor();
+        await exact(page, 'Burst 63').waitFor();
         const messages = await panel(page).locator('.nb-notice-text').allTextContents();
-        assert.deepEqual(messages, Array.from({length: 30}, (_, i) => 'Burst ' + (33 - i)));
+        assert.deepEqual(messages, Array.from({length: 50}, (_, i) => 'Burst ' + (63 - i)));
+        // A deletion made in the editor is reflected in the open dashboard and survives retries.
+        await bell(editor).click();
+        const deleted = exact(editor, 'Burst 62').locator('..');
+        const deletedId = await deleted.getAttribute('data-id');
+        await deleted.getByRole('button', {name: 'Delete notification'}).focus();
+        await editor.keyboard.press('Enter');
+        await exact(page, 'Burst 62').waitFor({state: 'detached'});
+        await deleted.waitFor({state: 'detached'});
+        assert.equal(await editor.locator(':focus').locator('..').locator('..').locator('.nb-notice-text').textContent(), 'Burst 61');
+        await editor.keyboard.press('Escape');
+        const token = await page.evaluate(() => CSRF_TOKEN);
+        const api = async fields => (await (await context.request.post(base + '/admin/api.php', {
+            form: {action:'notifications', csrf_token:token, ...fields}
+        })).json()).data;
+        const late = {id:deletedId, time:Date.now(), message:'Burst 62', source:'Test', type:'info'};
+        assert.ok(!(await api(late)).entries.some(e => e.id === deletedId));
+        const older = await api({...late, id:'older-retry', time:Date.now() - 60000});
+        assert.equal(older.entries.length, 49, 'older writes do not refill a slot freed by deletion');
+        await page.reload();
+        await bell(page).click();
+        await exact(page, 'Burst 61').waitFor();
+        assert.equal(await exact(page, 'Burst 62').count(), 0);
         await page.setViewportSize({width: 360, height: 640});
         const list = panel(page).locator('ol');
         await list.focus();
         await page.keyboard.press('End');
-        await exact(page, 'Burst 4').scrollIntoViewIfNeeded();
-        const lastVisible = await exact(page, 'Burst 4').evaluate(el => {
+        await exact(page, 'Burst 14').scrollIntoViewIfNeeded();
+        const lastVisible = await exact(page, 'Burst 14').evaluate(el => {
             const rect = el.getBoundingClientRect();
             const bottom = document.querySelector('body > .nb-copilot:not([hidden], .nb-copilot--embedded) .nb-copilot-toggle')?.getBoundingClientRect().top || innerHeight;
             return rect.bottom <= bottom && rect.left >= 0 && rect.right <= innerWidth;
         });
         assert.ok(lastVisible, 'the oldest entry can be read above the floating assistant on mobile');
+        const clearButton = panel(page).getByRole('button', {name:'Delete all notifications'});
+        const footerBox = await clearButton.boundingBox();
+        const listBox = await list.boundingBox();
+        assert.ok(footerBox.y >= listBox.y + listBox.height - 1 && footerBox.y + footerBox.height <= 640, 'footer stays visible below the scrolling list');
         await page.keyboard.press('Escape');
         assert.equal((await context.request.get(base + '/admin/api.php?action=notifications')).status(), 405);
         assert.equal((await context.request.post(base + '/admin/api.php', {form:{action:'notifications'}})).status(), 403);
@@ -185,11 +211,61 @@ const assert = require('node:assert/strict');
         await exact(other, 'Editor account notice').waitFor();
         assert.equal(await exact(other, 'Saved before navigation').count(), 0);
         await otherContext.close();
+        // The same account can read its notifications from a separate browser login.
+        const ttlContext = await browser.newContext();
+        const ttlPage = await ttlContext.newPage();
+        await login(ttlPage, 'editor');
+        const ttlToken = await ttlPage.evaluate(() => CSRF_TOKEN);
+        const ttlApi = async fields => (await (await ttlContext.request.post(base + '/admin/api.php', {
+            form: {action:'notifications', csrf_token:ttlToken, ...fields}
+        })).json()).data;
+        const age = 24 * 60 * 60 * 1000;
+        const old = {id:'near-expiry', type:'warning', source:'Clock', message:'Almost expired'};
+        const staleWrite = await ttlApi({...old, time:Date.now() - age - 1000});
+        assert.ok(!staleWrite.entries.some(e => e.id === old.id), JSON.stringify(staleWrite));
+        assert.ok(staleWrite.entries.some(e => e.message === 'Editor account notice'));
+        assert.ok(!staleWrite.entries.some(e => e.message === 'Saved before navigation'));
+        for (const entry of staleWrite.entries) await ttlApi({remove:entry.id});
+        await ttlApi({...old, time:Date.now() - age + 2500});
+        await bell(ttlPage).click();
+        await exact(ttlPage, old.message).waitFor();
+        await panel(ttlPage).getByText('No notifications.', {exact:true}).waitFor();
+        assert.equal((await ttlApi({})).entries.length, 0);
+        await ttlPage.evaluate(() => window.NibblyNotifications.record('Delete last'));
+        const only = exact(ttlPage, 'Delete last').locator('..');
+        const trash = only.getByRole('button', {name:'Delete notification'});
+        const failRemoval = route => (route.request().postData() || '').includes('name="remove"')
+            ? route.abort() : route.continue();
+        await ttlPage.route('**/admin/api.php', failRemoval);
+        await trash.click();
+        await panel(ttlPage).getByRole('alert').waitFor();
+        assert.ok(await trash.isEnabled());
+        await ttlPage.unroute('**/admin/api.php', failRemoval);
+        await trash.click();
+        await panel(ttlPage).getByText('No notifications.', {exact:true}).waitFor();
+        assert.equal(await ttlPage.locator('.nb-notice-heading button').evaluate(el => el === document.activeElement), true);
+        assert.equal((await ttlApi({})).entries.length, 0);
+        await ttlPage.evaluate(() => window.NibblyNotifications.record('Other account keeps this'));
+        await exact(ttlPage, 'Other account keeps this').waitFor();
         await page.goto(await page.locator('.sidebar-logout').evaluate(a => a.href));
         await login(page, 'admin');
         await bell(page).click();
-        await page.getByText('No notifications in this session yet.').waitFor();
+        await exact(page, 'Saved before navigation').waitFor();
+        const clear = panel(page).getByRole('button', {name:'Delete all notifications'});
+        const anotherTab = await context.newPage();
+        await anotherTab.goto(base + '/services/test');
+        await bell(anotherTab).click();
+        await exact(anotherTab, 'Saved before navigation').waitFor();
+        await clear.click();
+        await panel(page).getByText('No notifications.', {exact:true}).waitFor();
+        await panel(anotherTab).getByText('No notifications.', {exact:true}).waitFor();
+        assert.ok(await clear.isDisabled());
+        await page.reload();
+        await bell(page).click();
+        await panel(page).getByText('No notifications.', {exact:true}).waitFor();
+        assert.ok((await ttlApi({})).entries.some(e => e.message === 'Other account keeps this'));
+        await ttlContext.close();
         assert.deepEqual(errors, []);
-        console.log('PASS notifications: real SMTP and editor feedback, keyboard, dismiss, hover and focus timers, opaque light/dark surfaces and text contrast, desktops and phones, cross-tab history, reload, newest 30, isolated logins and logout');
+        console.log('PASS notifications: real SMTP and editor feedback, keyboard, dismiss, hover and focus timers, opaque light/dark surfaces and text contrast, desktops and phones, cross-tab history, reload, newest 50, expiration, individual and bulk deletion, account isolation and persistence across logins');
     } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });
