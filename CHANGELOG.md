@@ -9,13 +9,14 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.17.4] — 2026-12-11
+
 ### Added
 
 - Newsletter settings follow Email in Settings. Selecting a mailing list enables manual delivery of published posts from both editors, with preview, editable introduction and footer, recipient history and individual resends.
+- Completed newsletter campaigns support follow-up delivery to newly confirmed subscribers and explicit individual resends. Imported editions can use the same report once an editor supplies the original send date and audience.
 - Notifications persist per account for 24 hours, up to 50 entries, with individual deletion and a clear-all action.
 - Gallery grids support optional two-to-five-column layouts. The editor toolbar compacts earlier and long tooltips wrap. Galleries preserve credits in the lightbox, and title images can carry their own credit. YouTube blocks can display locally cached thumbnails before activation.
-- The backup download and restore screens show feedback at the appropriate step and surface upload limits. The AI configuration notice waits for the dashboard status response.
-
 - Settings → Design lets administrators set the dashboard content width to any whole number from 800 to 1400 px or choose Full Width. The default is 1200 px. Overview pages align to the left, and Pages and Media Library allow extra room for their navigation columns.
 - Signed-in editors can use **+ New** on the website to create a page or post draft. Enabled modules also offer newsletters, events and people. Newsletter drafts open in a private preview and can be reopened from the dashboard.
 
@@ -25,6 +26,9 @@ Git milestones and the gaps in publication records.
 - The frontend toolbar groups **+ New** with the editing actions, between **Content Editor** and **Page Tools**. As the toolbar narrows, it switches to the site icon, shortens the backup selector and SEO label, and shows Dashboard and Handbook as labelled icons. The SEO score stays visible.
 
 ### Fixed
+
+- Backup downloads show a success message. The restore screen lists recovery instructions and reports upload limits.
+- The AI configuration warning waits for the dashboard status response. Newsletter editor blocks display their titles once.
 
 - The **+ New** dialog on the website and in the newsletter draft preview now follows the dashboard’s colours, typography, spacing and button styling. The heading has less space above it. **Create Draft** and **Back** use the dashboard’s primary and secondary hover effects and respect reduced-motion preferences.
 
