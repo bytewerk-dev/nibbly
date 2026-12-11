@@ -158,13 +158,23 @@ with tempfile.TemporaryDirectory(prefix="nibbly-publication-") as tmp:
 
         # Older ZIPs lack recovery metadata and may carry once-excluded work files.
         legacy_name = name.replace("-manual.zip", "-daily.zip")
-        with zipfile.ZipFile(archive) as original, zipfile.ZipFile(recovery.root / "backups" / legacy_name, "w") as legacy:
+        # Exercise a ZIP above the former 500 MiB ceiling without storing or transferring padding.
+        legacy_path = recovery.root / "backups" / legacy_name
+        with legacy_path.open("wb") as padded:
+            padded.truncate(501 * 1024 * 1024)
+        with zipfile.ZipFile(archive) as original, zipfile.ZipFile(legacy_path, "a") as legacy:
             for entry in original.infolist():
                 if entry.filename not in (".nibbly-backup.json", "content/project-files.json"):
                     legacy.writestr(entry, original.read(entry))
             legacy.writestr("not-for-git/notes.md", "internal")
             legacy.writestr("examples/demo.php", "<?php // old reference template")
         legacy_admin = Client(recovery).login(password=live.password)
+        config_path = recovery.root / "admin/config.php"
+        config = config_path.read_text()
+        config_path.write_text(config.replace("<?php", "<?php\ndefine('NIBBLY_RESTORE_MAX_MIB', 500);", 1))
+        limited = legacy_admin.api("restore-site-backup", pool_file=legacy_name, restore_mode="full")[1]
+        assert not limited["success"] and "500 MiB" in limited["message"], limited
+        config_path.write_text(config)
         result = legacy_admin.api("restore-site-backup", pool_file=legacy_name, restore_mode="full")[1]
         assert result["success"] and not (recovery.root / "not-for-git").exists(), result
         assert not (recovery.root / "examples/demo.php").exists()

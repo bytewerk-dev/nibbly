@@ -77,6 +77,10 @@ define('USERS_PATH', __DIR__ . '/../content/users.json');
 // ============================================================
 
 define('MAX_BACKUPS', 30);
+
+// Optional maximum size in MiB for a restore ZIP and for its selected expanded files.
+// Direct browser uploads also depend on PHP and web server request limits.
+// define('NIBBLY_RESTORE_MAX_MIB', 2048);
 define('SESSION_LIFETIME', 3600); // 1 hour of inactivity; editor actions renew the session and cookie
 
 // ============================================================

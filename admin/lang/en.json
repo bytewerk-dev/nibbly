@@ -693,6 +693,8 @@
     "settings.restore_full_desc": "Replaces everything — CMS files, content, images, and configuration. A backup of the current state is created automatically before restoring.",
     "settings.restore_content": "Content Only",
     "settings.restore_content_desc": "Replaces only your content, images, fonts, and page templates. CMS core files and admin credentials remain unchanged.",
+    "backup.restore_upload_help": "The ZIP exceeds the server upload limit. Transfer it by SFTP to backups/ under its original name and select it under “{list}”.",
+    "backup.restore_response_error": "The server returned an invalid restore response (HTTP {status}). Check the server log.",
     "settings.restore_select_file": "Select ZIP file",
     "settings.restore_change_file": "Change file",
     "settings.restore_btn": "Restore",

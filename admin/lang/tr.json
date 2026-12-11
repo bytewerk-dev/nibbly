@@ -693,6 +693,8 @@
     "settings.restore_full_desc": "Her şeyi değiştirir — CMS dosyaları, içerik, görseller ve yapılandırma. Geri yüklemeden önce mevcut durumun bir yedeği otomatik olarak oluşturulur.",
     "settings.restore_content": "Yalnızca İçerik",
     "settings.restore_content_desc": "Yalnızca içerik, görseller, yazı tipleri ve sayfa şablonlarını değiştirir. CMS çekirdek dosyaları ve yönetici kimlik bilgileri değişmez.",
+    "backup.restore_upload_help": "ZIP dosyası sunucunun yükleme sınırını aşıyor. Dosyayı SFTP ile özgün adıyla backups/ klasörüne aktarın ve “{list}” bölümünden seçin.",
+    "backup.restore_response_error": "Sunucu geri yükleme isteğine geçersiz bir yanıt verdi (HTTP {status}). Sunucu günlüğünü kontrol edin.",
     "settings.restore_select_file": "ZIP dosyası seç",
     "settings.restore_change_file": "Dosyayı değiştir",
     "settings.restore_btn": "Geri Yükle",
