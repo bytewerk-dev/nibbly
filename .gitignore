@@ -26,6 +26,7 @@ assets/images-trash/*
 # Responsive sizes of library images (640/1280 px, includes/media-sizes.php), made on upload and by
 # `php cli/media-sizes.php --action=generate`
 assets/images-sizes/
+assets/document-previews/
 assets/images-sizes-trash/
 assets/audio-trash/*
 !assets/audio-trash/.gitkeep

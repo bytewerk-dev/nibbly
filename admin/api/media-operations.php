@@ -70,6 +70,7 @@ function nibblyMediaOpMove(string $type, string $filename, string $targetFolder)
         return nibblyMediaOpResult(false, null, 'Error moving media');
     }
     nibblyMoveMediaMeta($type, $filename, $type, $targetRelative);
+    if ($type === 'document') nibblyPdfPreviewRelocate($filename, $targetRelative);
     if ($type === 'image') {
         nibblyMediaOriginalRelocate($filename, false, $targetRelative, false);
         nibblyMediaSizesRelocate($filename, false, $targetRelative, false);
@@ -103,6 +104,7 @@ function nibblyMediaOpTrash(string $type, string $filename): array {
         return nibblyMediaOpResult(false, null, 'Error moving');
     }
     nibblyMoveMediaMeta($type, $filename, $type . '-trash', $targetFilename);
+    if ($type === 'document') nibblyPdfPreviewRelocate($filename);
     if ($type === 'image') {
         nibblyMediaOriginalRelocate($filename, false, $targetFilename, true);
         nibblyMediaSizesRelocate($filename, false, $targetFilename, true);
@@ -129,6 +131,7 @@ function nibblyMediaOpRestore(string $type, string $filename): array {
         return nibblyMediaOpResult(false, null, 'Error restoring');
     }
     nibblyMoveMediaMeta($type . '-trash', $filename, $type, $targetFilename);
+    if ($type === 'document' && str_ends_with(strtolower($targetFilename), '.pdf')) nibblyPdfGeneratePreview($targetFilename);
     if ($type === 'image') {
         nibblyMediaOriginalRelocate($filename, true, $targetFilename, false);
         nibblyMediaSizesRelocate($filename, true, $targetFilename, false);
@@ -242,6 +245,10 @@ function nibblyMediaStoreIncoming(string $type, string $tmpFile, string $mimeTyp
         return nibblyMediaOpResult(false, null, 'SVG could not be processed safely');
     }
     $relativeName = $prefix . $filename;
+    $preview = [];
+    if ($type === 'document' && $extension === 'pdf') {
+        $preview['pdfPreviewCreated'] = $mimeType === 'application/pdf' && nibblyPdfGeneratePreview($relativeName);
+    }
     $aiLabel = in_array($type, ['image', 'video'], true) ? nibblyDetectAiLabel($targetBase . $filename) : '';
     if ($aiLabel !== '') {
         nibblySetMediaAiLabel($type, $relativeName, $aiLabel);
@@ -253,7 +260,7 @@ function nibblyMediaStoreIncoming(string $type, string $tmpFile, string $mimeTyp
         'path' => $targetPublicBase . $filename,
         'aiLabel' => $aiLabel,
         'webVersion' => null,
-    ], 'Media uploaded');
+    ] + $preview, 'Media uploaded');
 }
 
 /**

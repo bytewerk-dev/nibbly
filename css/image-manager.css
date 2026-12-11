@@ -1383,6 +1383,15 @@ button.nb-imgmgr-folder-item-toggle:hover {
     flex: 0 0 auto;
 }
 
+.nb-imgmgr-lightbox-media--document {
+    flex-direction: column;
+}
+
+.nb-imgmgr-lightbox-media--document img {
+    max-width: 100%;
+    max-height: 65vh;
+}
+
 .nb-imgmgr-lightbox-media audio {
     width: min(520px, 65vw);
 }

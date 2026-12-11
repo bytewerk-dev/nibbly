@@ -124,7 +124,7 @@ final class NibblyProjectFiles {
             return 'server';
         }
         if (preg_match('~^assets/(?:images(?:-sizes|-originals)?|videos|audio|documents)-trash(?:/|$)~', $path)) return 'server';
-        if (preg_match('~^assets/(?:images(?:-sizes|-originals)?|videos|audio|documents)(?:/|$)~', $path)) return 'seed';
+        if (preg_match('~^assets/(?:images(?:-sizes|-originals)?|videos|audio|documents|document-previews)(?:/|$)~', $path)) return 'seed';
         if (in_array($top, ['admin', 'api', 'assets', 'cli', 'css', 'includes', 'js', 'templates'], true)
             || isset($this->languages[$top])
             || in_array($path, ['.htaccess', 'index.php', 'route.php', 'error.php', '404.php', '410.php',
