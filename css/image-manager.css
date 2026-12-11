@@ -830,6 +830,12 @@ button.nb-imgmgr-folder-item-toggle:hover {
    ============================================================ */
 
 /* Same rhythm as the icon manager's grid: 220px columns that fill the row */
+/* Keep thumbnail controls below the sticky toolbars while scrolling. */
+.nb-imgmgr-grid,
+.nb-imgmgr-list {
+    isolation: isolate;
+}
+
 .nb-imgmgr-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

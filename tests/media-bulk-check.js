@@ -39,12 +39,18 @@ const { chromium } = require('playwright');
         await bar.waitFor({ state: 'visible' });
         await modal.locator('.nb-imgmgr-search').fill('bulk-');
         const tiles = modal.locator('.nb-imgmgr-grid .nb-imgmgr-item');
+        const pdfAction = bar.locator('[data-bulk="pdf-preview"]');
+        const zipAction = bar.locator('[data-bulk="zip"]');
+        if (await zipAction.textContent() !== 'ZIP' || !await zipAction.getAttribute('title')) throw Error('ZIP label or tooltip missing');
+        if (!await bar.locator('[data-bulk="zip"] + [data-bulk="pdf-preview"][title]').count()) throw Error('PDF preview should follow ZIP');
+        if (!await pdfAction.isDisabled()) throw Error('PDF preview enabled without a selection');
         if (await tiles.count() !== 6) throw Error('Expected 6 tiles, got ' + await tiles.count());
 
         // Select one, then a range with shift; a tile click toggles while selecting
         await tiles.nth(0).hover();
         await tiles.nth(0).locator('.nb-imgmgr-check--bulk').click();
         await tiles.nth(2).locator('.nb-imgmgr-check--bulk').click({ modifiers: ['Shift'] });
+        if (!await pdfAction.isDisabled()) throw Error('PDF preview enabled for images');
         if (await modal.locator('.nb-imgmgr-item.selected').count() !== 3) throw Error('Shift range did not select 3');
         await tiles.nth(3).locator('.nb-imgmgr-name').click();
         if (await modal.locator('.nb-imgmgr-item.selected').count() !== 4) throw Error('Tile click did not add to the selection');
@@ -127,6 +133,11 @@ const { chromium } = require('playwright');
             const response = await route.fetch();
             const json = await response.json();
             json.data.zip = false;
+            if (!route.request().url().includes('trash=1')) {
+                for (const name of ['bulk-report.pdf', 'bulk-book.pdf']) {
+                    json.data.items.push({ type: 'document', extension: 'pdf', name, path: '../assets/documents/' + name });
+                }
+            }
             await route.fulfill({ response, json });
         });
         await modal.locator('.nb-imgmgr-mode-btn[data-mode="trash"]').click();
@@ -137,6 +148,23 @@ const { chromium } = require('playwright');
         if (await modal.locator('.nb-imgmgr-unzip-btn').isVisible()) throw Error('Unpack ZIP shown without zip extension');
         if (await bar.locator('[data-bulk="zip"]').count()) throw Error('ZIP download shown without zip extension');
         if (!(await bar.locator('[data-bulk="move"]').isVisible())) throw Error('Other batch actions must stay');
+        await bar.locator('.nb-imgmgr-bulk-page').check();
+        if (await pdfAction.isDisabled()) throw Error('A mixed selection should enable PDF previews without ZIP support');
+        const rendered = [];
+        await page.route('**/api.php', async route => {
+            const form = await (new Response(route.request().postDataBuffer(), {
+                headers: { 'Content-Type': route.request().headers()['content-type'] }
+            })).formData();
+            if (form.get('action') !== 'generate-pdf-preview') return route.continue();
+            rendered.push(form.get('filename'));
+            await route.fulfill({ json: { success: true } });
+        });
+        await Promise.all([
+            page.waitForResponse(r => r.url().includes('action=list-media')),
+            pdfAction.click()
+        ]);
+        if (rendered.sort().join(',') !== 'bulk-book.pdf,bulk-report.pdf') throw Error('Unexpected files processed: ' + rendered);
+        await page.unroute('**/api.php');
         await page.unroute('**/api.php?action=list-media*');
 
         if (await page.locator('.toast-error, .toast.error').count()) throw Error('Error toast shown');

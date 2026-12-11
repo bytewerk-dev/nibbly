@@ -234,6 +234,7 @@
     function isAudio(item) { return item.type === 'audio'; }
     function isVideo(item) { return item.type === 'video'; }
     function isDocument(item) { return item.type === 'document'; }
+    function isPdf(item) { return isDocument(item) && item.extension === 'pdf'; }
 
     function mediaDisplayName(item) {
         return item.basename || item.name || item.path || t('media.file');
@@ -471,27 +472,44 @@
     }
 
     function pdfPreviewActionHtml(item) {
-        if (!isDocument(item) || item.extension !== 'pdf') return '';
+        if (!isPdf(item)) return '';
         var label = escapeHtml(t(item.thumb ? 'media.pdf_preview_regenerate' : 'media.pdf_preview_create'));
         return '<button type="button" class="nb-imgmgr-action-btn" data-action="pdf-preview" title="' + label + '" aria-label="' + label + '">' + Icons.restore + '</button>';
     }
 
-    async function generatePdfPreview(item, button) {
-        button.disabled = true;
+    async function requestPdfPreview(item) {
         var form = new FormData();
         form.append('action', 'generate-pdf-preview');
         form.append('filename', item.name);
         form.append('csrf_token', config.csrfToken);
+        var response = await fetch(config.apiUrl, { method: 'POST', body: form });
+        var result = await response.json();
+        if (!result.success) throw new Error(result.message || t('media.pdf_preview_failed'));
+    }
+
+    async function generatePdfPreviews(items, button) {
+        if (!items.length) return;
+        if (button) button.disabled = true;
+        else setBulkBusy(true);
+        var failed = [];
         try {
-            var response = await fetch(config.apiUrl, { method: 'POST', body: form });
-            var result = await response.json();
-            if (!result.success) throw new Error(result.message || t('media.pdf_preview_failed'));
-            config.showToast(t('media.pdf_preview_ready'), 'success');
-            loadImages();
-        } catch (error) {
-            config.showToast(error.message || t('media.pdf_preview_failed'), 'error');
+            if (items.length > 1) config.showToast(t('media.bulk_working'), 'info');
+            for (var item of items) {
+                try {
+                    await requestPdfPreview(item);
+                } catch (error) {
+                    failed.push(item.name + ': ' + (error.message || t('media.pdf_preview_failed')));
+                }
+            }
+            var done = items.length - failed.length;
+            if (done) {
+                config.showToast(done === 1 ? t('media.pdf_preview_ready') : t('media.pdf_previews_ready', { count: done }), 'success');
+                loadImages();
+            }
+            if (failed.length) config.showToast(countText('media.bulk_failed', failed.length, { message: failed[0] }), 'error');
         } finally {
-            button.disabled = false;
+            if (button) button.disabled = false;
+            else setBulkBusy(false);
         }
     }
 
@@ -1473,7 +1491,7 @@
                 else if (action === 'local-open') runLocalTool(image, 'open');
                 else if (action === 'local-path') runLocalTool(image, 'path');
                 else if (action === 'original') openOriginalDialog(image);
-                else if (action === 'pdf-preview') generatePdfPreview(image, actionEl);
+                else if (action === 'pdf-preview') generatePdfPreviews([image], actionEl);
                 else if (action === 'replace') openReplaceDialog(image.name, image.path);
                 else if (action === 'delete') deleteMedia(image);
                 else if (action === 'restore') restoreMedia(image);
@@ -2103,8 +2121,9 @@
         if (index !== -1) state.bulkAnchor = index;
     }
 
-    function bulkActionButton(action, icon, label, danger, disabled) {
-        return '<button type="button" class="nb-imgmgr-btn ' + (danger ? 'nb-imgmgr-btn--danger' : 'nb-imgmgr-btn--secondary') + ' nb-imgmgr-bulkbar-btn" data-bulk="' + action + '"' + (disabled ? ' disabled' : '') + '>' +
+    function bulkActionButton(action, icon, label, danger, disabled, tooltip) {
+        return '<button type="button" class="nb-imgmgr-btn ' + (danger ? 'nb-imgmgr-btn--danger' : 'nb-imgmgr-btn--secondary') + ' nb-imgmgr-bulkbar-btn" data-bulk="' + action + '"' +
+            (tooltip ? ' title="' + escapeHtml(tooltip) + '"' : '') + (disabled ? ' disabled' : '') + '>' +
             icon + '<span>' + escapeHtml(label) + '</span></button>';
     }
 
@@ -2144,12 +2163,13 @@
         allBtn.textContent = t('media.bulk_select_all', { count: state.filtered.length });
         bar.querySelector('[data-bulk="none"]').hidden = count === 0;
 
-        var none = count === 0;
+        var none = count === 0 || modal.classList.contains('nb-imgmgr-modal--busy');
         var actions = state.mode === 'trash'
             ? bulkActionButton('restore', Icons.restore, t('media.bulk_restore'), false, none) +
               bulkActionButton('purge', Icons.delete, t('media.bulk_purge'), true, none)
             : bulkActionButton('move', Icons.move, t('media.bulk_move'), false, none) +
-              (zipAvailable ? bulkActionButton('zip', Icons.archive, t('media.bulk_zip'), false, none) : '') +
+              (zipAvailable ? bulkActionButton('zip', Icons.archive, t('media.bulk_zip'), false, none, t('media.bulk_zip_hint')) : '') +
+              bulkActionButton('pdf-preview', Icons.restore, t('media.bulk_pdf_preview'), false, none || !bulkItems().some(isPdf), t('media.bulk_pdf_preview_hint')) +
               bulkActionButton('trash', Icons.delete, t('media.bulk_delete'), true, none);
         var box = bar.querySelector('.nb-imgmgr-bulkbar-actions');
         if (box.dataset.html !== actions) {
@@ -2163,6 +2183,7 @@
         if (!items.length) return;
         if (action === 'move') openBulkMoveDialog(items);
         else if (action === 'zip') downloadZip(items);
+        else if (action === 'pdf-preview') generatePdfPreviews(items.filter(isPdf));
         else if (action === 'trash') {
             confirmAction(t('media.bulk_delete_title'), countText('media.bulk_trash_confirm', items.length), function () {
                 submitBulk('trash', items, {});
