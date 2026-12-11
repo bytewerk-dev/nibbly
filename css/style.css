@@ -2236,6 +2236,24 @@ hr, .divider hr {
     float: none;
 }
 
+.block-gallery[data-gallery-columns="2"] { --block-gallery-columns: 2; }
+.block-gallery[data-gallery-columns="3"] { --block-gallery-columns: 3; }
+.block-gallery[data-gallery-columns="4"] { --block-gallery-columns: 4; }
+.block-gallery[data-gallery-columns="5"] { --block-gallery-columns: 5; }
+
+.block-gallery[data-gallery-columns] {
+    --block-gallery-gap: 1.25rem;
+    --block-gallery-track: calc((100% + var(--block-gallery-gap)) / var(--block-gallery-columns) - var(--block-gallery-gap));
+    --block-gallery-template: repeat(auto-fill, minmax(min(100%, max(7rem, var(--block-gallery-track))), 1fr));
+    grid-template-columns: var(--block-gallery-template);
+}
+
+@media (max-width: 40rem) {
+    .block-gallery[data-gallery-columns] {
+        --block-gallery-template: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .block-gallery__item > a {
     display: block;
     aspect-ratio: 4 / 3;

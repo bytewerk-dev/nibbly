@@ -7,6 +7,10 @@ from support import Site, ROOT, write_json
 
 with tempfile.TemporaryDirectory(prefix='nibbly-video-') as folder:
     site = Site(folder)
+    posters = site.root / 'assets/images/youtube'
+    posters.mkdir()
+    # The browser sniffs the local fixture image. The importer separately requires valid JPEG.
+    (posters / 'dQw4w9WgXcQ.jpg').write_bytes((site.root / 'assets/images/placeholder-image.webp').read_bytes())
     blocks = [
         {'id': 'video-one', 'type': 'youtube', 'title': 'First video', 'videoId': 'dQw4w9WgXcQ'},
         {'id': 'video-two', 'type': 'youtube', 'title': 'Second video', 'videoId': 'JpYEP-osTFI'},

@@ -13429,6 +13429,8 @@ html[data-theme-preset="pop"] .settings-subnav .settings-nav-group h3 {
 
 .nb-news-gallery-layout { display: flex; align-items: center; gap: var(--nb-space-2); font-size: 0.9em; }
 .nb-news-gallery-layout .ce-input { width: auto; }
+.nb-gallery-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nb-space-3); }
+.nb-gallery-settings:not(:has(.nb-news-gallery-layout-select option:is([value="grid"], [value="natural"]):checked)) .nb-gallery-columns { display: none; }
 
 /* Label above the select: side by side the long option text pushed the sidebar past the editor */
 .nb-news-image-layout { display: grid; gap: var(--nb-space-1); margin-top: var(--nb-space-2); font-size: 0.9em; min-width: 0; }
@@ -13639,7 +13641,24 @@ a.nb-comment-table__title:hover {
 .nl > .editor-header::before { display: none; }
 .nl > .editor-header .editor-header-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nb-space-2); }
 /* A hint between label and field explains the field: close to the label, a step above the control */
-.nl .form-group > label + .form-hint { margin: 0 0 var(--nb-space-2); }
+.nl .form-group > label:not(.toggle-label) + .form-hint { margin: 0 0 var(--nb-space-2); }
+.nl-settings .toggle-label + .form-hint { display: block; margin: var(--nb-space-2) 0 0; }
+.nl-tracking { container: nl-tracking / inline-size; min-inline-size: 0; }
+.nl-tracking-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nb-space-4);
+    margin-block-start: var(--nb-space-4);
+}
+.nl-tracking-options > .form-group { margin: 0; }
+.nl-tracking-options .toggle-label { vertical-align: top; }
+.nl-tracking-options .toggle-switch { align-self: flex-start; flex-shrink: 0; }
+@container nl-tracking (min-width: 24rem) {
+    .nl-tracking-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container nl-tracking (min-width: 44rem) {
+    .nl-tracking-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 /* Rubric navigation shares the dashboard token system. */
 .nb-directory-layout { display:grid; grid-template-columns:minmax(12rem,var(--directory-tree-width)) minmax(0,1fr); gap:var(--nb-space-6); }
 .nb-directory-tree { --directory-available-height:calc(100dvh - var(--nb-topbar-h) - var(--nb-space-6) - var(--nb-space-4)); align-self:start; position:sticky; top:calc(var(--nb-topbar-h) + var(--nb-space-6)); height:var(--directory-available-height); overflow:auto; padding:var(--nb-space-2); border:1px solid var(--nb-border); border-radius:var(--nb-radius-md); }

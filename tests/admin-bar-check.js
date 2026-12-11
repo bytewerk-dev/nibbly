@@ -33,8 +33,21 @@ const { chromium } = require('playwright');
         await page.waitForFunction(() => !document.getElementById('admin-btn-edit').disabled, null, { timeout: 15000 });
         const readyAfter = Date.now() - started;
         if (readyAfter < 3000) throw Error('"Edit" enabled before the content arrived');
+        await page.setViewportSize({ width: 1546, height: 900 });
+        if (await page.locator('.admin-bar-brand').isVisible() || !await page.locator('.admin-bar-seo-short').isVisible()) {
+            throw Error('Expected compact branding and SEO at 1546px');
+        }
+        async function checkToolbarRow() {
+            const centers = await page.locator('#admin-bar :is(button, a, select):visible').evaluateAll(controls => controls.map(control => {
+                const rect = control.getBoundingClientRect();
+                return rect.top + rect.height / 2;
+            }));
+            if (Math.max(...centers) - Math.min(...centers) > 1) throw Error('Toolbar controls wrapped at 1546px');
+        }
+        await checkToolbarRow();
         await edit.click();
         await page.waitForFunction(() => document.body.classList.contains('edit-mode-active'));
+        await checkToolbarRow();
         if (settingsRequests.length) throw Error('the bar still requested the settings: ' + settingsRequests.join(', '));
 
         if (errors.length) throw Error(errors.join('\n'));

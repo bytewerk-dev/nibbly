@@ -11,6 +11,11 @@ Git milestones and the gaps in publication records.
 
 ### Added
 
+- Newsletter settings follow Email in Settings. Selecting a mailing list enables manual delivery of published posts from both editors, with preview, editable introduction and footer, recipient history and individual resends.
+- Notifications persist per account for 24 hours, up to 50 entries, with individual deletion and a clear-all action.
+- Gallery grids support optional two-to-five-column layouts. The editor toolbar compacts earlier and long tooltips wrap. Galleries preserve credits in the lightbox, and title images can carry their own credit. YouTube blocks can display locally cached thumbnails before activation.
+- The backup download and restore screens show feedback at the appropriate step and surface upload limits. The AI configuration notice waits for the dashboard status response.
+
 - Settings → Design lets administrators set the dashboard content width to any whole number from 800 to 1400 px or choose Full Width. The default is 1200 px. Overview pages align to the left, and Pages and Media Library allow extra room for their navigation columns.
 - Signed-in editors can use **+ New** on the website to create a page or post draft. Enabled modules also offer newsletters, events and people. Newsletter drafts open in a private preview and can be reopened from the dashboard.
 

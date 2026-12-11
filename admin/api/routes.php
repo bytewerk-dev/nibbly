@@ -9,6 +9,8 @@ return [
     'load-newsletter-subscribers' => 'newsletter',
     'load-newsletter-campaign' => 'newsletter',
     'load-newsletter-posts' => 'newsletter',
+    'load-post-mail' => 'newsletter',
+    'approve-post-mail' => 'newsletter',
     'load-newsletter-log' => 'newsletter',
     'newsletter-clear-log' => 'newsletter',
     'get-newsletter-export' => 'newsletter',

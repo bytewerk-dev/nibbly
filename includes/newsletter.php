@@ -29,6 +29,9 @@ function nibblyNewsletterDir(): string {
 }
 
 function nibblyNewsletterPath(string $name): string {
+    if ($name === 'settings.json' && defined('NIBBLY_NEWSLETTER_SETTINGS_PATH')) {
+        return NIBBLY_NEWSLETTER_SETTINGS_PATH;
+    }
     return nibblyNewsletterDir() . '/' . $name;
 }
 
@@ -72,7 +75,7 @@ function nibblyNewsletterSettingsDefaults(): array {
         'trackOpens' => false, 'trackClicks' => false,
         'webVersion' => true, 'storeIp' => false, 'mailLog' => true,
         'accentColor' => '#3858e9', 'backgroundColor' => '#f3f4f6', 'logo' => '',
-        'footerText' => '', 'consentText' => '',
+        'footerText' => '', 'postFooterText' => null, 'postList' => '', 'postImprint' => '', 'consentText' => '',
         'fields' => [],
         'cronToken' => '',
     ];
@@ -118,8 +121,23 @@ function nibblyNewsletterSaveSettings(array $input): array {
     foreach (['accentColor', 'backgroundColor'] as $key) {
         if (array_key_exists($key, $input) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$input[$key])) $next[$key] = strtolower($input[$key]);
     }
-    foreach (['footerText' => 2000, 'consentText' => 1000] as $key => $max) {
+    foreach (['footerText' => 2000, 'postFooterText' => 3000, 'consentText' => 1000] as $key => $max) {
         if (array_key_exists($key, $input)) $next[$key] = $text($input[$key], $max);
+    }
+    if (array_key_exists('postList', $input)) {
+        $list = $input['postList'];
+        if (!is_string($list) || ($list !== '' && !in_array($list, array_column(nibblyNewsletterLists(), 'id'), true))) {
+            throw new InvalidArgumentException('newsletter.post_invalid_list');
+        }
+        $next['postList'] = $list;
+    }
+    if (array_key_exists('postImprint', $input)) {
+        $url = trim((string)$input['postImprint']);
+        if ($url !== '' && !(str_starts_with($url, '/') && !str_starts_with($url, '//'))
+            && !(filter_var($url, FILTER_VALIDATE_URL) && in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true))) {
+            throw new InvalidArgumentException('people.invalid_url');
+        }
+        $next['postImprint'] = $url;
     }
     if (array_key_exists('fields', $input) && is_array($input['fields'])) {
         $fields = [];
@@ -398,6 +416,7 @@ function nibblyNewsletterCleanBlocks($blocks): array {
         } elseif ($type === 'post') {
             $item += ['title' => $line($block['title'] ?? ''), 'excerpt' => $line($block['excerpt'] ?? '', 600), 'image' => $url($block['image'] ?? ''),
                 'url' => $url($block['url'] ?? ''), 'label' => $line($block['label'] ?? '', 80)];
+            if (!empty($block['imageAlt'])) $item['imageAlt'] = $line($block['imageAlt']);
         }
         $clean[] = $item;
     }
@@ -694,6 +713,9 @@ function nibblyNewsletterString(string $key, string $lang = '', array $params = 
         'footer_web' => ['en' => 'View in browser', 'de' => 'Im Browser ansehen'],
         'footer_reason' => ['en' => 'You receive this email because you subscribed to the newsletter of {site}.',
             'de' => 'Du erhältst diese E-Mail, weil du den Newsletter von {site} abonniert hast.'],
+        'post_first' => ['de' => 'Auf {site} wurde ein neuer Beitrag veröffentlicht, der dich vielleicht interessiert.', 'en' => 'A new post on {site} might interest you.'],
+        'post_later' => ['de' => 'Dieser Beitrag auf {site} könnte dich vielleicht interessieren.', 'en' => 'This post on {site} might interest you.'],
+        'imprint' => ['de' => 'Impressum', 'en' => 'Legal notice'],
         'read_more' => ['en' => 'Read more', 'de' => 'Weiterlesen'],
         'not_available' => ['en' => 'This newsletter is not available.', 'de' => 'Dieser Newsletter ist nicht verfügbar.'],
     ];
@@ -778,7 +800,30 @@ function nibblyNewsletterButtonHtml(string $label, string $url, string $accent, 
         . $e($label) . '</a></td></tr></table>';
 }
 
-function nibblyNewsletterBlocksHtml(array $blocks, string $accent, string $lang): string {
+/** Mail clients without responsive CSS also need a small, explicit image width. */
+function nibblyNewsletterPostThumbnail(string $src, string $alt): string {
+    require_once __DIR__ . '/media-sizes.php';
+    $width = 144;
+    $local = nibblyImageLocalFile($src);
+    if ($local && $local['ref'] !== null) {
+        $sizes = nibblyMediaSizesFor($local['ref']);
+        $smallest = array_key_first($sizes);
+        if ($smallest !== null) {
+            $src = nibblyImageSizeSrc($src, $local['ref'], $smallest);
+            $size = [$sizes[$smallest]['width'], $sizes[$smallest]['height']];
+        } else {
+            $size = @getimagesize($local['file']);
+        }
+        if ($size && $size[0] > 0 && $size[1] > 0) {
+            $width = max(1, (int)round($size[0] * min(1, 144 / max($size[0], $size[1]))));
+        }
+    }
+    return '<img src="' . htmlspecialchars(nibblyNewsletterAbsoluteUrl($src), ENT_QUOTES, 'UTF-8')
+        . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" width="' . $width
+        . '" style="display:block;width:' . $width . 'px;max-width:100%;height:auto;border:0;border-radius:4px;">';
+}
+
+function nibblyNewsletterBlocksHtml(array $blocks, string $accent, string $lang, bool $postNotice = false): string {
     $e = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
     $html = '';
     foreach ($blocks as $block) {
@@ -807,17 +852,26 @@ function nibblyNewsletterBlocksHtml(array $blocks, string $accent, string $lang)
                 break;
             case 'post':
                 $url = nibblyNewsletterAbsoluteUrl($block['url']);
-                $card = '';
-                if ($block['image'] !== '') {
-                    $card .= '<a href="' . $e($url) . '"><img src="' . $e(nibblyNewsletterAbsoluteUrl($block['image'])) . '" alt="" width="536" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:8px 8px 0 0;"></a>';
-                }
-                $card .= '<div style="padding:18px 20px 4px;">'
-                    . '<h3 style="margin:0 0 8px;font-size:19px;line-height:1.3;"><a href="' . $e($url) . '" style="color:#111827;text-decoration:none;">' . $e($block['title']) . '</a></h3>'
-                    . ($block['excerpt'] !== '' ? '<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#4b5563;">' . $e($block['excerpt']) . '</p>' : '')
+                $heading = $postNotice ? "font:700 28px/1.2 Georgia,serif;" : 'font-size:19px;line-height:1.3;';
+                $titleColor = $postNotice ? $accent : '#111827';
+                $title = '<h3 style="margin:0 0 8px;' . $heading . '"><a href="' . $e($url) . '" style="color:' . $titleColor . ';text-decoration:none;">' . $e($block['title']) . '</a></h3>';
+                $copy = ($block['excerpt'] !== '' ? '<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#4b5563;">' . $e($block['excerpt']) . '</p>' : '')
                     . ($url !== '' ? '<p style="margin:0 0 14px;font-size:15px;"><a href="' . $e($url) . '" style="color:' . $accent . ';font-weight:bold;text-decoration:none;">'
-                        . $e($block['label'] !== '' ? $block['label'] : nibblyNewsletterString('read_more', $lang)) . ' &rarr;</a></p>' : '')
-                    . '</div>';
-                $html .= '<div style="margin:0 0 24px;border:1px solid #e5e7eb;border-radius:8px;">' . $card . '</div>';
+                        . $e($block['label'] !== '' ? $block['label'] : nibblyNewsletterString('read_more', $lang)) . ' &rarr;</a></p>' : '');
+                $cover = '';
+                if ($block['image'] !== '' && $postNotice) {
+                    $thumbnail = nibblyNewsletterPostThumbnail($block['image'], $block['imageAlt'] ?? '');
+                    $copy = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;overflow-wrap:break-word;"><tr>'
+                        . '<td class="nl-post-copy" valign="top" style="font-family:Arial,Helvetica,sans-serif;">' . $copy . '</td>'
+                        . '<td class="nl-post-thumb" width="30%" valign="top" style="padding:0 0 12px 16px;">'
+                        . '<a href="' . $e($url) . '">' . $thumbnail . '</a></td></tr></table>';
+                } elseif ($block['image'] !== '') {
+                    $cover = '<a href="' . $e($url) . '"><img src="' . $e(nibblyNewsletterAbsoluteUrl($block['image'])) . '" alt="' . $e($block['imageAlt'] ?? '') . '" width="536" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:8px 8px 0 0;"></a>';
+                }
+                $bottom = $postNotice ? 0 : 24;
+                $cardPadding = $postNotice ? '14px 16px 4px' : '18px 20px 4px';
+                $html .= '<div style="margin:0 0 ' . $bottom . 'px;border:1px solid #e5e7eb;border-radius:8px;">'
+                    . $cover . '<div style="padding:' . $cardPadding . ';">' . $title . $copy . '</div></div>';
                 break;
         }
     }
@@ -868,38 +922,60 @@ function nibblyNewsletterRender(array $campaign, ?array $subscriber, array $opti
     if ($hasWeb && !$preview) $context['webUrl'] = nibblyNewsletterUrl('view', ['c' => $campaign['id'], 'h' => nibblyNewsletterSign('view', $campaign['id'])]);
     $values = nibblyNewsletterTagValues($subscriber, $context);
 
-    $body = nibblyNewsletterBlocksHtml($campaign['blocks'] ?? [], $accent, $lang);
+    $postNotice = ($campaign['template'] ?? '') === 'post-notice';
+    $blocks = $campaign['blocks'] ?? [];
+    if ($postNotice && ($campaign['postIntro'] ?? '') !== '') {
+        // Insert the plain text during tag expansion so that braces in the editor's sentence stay literal.
+        $values['post_intro'] = $campaign['postIntro'];
+        array_unshift($blocks, ['type' => 'text', 'html' => '<p class="nl-post-intro">{post_intro}</p>']);
+    }
+    $body = nibblyNewsletterBlocksHtml($blocks, $accent, $lang, $postNotice);
     $logo = '';
     if ($settings['logo'] !== '') {
-        $logo = '<tr><td align="center" style="padding:28px 32px 0;"><img src="' . $e(nibblyNewsletterAbsoluteUrl($settings['logo'])) . '" alt="' . $e($siteName) . '" style="display:block;max-width:200px;max-height:80px;height:auto;border:0;"></td></tr>';
+        $logoTop = $postNotice ? 14 : 28;
+        $logoHeight = $postNotice ? 100 : 80;
+        $logoSize = $postNotice ? ' height="' . $logoHeight . '"' : '';
+        $logo = '<tr><td align="center" style="padding:' . $logoTop . 'px 32px 0;"><img src="' . $e(nibblyNewsletterAbsoluteUrl($settings['logo'])) . '" alt="' . $e($siteName) . '"' . $logoSize . ' style="display:block;max-width:200px;max-height:' . $logoHeight . 'px;height:auto;border:0;"></td></tr>';
     }
     $footer = [];
-    if ($settings['footerText'] !== '') $footer[] = nl2br($e($settings['footerText']));
+    $publisher = $postNotice ? ($campaign['publisher'] ?? []) : [];
+    // Older queued notices also stored a mailing address below the copyright line.
+    $copyright = trim(explode("\n", $publisher['text'] ?? '', 2)[0]);
+    $imprint = nibblyNewsletterAbsoluteUrl($publisher['imprint'] ?? '');
+    $footerText = $publisher['footerText'] ?? $settings['footerText'];
+    if ($footerText !== '') $footer[] = nl2br($e($footerText));
+    if (!isset($publisher['footerText'])) {
+        if ($copyright !== '') $footer[] = $e($copyright);
+        if (!$system) $footer[] = $e(nibblyNewsletterString('footer_reason', $lang, ['site' => $siteName]));
+    }
     if (!$system) {
-        $footer[] = $e(nibblyNewsletterString('footer_reason', $lang, ['site' => $siteName]));
         $links = [];
+        if ($imprint !== '') $links[] = '<a href="' . $e($imprint) . '" style="color:#6b7280;text-decoration:underline;">' . $e(nibblyNewsletterString('imprint', $lang)) . '</a>';
         if (!$web) $links[] = '<a href="' . $e($context['unsubscribeUrl']) . '" style="color:#6b7280;text-decoration:underline;">' . $e(nibblyNewsletterString('footer_unsubscribe', $lang)) . '</a>';
         if ($hasWeb && !$web) $links[] = '<a href="' . $e($context['webUrl']) . '" style="color:#6b7280;text-decoration:underline;">' . $e(nibblyNewsletterString('footer_web', $lang)) . '</a>';
         if ($links) $footer[] = implode(' &nbsp;|&nbsp; ', $links);
     }
     $preheader = trim((string)($campaign['preheader'] ?? ''));
     $subject = nibblyNewsletterApplyTags((string)($campaign['subject'] ?? ''), $values, false);
+    $cardWidth = $postNotice ? 'width:100%;max-width:600px;' : 'width:600px;max-width:100%;';
 
     $html = '<!DOCTYPE html><html lang="' . $e($lang) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<meta name="color-scheme" content="light"><title>' . $e($subject) . '</title>'
         . ($web ? '<meta name="robots" content="noindex">' : '')
-        . '<style>@media (max-width:620px){.nl-card{width:100%!important;border-radius:0!important}.nl-pad{padding-left:20px!important;padding-right:20px!important}}</style></head>'
+        . '<style>@media (max-width:620px){.nl-card{width:100%!important;border-radius:0!important}.nl-pad{padding-left:20px!important;padding-right:20px!important}}'
+        . ($postNotice ? '@media (max-width:480px){.nl-post-copy,.nl-post-thumb{display:block!important;width:100%!important}.nl-post-thumb{padding-left:0!important}.nl-post-thumb img{width:100%!important}}' : '') . '</style></head>'
         . '<body style="margin:0;padding:0;background:' . $settings['backgroundColor'] . ';">'
         . ($preheader !== '' ? '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">' . $e($preheader) . '</div>' : '')
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' . $settings['backgroundColor'] . '" style="background:' . $settings['backgroundColor'] . ';">'
-        . '<tr><td align="center" style="padding:24px 12px;">'
-        . '<table role="presentation" class="nl-card" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:12px;">'
+        . '<tr><td align="center" style="padding:' . ($postNotice ? 12 : 24) . 'px 12px;">'
+        . ($postNotice ? '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->' : '')
+        . '<table role="presentation" class="nl-card" width="600" cellpadding="0" cellspacing="0" border="0" style="' . $cardWidth . 'background:#ffffff;border-radius:12px;">'
         . $logo
-        . '<tr><td class="nl-pad" style="padding:32px 32px 12px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#374151;">' . $body . '</td></tr>'
+        . '<tr><td class="nl-pad" style="padding:' . ($postNotice ? '14px 24px' : '32px 32px') . ' 12px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#374151;">' . $body . '</td></tr>'
         . '</table>'
-        . '<table role="presentation" class="nl-card" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;">'
+        . '<table role="presentation" class="nl-card" width="600" cellpadding="0" cellspacing="0" border="0" style="' . $cardWidth . '">'
         . '<tr><td class="nl-pad" align="center" style="padding:20px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#6b7280;">' . implode('<br><br>', $footer) . '</td></tr>'
-        . '</table></td></tr></table><!--nl:pixel--></body></html>';
+        . '</table>' . ($postNotice ? '<!--[if mso]></td></tr></table><![endif]-->' : '') . '</td></tr></table><!--nl:pixel--></body></html>';
     $html = nibblyNewsletterApplyTags($html, $values);
 
     $trackable = $real && !$system && !empty($campaign['id']);
@@ -920,8 +996,10 @@ function nibblyNewsletterRender(array $campaign, ?array $subscriber, array $opti
     }
     $html = str_replace('<!--nl:pixel-->', $pixel, $html);
 
-    $text = nibblyNewsletterBlocksText($campaign['blocks'] ?? [], $lang);
-    if ($settings['footerText'] !== '') $text .= "--\n" . $settings['footerText'] . "\n\n";
+    $text = nibblyNewsletterBlocksText($blocks, $lang);
+    if ($footerText !== '') $text .= "--\n" . $footerText . "\n\n";
+    if (!isset($publisher['footerText']) && $copyright !== '') $text .= $copyright . "\n";
+    if ($imprint !== '') $text .= nibblyNewsletterString('imprint', $lang) . ': ' . $imprint . "\n\n";
     if (!$system) {
         $text .= nibblyNewsletterString('footer_unsubscribe', $lang) . ': ' . $context['unsubscribeUrl'] . "\n";
         if ($hasWeb) $text .= nibblyNewsletterString('footer_web', $lang) . ': ' . $context['webUrl'] . "\n";
@@ -933,7 +1011,7 @@ function nibblyNewsletterRender(array $campaign, ?array $subscriber, array $opti
         $headers['List-Unsubscribe'] = '<' . $context['unsubscribeUrl'] . '>';
         $headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
         $headers['Precedence'] = 'bulk';
-        $headers['X-Campaign'] = (string)$campaign['id'];
+        if (!empty($campaign['id'])) $headers['X-Campaign'] = (string)$campaign['id'];
     }
     return ['subject' => $subject, 'html' => $html, 'text' => $text, 'headers' => $headers];
 }
@@ -973,6 +1051,7 @@ function nibblyNewsletterTransport(?array $settings = null): array {
         $transport += ['host' => $settings['smtpHost'], 'port' => (int)$settings['smtpPort'], 'user' => $settings['smtpUsername'], 'pass' => $settings['smtpPassword'], 'enc' => $settings['smtpEncryption']];
     } else {
         $method = $site['method'] ?? 'inactive';
+        if ($method === 'smtp' && trim((string)($site['smtpHost'] ?? '')) === '') return ['error' => 'newsletter.error_smtp_setup'] + $transport;
         if ($method === 'inactive') return ['error' => 'newsletter.error_site_mail'] + $transport;
         if ($transport['fromEmail'] === '') $transport['fromEmail'] = (string)($site['fromEmail'] ?? '');
         if ($method === 'sendmail') $transport['method'] = 'sendmail';
@@ -1148,6 +1227,7 @@ function nibblyNewsletterRunQueue(?int $maxMails = null): array {
     }
     try {
         @set_time_limit(120);
+        require_once __DIR__ . '/news-helper.php';
         $settings = nibblyNewsletterSettings();
         $budget = min($maxMails ?? $settings['batchSize'], $settings['batchSize']);
         if ($settings['dailyLimit'] > 0) {
@@ -1175,6 +1255,15 @@ function nibblyNewsletterRunQueue(?int $maxMails = null): array {
             foreach (['sent', 'failed', 'remaining'] as $key) $summary[$key] += $result[$key];
             if ($result['error'] !== '') $summary['error'] = $result['error'];
             if ($budget <= 0 && $result['remaining'] > 0 && $settings['dailyLimit'] > 0 && nibblyNewsletterSentLast24h() >= $settings['dailyLimit']) $summary['limit'] = true;
+        }
+        require_once __DIR__ . '/newsletter-posts.php';
+        $deliverPosts = nibblyNewsSiteDeclarations()['deliverApprovedMail'] ?? 'nibblyPostMailDeliverApproved';
+        if (is_callable($deliverPosts)) {
+            $posts = $deliverPosts($budget, $transport, $settings);
+            foreach (['sent', 'failed', 'remaining'] as $key) $summary[$key] += $posts[$key];
+            $budget -= $posts['sent'] + $posts['failed'];
+            if ($posts['error'] !== '') $summary['error'] = $posts['error'];
+            if ($posts['remaining'] && $settings['dailyLimit'] > 0 && nibblyNewsletterSentLast24h() >= $settings['dailyLimit']) $summary['limit'] = true;
         }
         if ($budget > 0 && $transport['ok']) nibblyNewsletterSendReminders($settings, $budget);
         nibblyNewsletterUpdate('state.json', function (array &$state) use ($summary): void { $state['lastRun'] = date('c'); $state['lastSummary'] = $summary; });

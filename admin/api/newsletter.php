@@ -29,6 +29,7 @@ $overview = static function () use ($summary): array {
         if (isset($counts[$status])) $counts[$status]++;
         if ($status === 'subscribed') foreach ($subscriber['lists'] ?? [] as $list) $perList[$list] = ($perList[$list] ?? 0) + 1;
     }
+    require_once __DIR__ . '/../../includes/newsletter-posts.php';
     $transport = nibblyNewsletterTransport($settings);
     $state = nibblyNewsletterRead('state.json');
     $data = [
@@ -38,6 +39,7 @@ $overview = static function () use ($summary): array {
         'counts' => $counts,
         'fields' => $settings['fields'],
         'ready' => $transport['ok'], 'readyError' => $transport['ok'] ? '' : t($transport['error']),
+        'postMailEnabled' => (bool)nibblyPostMailHandlers(),
         'sender' => $transport['fromEmail'],
         'sent24h' => nibblyNewsletterSentLast24h(), 'dailyLimit' => $settings['dailyLimit'],
         'lastRun' => $state['lastRun'] ?? null,
@@ -46,6 +48,9 @@ $overview = static function () use ($summary): array {
     if (isAdmin()) {
         $base = nibblyNewsletterBaseUrl();
         $data['settings'] = nibblyNewsletterPublicSettings($settings);
+        $postFooter = nibblyNewsSiteDeclarations()['mailFooterText'] ?? null;
+        $data['customPostMail'] = is_callable(nibblyNewsSiteDeclarations()['mailReview'] ?? null);
+        $data['postFooterText'] = is_callable($postFooter) ? $postFooter($settings) : nibblyPostMailFooterText($settings);
         $data['cronUrl'] = $base !== '' ? nibblyNewsletterUrl('cron', ['token' => nibblyNewsletterCronToken()]) : '';
         $data['cronCommand'] = 'php ' . realpath(NIBBLY_ADMIN_DIR . '/../cli/newsletter.php');
         $data['siteMail'] = (nibblyNewsletterSiteSettings()['email']['method'] ?? 'inactive') !== 'inactive';
@@ -98,13 +103,42 @@ $requireCampaign = static function () use ($fail): array {
 
 try {
     switch ($action) {
+        case 'load-post-mail':
+        case 'approve-post-mail':
+            require_once NIBBLY_ADMIN_DIR . '/../includes/news-helper.php';
+            require_once NIBBLY_ADMIN_DIR . '/../includes/newsletter-posts.php';
+            $site = nibblyPostMailHandlers();
+            $id = $_POST['post'] ?? $_GET['post'] ?? '';
+            if (!is_string($id) || !preg_match('/^[a-z0-9][a-z0-9-]*$/D', $id)
+                || !is_callable($site['mailReview'] ?? null) || !is_callable($site['mailApprove'] ?? null)) {
+                $fail('newsletter.error_not_found', 404);
+            }
+            if ($action === 'approve-post-mail') {
+                $ids = $json('recipients');
+                if (!array_is_list($ids) || count(array_filter($ids, 'is_string')) !== count($ids)) $fail('newsletter.followup_stale');
+                $intro = $_POST['intro'] ?? null;
+                if ($intro !== null && (!is_string($intro) || !mb_check_encoding($intro, 'UTF-8') || mb_strlen($intro) > 1000)) $fail('api.invalid_json');
+                try {
+                    $site['mailApprove']($id . '.json', (string)($_POST['mode'] ?? ''), $ids, (string)($_POST['revision'] ?? ''), $intro);
+                } catch (DomainException $error) {
+                    http_response_code(409);
+                    jsonResponse(false, null, $error->getMessage());
+                }
+            }
+            jsonResponse(true, $site['mailReview']($id . '.json', $action === 'load-post-mail' && !empty($_GET['preview'])));
+
         case 'load-newsletter':
             jsonResponse(true, $overview());
 
         case 'load-newsletter-subscribers':
             $rows = [];
-            foreach (nibblyNewsletterSubscribers() as $subscriber) {
-                $rows[] = array_intersect_key($subscriber, array_flip(['id', 'email', 'firstName', 'lastName', 'status', 'lists', 'tags', 'fields', 'source', 'createdAt', 'confirmedAt', 'unsubscribedAt', 'lang']));
+            $store = nibblyNewsletterRead('subscribers.json');
+            foreach ($store['subscribers'] ?? [] as $subscriber) {
+                $row = array_intersect_key($subscriber, array_flip(['id', 'email', 'firstName', 'lastName', 'status', 'lists', 'tags', 'fields', 'source', 'createdAt', 'confirmedAt', 'unsubscribedAt', 'lang']));
+                foreach ($subscriber['blogPosts'] ?? [] as $key) {
+                    $row['receivedPosts'][] = $store['blogDispatches'][$key]['title'] ?? $key;
+                }
+                $rows[] = $row;
             }
             jsonResponse(true, ['subscribers' => $rows]);
 

@@ -312,6 +312,20 @@ const SHOTS = [
         await dashboard(page, 'settings/modules', '#settingsPanel-modules');
         await shot(page, 'settings-modules', ['#moduleHandbook + .toggle-slider']);
     }],
+    ['newsletter-settings', async ({ page }) => {
+        const root = process.env.HANDBOOK_ROOT;
+        const config = path.join(root, 'content/settings.json');
+        const settings = JSON.parse(fs.readFileSync(config, 'utf8'));
+        settings.modules = {...settings.modules, newsletter: true};
+        fs.writeFileSync(config, JSON.stringify(settings));
+        const dir = path.join(root, 'content/newsletter');
+        fs.mkdirSync(dir, {recursive: true});
+        fs.writeFileSync(path.join(dir, 'lists.json'), JSON.stringify({lists:[{id:'list_articles', name:lang === 'de' ? 'Beiträge' : 'Articles'}]}));
+        fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({postList:'list_articles'}));
+        await dashboard(page, 'settings/newsletter', '#nlSet-postList');
+        await page.locator('#nlSet-postList').scrollIntoViewIfNeeded();
+        await shot(page, 'newsletter-settings', ['#nlSet-postList']);
+    }],
     ['settings-ai', async ({ page }) => {
         await dashboard(page, 'settings/ai', '#settingsPanel-ai');
         await shot(page, 'settings-ai');

@@ -106,6 +106,9 @@
         const parts = raw.split('/').filter(Boolean);
         // The menu order moved from Settings → Menus to its own tab.
         if (parts[0] === 'settings' && parts[1] === 'menus') return { tab: VALID_DASHBOARD_TABS.indexOf('menus') !== -1 ? 'menus' : 'home', subtab: '' };
+        if (parts[0] === 'settings' && parts[1] === 'newsletter' && !document.getElementById('settingsPanel-newsletter')) {
+            return {tab: 'settings', subtab: getActiveSettingsTab()};
+        }
         const first = parts[0] || 'home';
         const tab = DASHBOARD_HASH_ALIASES[first] || first;
         return {

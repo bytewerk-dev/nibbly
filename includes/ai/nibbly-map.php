@@ -32,22 +32,23 @@ function nibblyMapSections(): array {
     ];
 }
 
-/** Settings tabs: id => [label key, role, needs AI features]. */
+/** Settings tabs: id => [label key, role, module key or empty]. */
 function nibblyMapSettingsTabs(): array {
     return [
-        'branding' => ['settings.branding', 'admin', false],
-        'theme' => ['settings.dashboard_design', 'admin', false],
-        'modules' => ['settings.modules_nav', 'admin', false],
-        'language' => ['settings.language', 'admin', false],
-        'access' => ['settings.access', 'admin', false],
-        'email' => ['settings.email', 'admin', false],
-        'privacy' => ['settings.privacy', 'admin', false],
-        'forms' => ['forms.title', 'admin', false],
-        'news' => ['settings.news', 'admin', false],
-        'ai' => ['ai.settings', 'admin', true],
-        'users' => ['settings.users', 'admin', false],
-        'my-account' => ['settings.my_account', 'editor', false],
-        'login' => ['settings.login', 'admin', false],
+        'branding' => ['settings.branding', 'admin', ''],
+        'theme' => ['settings.dashboard_design', 'admin', ''],
+        'modules' => ['settings.modules_nav', 'admin', ''],
+        'language' => ['settings.language', 'admin', ''],
+        'access' => ['settings.access', 'admin', ''],
+        'email' => ['settings.email', 'admin', ''],
+        'newsletter' => ['nav.newsletter', 'admin', 'newsletter'],
+        'privacy' => ['settings.privacy', 'admin', ''],
+        'forms' => ['forms.title', 'admin', ''],
+        'news' => ['settings.news', 'admin', ''],
+        'ai' => ['ai.settings', 'admin', 'ai'],
+        'users' => ['settings.users', 'admin', ''],
+        'my-account' => ['settings.my_account', 'editor', ''],
+        'login' => ['settings.login', 'admin', ''],
     ];
 }
 
@@ -81,6 +82,7 @@ function nibblyMapEntries(): array {
         'tab_language' => ['settings', 'language', 'settings.language', ['languages', 'sprache', 'sprachen', 'language settings'], 'Dashboard language, website languages and the language of AI image labels.'],
         'tab_access' => ['settings', 'access', 'settings.access', ['maintenance', 'offline', 'coming soon', 'launch', 'preview', 'under construction', 'wartung', 'baustelle', 'vorschau', 'zugriff'], 'Maintenance mode, countdown and preview bypass link.'],
         'tab_email' => ['settings', 'email', 'settings.email', ['email', 'e-mail', 'mail', 'sender', 'notification', 'contact form mail', 'mailversand', 'absender', 'benachrichtigung', 'empfänger'], 'Mail sending (SMTP), recipient and sender for form messages.'],
+        'tab_newsletter' => ['settings', 'newsletter', 'newsletter.settings_title', ['newsletter settings', 'newsletter delivery settings', 'newsletter-einstellungen', 'newsletter-versandeinstellungen'], 'Newsletter sender, delivery method, subscription form, tracking and email design.'],
         'tab_privacy' => ['settings', 'privacy', 'settings.privacy', ['privacy', 'cookies', 'cookie', 'datenschutz', 'e-mail verschleierung'], 'Privacy options, visitor statistics and e-mail obfuscation.'],
         'tab_forms' => ['settings', 'forms', 'forms.title', ['forms', 'form', 'contact form', 'formulare', 'formular', 'kontaktformular'], 'Public forms and their fields.'],
         'tab_news' => ['settings', 'news', 'settings.news', ['post url', 'permalink', 'url pattern', 'categories', 'category', 'tags', 'archive', 'posts per page', 'pagination', 'rubriken', 'rubrik', 'schlagwörter', 'schlagwort', 'permalinks', 'url-muster', 'archivseiten', 'beiträge pro seite', 'seitennavigation', 'timezone', 'publication time zone', 'zeitzone'], 'Publication time zone, post addresses, archive pages, pagination and categories.'],
@@ -169,11 +171,6 @@ function nibblyMapModuleEnabled(string $module): bool {
     return !array_key_exists($module, $cache['modules']) || !empty($cache['modules'][$module]);
 }
 
-/** Whether the AI tab exists in the settings (the AI module is on). */
-function nibblyMapAiTabAvailable(): bool {
-    return nibblyMapModuleEnabled('ai');
-}
-
 /** Address of the dashboard, from the script that serves this request (same origin, no host). */
 function nibblyMapDashboardUrl(): string {
     $script = (string)($_SERVER['SCRIPT_NAME'] ?? '');
@@ -224,12 +221,7 @@ function nibblyMapDescribe(string $id, ?bool $isAdmin = null): ?array {
     $linkTab = $tab;
     if ($restricted) {
         $note = nibblyMapLabel('copilot.map_admin_only');
-    } elseif (!nibblyMapModuleEnabled($sections[$section][2])) {
-        $available = false;
-        $note = nibblyMapModuleOffNote();
-        $linkSection = 'settings';
-        $linkTab = 'modules';
-    } elseif ($tab === 'ai' && !nibblyMapAiTabAvailable()) {
+    } elseif (!nibblyMapModuleEnabled($sections[$section][2]) || ($tab !== '' && !nibblyMapModuleEnabled($tabs[$tab][2]))) {
         $available = false;
         $note = nibblyMapModuleOffNote();
         $linkSection = 'settings';
@@ -354,8 +346,8 @@ function nibblyMapStructureSummary(bool $isAdmin): string {
         $areas[] = nibblyMapLabel($label);
     }
     $tabs = [];
-    foreach (nibblyMapSettingsTabs() as $id => [$label, $role, $needsAi]) {
-        if (($role === 'admin' && !$isAdmin) || ($needsAi && !nibblyMapAiTabAvailable())) continue;
+    foreach (nibblyMapSettingsTabs() as [$label, $role, $module]) {
+        if (($role === 'admin' && !$isAdmin) || !nibblyMapModuleEnabled($module)) continue;
         $tabs[] = nibblyMapLabel($label);
     }
     return 'The dashboard has these areas: ' . implode(', ', $areas) . '. The settings have these tabs: ' . implode(', ', $tabs)

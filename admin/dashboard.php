@@ -358,6 +358,9 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <h3><?php echo t('settings.group_features'); ?></h3>
             <button class="sidebar-nav-item settings-tab-btn" type="button" data-settings-tab="access"><?php echo nbIcon('lock'); ?><span><?php echo t('settings.access'); ?></span></button>
             <button class="sidebar-nav-item settings-tab-btn" type="button" data-settings-tab="email"><?php echo nbIcon('mail'); ?><span><?php echo t('settings.email'); ?></span></button>
+            <?php if (!empty($dashboardModules['newsletter'])): ?>
+            <button class="sidebar-nav-item settings-tab-btn" type="button" data-settings-tab="newsletter"><?php echo nbIcon('newsletter'); ?><span><?php echo t('nav.newsletter'); ?></span></button>
+            <?php endif; ?>
             <button class="sidebar-nav-item settings-tab-btn" type="button" data-settings-tab="privacy"><?php echo nbIcon('shield'); ?><span><?php echo t('settings.privacy'); ?></span></button>
             <button class="sidebar-nav-item settings-tab-btn" type="button" data-settings-tab="forms"><?php echo nbIcon('form'); ?><span><?php echo t('forms.title'); ?></span></button>
             <?php if (!empty($dashboardModules['news'])): ?>
@@ -1002,7 +1005,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
                 <div class="info-banner info-banner--warning info-banner--contained ai-limit-banner" id="aiLimitBanner" data-ai-limit-banner="dashboard" hidden></div>
 
-                <div class="info-banner info-banner--warning info-banner--contained" id="aiUnavailableBanner">
+                <div class="info-banner info-banner--warning info-banner--contained" id="aiUnavailableBanner" hidden>
                     <div class="info-banner__inner">
                         <strong class="info-banner__title"><?php echo nbIcon('alert'); ?> <span id="aiUnavailableTitle"><?php echo t('ai.not_configured_title'); ?></span></strong>
                         <span class="info-banner__body">
@@ -1314,7 +1317,21 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
     <?php if (!empty($dashboardModules['newsletter'])): ?>
     <!-- Newsletter: rendered by dashboard/scripts/newsletter.php -->
-    <div class="admin-container admin-container--overview" id="newsletterTab" style="display:none"><div id="newsletterMount"></div></div>
+    <div class="admin-container admin-container--overview" id="newsletterTab" style="display:none">
+        <div class="info-banner info-banner--warning mail-config-banner" id="newsletterDeliveryWarning" role="status" hidden>
+            <div class="info-banner__inner">
+                <span class="info-banner__icon"><?php echo nbIcon('alert'); ?></span>
+                <span class="info-banner__content">
+                    <strong class="info-banner__title"><?php echo t('newsletter.not_ready'); ?></strong>
+                    <span class="info-banner__body" id="newsletterDeliveryReason"></span>
+                </span>
+                <?php if ($isAdminUser): ?>
+                <a class="info-banner__cta" href="#settings/newsletter"><?php echo t('settings.title'); ?> &rarr; <?php echo t('nav.newsletter'); ?></a>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div id="newsletterMount"></div>
+    </div>
     <?php endif; ?>
 
     <?php if ($isAdminUser): ?>
@@ -2243,6 +2260,13 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     </div>
                 </form>
             </div>
+
+            <?php if (!empty($dashboardModules['newsletter'])): ?>
+            <div class="settings-panel nl nl-settings" id="settingsPanel-newsletter">
+                <h2><?php echo t('newsletter.settings_title'); ?></h2>
+                <div id="newsletterSettingsMount"></div>
+            </div>
+            <?php endif; ?>
 
             <!-- Forms Panel -->
             <div class="settings-panel" id="settingsPanel-forms">
@@ -3632,6 +3656,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
         }
     };
     </script>
+    <?php if (!empty($dashboardModules['newsletter'])): ?>
+    <?php require_once __DIR__ . '/../includes/newsletter-posts.php'; ?>
+    <script data-enabled="<?= nibblyPostMailHandlers() ? '1' : '0' ?>" src="../js/newsletter-post.js?v=<?php echo filemtime(__DIR__ . '/../js/newsletter-post.js'); ?>"></script>
+    <?php endif; ?>
     <script src="../js/page-tools.js?v=<?php echo filemtime(__DIR__ . '/../js/page-tools.js'); ?>"></script>
     <?php if ($aiFeaturesEnabled && $isAdminUser): ?>
     <script>window.NB_SEO_BULK_QUERY = <?php echo json_encode(array_intersect_key($_GET, array_flip(['seoBulk','seoKind','seoMode','seoType','seoLang','seoStatus'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>

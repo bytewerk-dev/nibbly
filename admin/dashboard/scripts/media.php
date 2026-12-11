@@ -476,8 +476,27 @@
         collectSectionData();
     }
 
+    function galleryLayoutFieldsHtml(block) {
+        const layout = ['grid', 'natural', 'full'].includes(block.layout) ? block.layout : 'column';
+        const layouts = ['column', 'grid', 'natural', 'full'].map(value =>
+            `<option value="${value}"${layout === value ? ' selected' : ''}>${escapeHtml(t('news.gallery_layout_' + value))}</option>`
+        ).join('');
+        const columns = ['5', '4', '3', '2'].map(value =>
+            `<option value="${value}"${String(block.columns) === value ? ' selected' : ''}>${value}</option>`
+        ).join('');
+        return `<div class="nb-gallery-settings">
+            <label class="nb-news-gallery-layout">${escapeHtml(t('news.gallery_layout'))}
+                <select class="section-field ce-input nb-news-gallery-layout-select" data-key="layout">${layouts}</select>
+            </label>
+            <label class="nb-news-gallery-layout nb-gallery-columns">${escapeHtml(t('people.columns'))}
+                <select class="section-field ce-input" data-key="columns"><option value="">${escapeHtml(t('option.default'))}</option>${columns}</select>
+            </label>
+        </div>`;
+    }
+
     // Form fields of one block from its registry definition (shared with the news editor, scripts/news.php)
     function sectionFieldsHtml(section, def) {
+        if (section.type === 'gallery') return galleryLayoutFieldsHtml(section);
         let content = '';
         if (!def || !def.fields) return content;
         const imageColumns = section.type === 'image' ? { media: [], options: [] } : null;
@@ -689,7 +708,9 @@
                 const key = fieldEl.dataset.key;
                 if (!key) return;
 
-                if (fieldEl.type === 'checkbox') {
+                if (section.type === 'gallery' && key === 'columns' && !fieldEl.value) {
+                    delete section.columns;
+                } else if (fieldEl.type === 'checkbox') {
                     if (fieldEl.checked) {
                         section[key] = fieldEl.checked;
                     } else {

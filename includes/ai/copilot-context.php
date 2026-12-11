@@ -1730,9 +1730,11 @@ function nibblyCopilotPublishPageData(array $data): array {
 }
 
 function nibblyCopilotPublishNewsData(array $post): array {
+    require_once dirname(__DIR__) . '/news-helper.php';
+    $previous = $post;
     unset($post['hidden']);
     $post['lastModified'] = date('c');
-    return $post;
+    return nibblyNewsPrepareSiteSave($post, $previous);
 }
 
 function nibblyCopilotPublishEventData(array $data, string $eventId): array {

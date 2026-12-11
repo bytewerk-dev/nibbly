@@ -17,6 +17,10 @@ const assert = require('node:assert/strict');
     try {
         await page.goto(base + '/services/test');
         assert.equal(await page.locator('.nb-video-placeholder').count(), 2);
+        const poster = page.locator('.nb-video-poster');
+        assert.equal(await poster.count(), 1);
+        assert.equal(await poster.evaluate(img => new URL(img.src).origin), new URL(page.url()).origin);
+        assert(await poster.evaluate(img => img.decode().then(() => img.naturalWidth > 0)));
         assert.equal(await page.locator('iframe').count(), 0);
         assert.deepEqual(videoRequests, []);
         // A modified data attribute must not bypass the provider/path allowlist.

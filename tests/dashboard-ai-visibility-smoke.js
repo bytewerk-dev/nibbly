@@ -6,6 +6,8 @@ const { execFileSync } = require('node:child_process');
 const { runInNewContext } = require('node:vm');
 
 const source = dashboardSource();
+assert.match(source, /<div\b[^>]*\bid="aiUnavailableBanner"[^>]*\bhidden\b[^>]*>/,
+    'The AI configuration warning must stay hidden until the first status response');
 const assignment = source.match(/^\$aiDashboardVisible = .+;$/m);
 assert.ok(assignment, 'Dashboard visibility gate must exist');
 const phpResults = JSON.parse(execFileSync('php', ['-r',

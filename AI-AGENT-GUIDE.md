@@ -2850,6 +2850,10 @@ whatever is not recognised stays where it is. A site adds a provider with
 `NbBlockDetect.register('my-type', (url, title) => block || null)`; `url` is a `URL`
 object and the returned block must be of a registered block type.
 
+### Manual post newsletters
+
+Enable the newsletter module and select a mailing list under Settings → Newsletter. Published posts then offer delivery review in the dashboard and visual editor. Publication never creates a mailing. Approval queues only the selected subscribers; delivery rechecks list membership, address and publication status. A deliberate individual resend requires a new approval. Administrators can set the footer for post emails and an optional legal notice URL. The ordinary newsletter worker handles approved deliveries.
+
 ### Click-to-load external video
 
 The `youtube` block renders a local placeholder; it never includes an iframe or an
@@ -2871,3 +2875,5 @@ No activation is persisted, and each player requires its own click. Public label
 follow the page language (German/English with English fallback). No-JavaScript users
 get a direct provider link. This is a technical activation mechanism, not a general
 consent-management system or a substitute for a site's privacy notice.
+
+For a local YouTube preview, run `php cli/youtube-posters.php VIDEO_ID [VIDEO_ID ...]` before publishing. The renderer looks for `assets/images/youtube/VIDEO_ID.jpg`; existing JPEGs at that path can also be supplied through the media library. Include the thumbnails with the site's media. Rendering a page never downloads a thumbnail from YouTube.

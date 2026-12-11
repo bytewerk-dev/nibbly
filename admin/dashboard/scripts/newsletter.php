@@ -1,6 +1,6 @@
 <?php if (!defined('NIBBLY_DASHBOARD')) { http_response_code(404); exit; } ?>
 // Newsletter module (admin/api/newsletter.php, includes/newsletter.php): campaigns with a block
-// editor and live preview, subscribers, lists and delivery settings, all rendered into #newsletterMount.
+// editor, subscribers and lists in the newsletter area, and a separate form under Settings.
 window.NbNewsletter = (() => {
     const mount = () => document.getElementById('newsletterMount');
     if (!mount()) return null;
@@ -28,6 +28,7 @@ window.NbNewsletter = (() => {
         const response = await fetch(fields ? 'api.php' : 'api.php?action=' + action, {method: fields ? 'POST' : 'GET', body});
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.message || tr('error'));
+        if (window.NbPostMail && typeof result.data?.postMailEnabled === 'boolean') window.NbPostMail.enabled = result.data.postMailEnabled;
         return result.data;
     }
     // One request at a time for everything the user triggers; buttons show it by being disabled.
@@ -58,37 +59,38 @@ window.NbNewsletter = (() => {
         const version = ++loadVersion;
         stopTimers();
         current = null; detail = null; dirty = false;
+        $('newsletterDeliveryWarning').hidden = true;
         if (!data) mount().innerHTML = `<p role="status">${esc(tr('loading'))}</p>`;
         try {
             const overview = await call('load-newsletter');
             if (version !== loadVersion) return;
             data = overview;
         } catch (error) { if (version !== loadVersion) return; mount().innerHTML = `<p role="alert">${esc(error.message)}</p>`; return; }
+        $('newsletterDeliveryReason').textContent = data.readyError || '';
+        $('newsletterDeliveryWarning').hidden = data.ready;
         if (id) return editCampaign(id === 'new' ? '' : id, false);
         pendingId = null;
-        if (view === 'settings' && !data.isAdmin) view = 'campaigns';
         render();
     }
 
     function shell(content, actions) {
-        const tabs = ['campaigns', 'subscribers', 'lists', 'log'].concat(data.isAdmin ? ['settings'] : []);
-        const notReady = !data.ready ? `<div class="info-banner info-banner--warning info-banner--contained nl-notice" role="status">
-            <strong>${esc(tr('not_ready'))}</strong> ${esc(data.readyError)}
-            ${data.isAdmin && view !== 'settings' ? `<a href="#" data-nl="tab" data-view="settings">${esc(tr('open_settings'))} &rarr;</a>` : ''}</div>` : '';
+        const tabs = ['campaigns', 'subscribers', 'lists', 'log'];
+        const settingsLink = data.isAdmin && data.ready
+            ? `<a href="#settings/newsletter">${esc(t('settings.title'))} &rarr; ${esc(tr('title'))}</a>`
+            : '';
         mount().innerHTML = `<div class="page-list-container nl">
             <div class="page-list-header">
-                <div class="page-list-header-left"><div class="page-list-title-stack"><h2>${esc(tr('title'))}</h2><p>${esc(tr('intro'))}</p></div></div>
+                <div class="page-list-header-left"><div class="page-list-title-stack"><h2>${esc(tr('title'))}</h2><p>${esc(tr('intro'))} ${settingsLink}</p></div></div>
                 <div class="page-list-header-actions">${actions || ''}</div>
             </div>
             <div class="nl-tabs" role="tablist">${tabs.map(tab => `<button type="button" role="tab" class="nl-tab${view === tab ? ' is-active' : ''}" aria-selected="${view === tab}" data-nl="tab" data-view="${tab}">${esc(tr('tab_' + tab))}${tab === 'subscribers' ? ` <span class="nl-count">${data.counts.subscribed}</span>` : ''}</button>`).join('')}</div>
-            <div class="nl-tab-panel">${notReady}${content}</div></div>`;
+            <div class="nl-tab-panel">${content}</div></div>`;
     }
 
     function render() {
         stopTimers();
         if (view === 'subscribers') return renderSubscribers();
         if (view === 'lists') return renderLists();
-        if (view === 'settings') return renderSettings();
         if (view === 'log') return renderLog();
         renderCampaigns();
     }
@@ -455,6 +457,7 @@ window.NbNewsletter = (() => {
         showModal(tr(id ? 'edit_subscriber' : 'new_subscriber'), `<div class="modal-form nl-modal-form">
             ${field('email', tr('email'), s.email, 'email')}<div class="nl-row"><div>${field('firstName', tr('first_name'), s.firstName)}</div><div>${field('lastName', tr('last_name'), s.lastName)}</div></div>
             ${(data.fields || []).map(f => field('f-' + f.key, f.label, (s.fields || {})[f.key])).join('')}
+            ${s.receivedPosts?.length ? `<details><summary>${esc(tr('received_posts'))} (${s.receivedPosts.length})</summary><ul>${s.receivedPosts.map(title => `<li>${esc(title)}</li>`).join('')}</ul></details>` : ''}
             ${field('tags', tr('tags'), (s.tags || []).join(', '))}
             <label class="modal-label" for="nlSub-status">${esc(tr('status'))}</label><select class="modal-input" id="nlSub-status">${['subscribed', 'pending', 'unsubscribed', 'bounced'].map(v => `<option value="${v}"${s.status === v ? ' selected' : ''}>${esc(tr('sub_' + v))}</option>`).join('')}</select>
             ${data.lists.length ? `<fieldset class="nl-lists"><legend>${esc(tr('tab_lists'))}</legend>${data.lists.map(l => `<label class="nl-check"><input type="checkbox" name="nlSubList" value="${esc(l.id)}"${(s.lists || []).includes(l.id) ? ' checked' : ''}> ${esc(l.name)}</label>`).join('')}</fieldset>` : ''}
@@ -541,14 +544,40 @@ window.NbNewsletter = (() => {
 
     // ---- Settings ------------------------------------------------------------------------------
 
-    function renderSettings() {
+    async function openSettings() {
+        const panel = $('newsletterSettingsMount');
+        if (!panel) return;
+        const loading = document.createElement('p');
+        loading.setAttribute('role', 'status');
+        loading.textContent = tr('loading');
+        panel.replaceChildren(loading);
+        try {
+            const overview = await call('load-newsletter');
+            if (loading.isConnected) renderSettings(panel, overview);
+        } catch (error) {
+            if (loading.isConnected) {
+                loading.setAttribute('role', 'alert');
+                loading.textContent = error.message;
+            }
+        }
+    }
+
+    function renderSettings(panel, data) {
         const s = data.settings;
+        const hasPostFooter = typeof data.postFooterText === 'string';
+        const footerField = (id, key, label, hint, value, max) => `<div class="form-group"><label for="${id}">${esc(tr(label))}</label><small class="form-hint" id="${id}-hint">${esc(tr(hint))}</small><textarea id="${id}" data-set="${key}" aria-describedby="${id}-hint" rows="4" maxlength="${max}">${esc(value)}</textarea></div>`;
         const input = (key, label, type, hint, attrs) => `<div class="form-group"><label for="nlSet-${key}">${esc(tr(label))}</label>${hint ? `<small class="form-hint">${esc(tr(hint))}</small>` : ''}<input id="nlSet-${key}" data-set="${key}" type="${type || 'text'}" value="${esc(s[key] ?? '')}" ${attrs || ''}></div>`;
-        const toggle = (key, label, hint) => `<div class="form-group"><label class="toggle-label"><span>${esc(tr(label))}</span><div class="toggle-switch"><input type="checkbox" data-set="${key}"${s[key] ? ' checked' : ''}><span class="toggle-slider"></span></div></label>${hint ? `<small class="form-hint">${esc(tr(hint, {days: 30}))}</small>` : ''}</div>`;
+        const toggle = (key, label, hint) => `<div class="form-group"><label class="toggle-label"><span>${esc(tr(label))}</span><span class="toggle-switch"><input type="checkbox" data-set="${key}"${s[key] ? ' checked' : ''}${hint ? ` aria-describedby="nlHint-${key}"` : ''}><span class="toggle-slider"></span></span></label>${hint ? `<small class="form-hint" id="nlHint-${key}">${esc(tr(hint, {days: 30}))}</small>` : ''}</div>`;
         // Round picker plus hex field, as in Settings → Dashboard design
         const color = (key, label) => `<div class="form-group"><label for="nlSet-${key}">${esc(tr(label))}</label><div class="color-input-group"><input type="color" class="color-picker" data-color-for="nlSet-${key}" value="${esc(s[key])}" aria-label="${esc(tr(label))}"><input type="text" id="nlSet-${key}" data-set="${key}" class="color-hex-input" value="${esc(s[key])}" pattern="^#[0-9a-fA-F]{6}$" maxlength="7"></div></div>`;
         const secret = (key, label, has, hint) => `<div class="form-group"><label for="nlSet-${key}">${esc(tr(label))}</label>${hint ? `<small class="form-hint">${esc(tr(hint))}</small>` : ''}<input id="nlSet-${key}" data-set="${key}" type="password" autocomplete="new-password" value="" placeholder="${esc(has ? tr('password_kept') : '')}"></div>`;
-        shell(`<div class="settings-panel active nl-settings"><form id="nlSettings" class="settings-form" autocomplete="off">
+        panel.innerHTML = `<form id="nlSettings" class="settings-form" autocomplete="off">
+            ${data.customPostMail ? '' : `<fieldset class="settings-section"><legend>${esc(tr('post_delivery'))}</legend>
+                <div class="form-group"><label for="nlSet-postList">${esc(tr('post_list'))}</label>
+                <small class="form-hint" id="nlPostListHint">${esc(tr('post_list_hint'))}</small>
+                <select id="nlSet-postList" data-set="postList" aria-describedby="nlPostListHint"><option value="">${esc(tr('post_off'))}</option>
+                ${data.lists.map(list => `<option value="${esc(list.id)}"${s.postList === list.id ? ' selected' : ''}>${esc(list.name)}</option>`).join('')}</select></div>
+                ${input('postImprint', 'post_imprint')}</fieldset>`}
             <fieldset class="settings-section"><legend>${esc(tr('set_sender'))}</legend>
                 ${input('senderName', 'set_sender_name')}${input('senderEmail', 'set_sender_email', 'email', 'set_sender_email_hint')}
                 ${input('replyTo', 'set_reply_to', 'email')}</fieldset>
@@ -574,13 +603,19 @@ window.NbNewsletter = (() => {
                 ${toggle('storeIp', 'set_store_ip', 'set_store_ip_hint')}
                 <div class="form-group"><label for="nlSet-fields">${esc(tr('set_fields'))}</label><small class="form-hint">${esc(tr('set_fields_hint'))}</small><input id="nlSet-fields" type="text" value="${esc((s.fields || []).map(f => f.label).join(', '))}"></div>
                 <p class="form-hint">${esc(tr('embed_note'))}</p></fieldset>
-            <fieldset class="settings-section"><legend>${esc(tr('set_tracking'))}</legend><p class="form-hint">${esc(tr('set_tracking_hint'))}</p>
-                ${toggle('trackOpens', 'set_track_opens')}${toggle('trackClicks', 'set_track_clicks')}${toggle('webVersion', 'set_web_version', 'set_web_version_hint')}${toggle('mailLog', 'set_mail_log', 'set_mail_log_hint')}</fieldset>
+            <fieldset class="settings-section nl-tracking"><legend>${esc(tr('set_tracking'))}</legend><p class="form-hint">${esc(tr('set_tracking_hint'))}</p>
+                <div class="nl-tracking-options">
+                    ${toggle('trackOpens', 'set_track_opens')}
+                    ${toggle('trackClicks', 'set_track_clicks')}
+                    ${toggle('webVersion', 'set_web_version', 'set_web_version_hint')}
+                    ${toggle('mailLog', 'set_mail_log', 'set_mail_log_hint')}
+                </div></fieldset>
             <fieldset class="settings-section"><legend>${esc(tr('set_design'))}</legend>
                 ${color('accentColor', 'set_accent')}${color('backgroundColor', 'set_background')}
                 <div class="form-group"><label for="nlSet-logo">${esc(tr('set_logo'))}</label><div class="nl-row nl-row--media"><input id="nlSet-logo" data-set="logo" type="text" value="${esc(s.logo)}"><button type="button" class="btn btn-secondary btn-sm" data-nl="pick-logo">${esc(tr('choose_image'))}</button></div></div>
-                <div class="form-group"><label for="nlSet-footerText">${esc(tr('set_footer'))}</label><small class="form-hint">${esc(tr('set_footer_hint'))}</small><textarea id="nlSet-footerText" data-set="footerText" rows="4" maxlength="2000">${esc(s.footerText)}</textarea></div></fieldset>
-            <div class="settings-actions"><button type="submit" class="btn btn-primary">${esc(tr('save_settings'))}</button></div></form></div>`);
+                ${hasPostFooter ? footerField('nlSet-footerText', 'postFooterText', 'set_footer', 'set_post_footer_hint', data.postFooterText, 3000) : ''}
+                ${footerField(hasPostFooter ? 'nlSet-otherFooterText' : 'nlSet-footerText', 'footerText', hasPostFooter ? 'set_other_footer' : 'set_footer', 'set_footer_hint', s.footerText, 2000)}</fieldset>
+            <div class="settings-actions"><button type="submit" class="btn btn-primary">${esc(tr('save_settings'))}</button></div></form>`;
         const delivery = $('nlSet-delivery');
         const sync = () => document.querySelectorAll('#nlSettings [data-delivery]').forEach(el => { el.style.display = el.dataset.delivery === delivery.value ? '' : 'none'; });
         delivery.onchange = sync; sync();
@@ -589,13 +624,27 @@ window.NbNewsletter = (() => {
             picker.oninput = () => { hex.value = picker.value; };
             hex.oninput = () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) picker.value = hex.value; };
         });
-        $('nlSettings').onsubmit = event => {
+        const form = $('nlSettings');
+        form.querySelector('[data-nl="pick-logo"]').onclick = () => {
+            const logo = form.querySelector('[data-set="logo"]');
+            window.NbImageManager.open(path => { logo.value = path.startsWith('/') ? path : '/' + path; }, logo.value, {types: ['image']});
+        };
+        form.onsubmit = async event => {
             event.preventDefault();
             const settings = {};
             document.querySelectorAll('#nlSettings [data-set]').forEach(el => { settings[el.dataset.set] = el.type === 'checkbox' ? el.checked : el.value; });
             const known = Object.fromEntries((s.fields || []).map(f => [f.label, f.key]));
             settings.fields = $('nlSet-fields').value.split(',').map(v => v.trim()).filter(Boolean).map(label => ({label, key: known[label] || ''}));
-            act('newsletter-save-settings', {settings: JSON.stringify(settings)}, () => { renderSettings(); showToast(tr('settings_saved'), 'success'); });
+            const save = form.querySelector('[type=submit]');
+            if (save.disabled) return;
+            save.disabled = true;
+            try {
+                const overview = await call('newsletter-save-settings', {settings: JSON.stringify(settings)});
+                if (form.isConnected) renderSettings(panel, overview);
+                showToast(tr('settings_saved'), 'success');
+            } catch (error) {
+                showToast(error.message || tr('error'), 'error');
+            } finally { save.disabled = false; }
         };
     }
 
@@ -643,7 +692,6 @@ window.NbNewsletter = (() => {
         if (action === 'remove-block') { remember(); current.blocks.splice(Number(button.dataset.index), 1); dirty = true; return renderEditor(); }
         if (action === 'move') { remember(); const from = Number(button.dataset.index), to = from + Number(button.dataset.direction); if (to < 0 || to >= current.blocks.length) return; current.blocks.splice(to, 0, current.blocks.splice(from, 1)[0]); dirty = true; return renderEditor(); }
         if (action === 'pick-image') { remember(); const block = current.blocks[Number(button.dataset.index)]; return window.NbImageManager.open(path => { block[button.dataset.key] = path; dirty = true; renderEditor(); }, block[button.dataset.key], {types: ['image']}); }
-        if (action === 'pick-logo') return window.NbImageManager.open(path => { $('nlSet-logo').value = path.startsWith('/') ? path : '/' + path; }, $('nlSet-logo').value, {types: ['image']});
         if (action === 'new-subscriber' || action === 'edit-subscriber') return subscriberDialog(id);
         if (action === 'resend') return act('newsletter-resend-confirm', {id}, () => showToast(tr('confirm_resent'), 'success'));
         if (action === 'import') return importDialog();
@@ -654,5 +702,5 @@ window.NbNewsletter = (() => {
         if (action === 'delete-list') return showModal(t('btn.delete'), tr('confirm_delete_list'), () => { closeModal(); act('newsletter-delete-list', {id}, () => { subscribers = null; renderLists(); }); });
     });
     window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-    return {open, routeId, deactivate, canLeave: leave};
+    return {open, openSettings, routeId, deactivate, canLeave: leave};
 })();

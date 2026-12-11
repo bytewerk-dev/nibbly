@@ -403,7 +403,11 @@ switch ($action) {
             } elseif (array_key_exists('seo', $post) && is_array($post['seo'])) {
                 $sanitized['seo'] = $post['seo'];
             }
-            foreach (['imageAlt', 'imageCaption', 'gallery', 'wpId', 'migration', 'published', 'status', 'source'] as $metaKey) {
+            foreach (['imageAlt', 'imageCaption', 'imageCredit'] as $field) {
+                if (array_key_exists($field, $post)) $sanitized[$field] = trim(strip_tags((string)$post[$field]));
+                elseif (isset($existingPost[$field])) $sanitized[$field] = $existingPost[$field];
+            }
+            foreach (['gallery', 'wpId', 'migration', 'published', 'status', 'source'] as $metaKey) {
                 if (array_key_exists($metaKey, $post)) {
                     $sanitized[$metaKey] = $post[$metaKey];
                 } elseif (is_array($existingPost) && array_key_exists($metaKey, $existingPost)) {
@@ -423,6 +427,7 @@ switch ($action) {
             $unlock();
             jsonResponse(false, null, 'Could not create a backup before saving');
         }
+        $sanitized = nibblyNewsPrepareSiteSave($sanitized, $existingPost ?: null);
         $result = nibblyJsonAtomicWrite($filepath, $sanitized);
 
         if ($result === false) {
@@ -518,6 +523,7 @@ switch ($action) {
         }
         $restored['id'] = $postId;
         $restored['lastModified'] = date('c');
+        $restored = nibblyNewsPrepareSiteSave($restored, nibblyNewsLoadPostFile($postId . '.json'), true);
         if (!nibblyJsonAtomicWrite($filepath, $restored)) {
             $unlockRestore();
             jsonResponse(false, null, 'Error restoring');
@@ -598,7 +604,9 @@ switch ($action) {
             jsonResponse(false, null, 'Could not create a backup before saving');
         }
 
+        $previous = $post;
         $post['hidden'] = !($post['hidden'] ?? false);
+        $post = nibblyNewsPrepareSiteSave($post, $previous);
         $post['lastModified'] = date('c');
 
         if (!nibblyJsonAtomicWrite($filepath, $post)) {
