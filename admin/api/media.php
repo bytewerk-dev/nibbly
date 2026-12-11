@@ -45,6 +45,15 @@ switch ($action) {
         ]);
         break;
 
+    case 'generate-pdf-preview':
+        $filename = $_POST['filename'] ?? '';
+        if (!is_string($filename) || !validateMediaFilename($filename, 'document') || nibblyPdfSource($filename) === null) {
+            jsonResponse(false, null, 'Invalid PDF document');
+        }
+        $created = nibblyPdfGeneratePreview($filename);
+        jsonResponse($created, null, t($created ? 'media.pdf_preview_ready' : 'media.pdf_preview_failed'));
+        break;
+
     case 'upload-media':
         if (!validateCsrfToken()) {
             jsonResponse(false, null, 'Invalid CSRF token');
@@ -521,6 +530,7 @@ switch ($action) {
 
         if (rename($sourcePath, $targetPath)) {
             nibblyMoveMediaMeta($type, $filename, $type, $targetRelative);
+            if ($type === 'document') nibblyPdfPreviewRelocate($filename, $targetRelative);
             if ($type === 'image') { nibblyMediaOriginalRelocate($filename, false, $targetRelative, false); nibblyMediaSizesRelocate($filename, false, $targetRelative, false); }
             jsonResponse(true, [
                 'type' => $type,

@@ -355,6 +355,7 @@
     // a full-size photo per tile made big libraries slow. Preview, download and paths keep the file.
     function thumbSrc(item) {
         if (!item || !item.thumb || state.mode === 'trash') return previewSrc(item);
+        if (isDocument(item)) return item.thumb;
         return previewSrc(Object.assign({}, item, { path: item.thumb }));
     }
 
@@ -469,13 +470,38 @@
         return state.isPicker && state.mode !== 'trash';
     }
 
+    function pdfPreviewActionHtml(item) {
+        if (!isDocument(item) || item.extension !== 'pdf') return '';
+        var label = escapeHtml(t(item.thumb ? 'media.pdf_preview_regenerate' : 'media.pdf_preview_create'));
+        return '<button type="button" class="nb-imgmgr-action-btn" data-action="pdf-preview" title="' + label + '" aria-label="' + label + '">' + Icons.restore + '</button>';
+    }
+
+    async function generatePdfPreview(item, button) {
+        button.disabled = true;
+        var form = new FormData();
+        form.append('action', 'generate-pdf-preview');
+        form.append('filename', item.name);
+        form.append('csrf_token', config.csrfToken);
+        try {
+            var response = await fetch(config.apiUrl, { method: 'POST', body: form });
+            var result = await response.json();
+            if (!result.success) throw new Error(result.message || t('media.pdf_preview_failed'));
+            config.showToast(t('media.pdf_preview_ready'), 'success');
+            loadImages();
+        } catch (error) {
+            config.showToast(error.message || t('media.pdf_preview_failed'), 'error');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     function mediaThumbHtml(item, className, previewAction) {
         var selectOnClick = thumbSelectsOnClick();
         var actionAttr = previewAction && !selectOnClick ? ' data-action="preview"' : '';
         var previewAttr = selectOnClick ? '' : ' data-preview-path="' + escapeHtml(item.path || '') + '" data-preview-name="' + escapeHtml(mediaDisplayName(item)) + '" onclick="window.NbImageManager && NbImageManager.preview(this.dataset.previewPath, this.dataset.previewName); return false;"';
         var label = selectOnClick ? t('image.select') : t('image_preview');
         var cls = className + ' nb-imgmgr-thumb-btn' + (selectOnClick ? ' nb-imgmgr-thumb-btn--select' : '');
-        if (isImage(item)) {
+        if (isImage(item) || (isDocument(item) && item.thumb)) {
             return '<button type="button" class="' + cls + ' nb-imgmgr-thumb-btn--image"' + actionAttr + previewAttr + ' aria-label="' + escapeHtml(label) + '">' +
                 '<span class="nb-imgmgr-thumb-surface"><img src="' + escapeHtml(thumbSrc(item)) + '" alt="" loading="lazy" decoding="async" onload="window.NbImageManager && NbImageManager.detectTransparency(this)"></span>' +
                 stateBadgesHtml(item) +
@@ -1151,7 +1177,7 @@
                             type: img.type || 'image',
                             folder: img.folder || '',
                             basename: img.basename || img.name || '',
-                            thumb: img.thumb ? String(img.thumb).replace(/^\.\.\//, '/') : '',
+                            thumb: img.thumb ? new URL(img.thumb, new URL(config.apiUrl, document.baseURI)).href : '',
                             path: img.path.indexOf('api.php?') === 0 ? img.path : img.path.replace(/^\.\.\//, '/')
                         });
                     });
@@ -1335,6 +1361,7 @@
                     '<button type="button" class="nb-imgmgr-action-btn" data-action="move" title="' + escapeHtml(t('media.move_file')) + '" aria-label="' + escapeHtml(t('media.move_file')) + '">' + Icons.move + '</button>' +
                     '<button type="button" class="nb-imgmgr-action-btn" data-action="rename" title="' + escapeHtml(t('media.rename_file')) + '" aria-label="' + escapeHtml(t('media.rename_file')) + '">' + Icons.rename + '</button>' +
                     (isImage(image) ? '<button type="button" class="nb-imgmgr-action-btn" data-action="replace" title="' + escapeHtml(t('image.replace')) + '" aria-label="' + escapeHtml(t('image.replace')) + '">' + Icons.replace + '</button>' : '') +
+                    pdfPreviewActionHtml(image) +
                     statesActionHtml(image) +
                     localToolsActionHtml() +
                     '<button type="button" class="nb-imgmgr-action-btn nb-imgmgr-action-btn--danger" data-action="delete" title="' + escapeHtml(t('delete')) + '" aria-label="' + escapeHtml(t('delete')) + '">' + Icons.delete + '</button>' +
@@ -1397,6 +1424,7 @@
                     '<button type="button" class="nb-imgmgr-action-btn" data-action="move" title="' + escapeHtml(t('media.move_file')) + '" aria-label="' + escapeHtml(t('media.move_file')) + '">' + Icons.move + '</button>' +
                     '<button type="button" class="nb-imgmgr-action-btn" data-action="rename" title="' + escapeHtml(t('media.rename_file')) + '" aria-label="' + escapeHtml(t('media.rename_file')) + '">' + Icons.rename + '</button>' +
                     (isImage(image) ? '<button type="button" class="nb-imgmgr-action-btn" data-action="replace" title="' + escapeHtml(t('image.replace')) + '" aria-label="' + escapeHtml(t('image.replace')) + '">' + Icons.replace + '</button>' : '') +
+                    pdfPreviewActionHtml(image) +
                     statesActionHtml(image) +
                     localToolsActionHtml() +
                     '<button type="button" class="nb-imgmgr-action-btn nb-imgmgr-action-btn--danger" data-action="delete" title="' + escapeHtml(t('delete')) + '" aria-label="' + escapeHtml(t('delete')) + '">' + Icons.delete + '</button>' +
@@ -1445,6 +1473,7 @@
                 else if (action === 'local-open') runLocalTool(image, 'open');
                 else if (action === 'local-path') runLocalTool(image, 'path');
                 else if (action === 'original') openOriginalDialog(image);
+                else if (action === 'pdf-preview') generatePdfPreview(image, actionEl);
                 else if (action === 'replace') openReplaceDialog(image.name, image.path);
                 else if (action === 'delete') deleteMedia(image);
                 else if (action === 'restore') restoreMedia(image);
@@ -1962,6 +1991,9 @@
                 if (result.success) {
                     if (!options.quietSuccess) {
                         config.showToast(t('image.uploaded'), 'success');
+                    }
+                    if (result.data && result.data.pdfPreviewCreated === false) {
+                        config.showToast(t('media.pdf_preview_failed'), 'info');
                     }
                     if (result.data && result.data.webVersion) {
                         var wv = result.data.webVersion;
@@ -2599,7 +2631,7 @@
             stage.innerHTML = '<video class="nb-imgmgr-lightbox-video" controls src="' + escapeHtml(item.path) + '"></video>';
         } else {
             stage.innerHTML = '<div class="nb-imgmgr-lightbox-media nb-imgmgr-lightbox-media--document">' +
-                mediaIcon(item) +
+                (item.thumb ? '<img src="' + escapeHtml(thumbSrc(item)) + '" alt="">' : mediaIcon(item)) +
                 '<a href="' + escapeHtml(item.path) + '" target="_blank" rel="noopener">' + escapeHtml(t('media.open_file')) + '</a>' +
             '</div>';
         }

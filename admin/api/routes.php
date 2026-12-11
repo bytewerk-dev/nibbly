@@ -149,6 +149,7 @@ return [
     'list-images' => 'media',
     'list-media' => 'media',
     'upload-media' => 'media',
+    'generate-pdf-preview' => 'media',
     'create-media-folder' => 'media',
     'delete-media-folder' => 'media',
     'move-media' => 'media',

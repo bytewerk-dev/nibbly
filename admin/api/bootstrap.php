@@ -19,6 +19,7 @@ require_once NIBBLY_ADMIN_DIR . '/../includes/analytics-helper.php';
 require_once NIBBLY_ADMIN_DIR . '/../includes/forms.php';
 require_once NIBBLY_ADMIN_DIR . '/../includes/media-web-version.php';
 require_once NIBBLY_ADMIN_DIR . '/../includes/media-sizes.php';
+require_once NIBBLY_ADMIN_DIR . '/../includes/pdf-preview.php';
 require_once NIBBLY_ADMIN_DIR . '/../includes/media-states.php';
 ensureUsersFile();
 
@@ -1722,6 +1723,10 @@ function listMediaFiles(string $type, bool $trash = false): array {
             // Flags and properties set in the library (includes/media-states.php): id => true | option
             'states' => (object)nibblyMediaStatesFor($trash ? $type . '-trash' : $type, $relativePath),
         ];
+        if ($type === 'document' && !$trash && str_ends_with(strtolower($relativePath), '.pdf')) {
+            $url = nibblyPdfPreviewUrl('../assets/documents/' . str_replace('%2F', '/', rawurlencode($relativePath)));
+            if ($url !== '') $media[array_key_last($media)]['thumb'] = $url;
+        }
         if ($type === 'image') {
             $entry = &$media[count($media) - 1];
             // The uploaded original, when a web version replaced it; and a flag for

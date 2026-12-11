@@ -1347,6 +1347,16 @@ path of segments, `listMediaFolders()` returns paths with parents before childre
 actions `create-media-folder`, `delete-media-folder` (empty folders only) and `move-media` take folder
 paths. The media library shows the tree collapsible and creates a new folder inside the selected one.
 
+### PDF cover previews
+
+PDF uploads and PDFs imported from ZIPs generate an 800 px WebP of page one in
+`assets/document-previews/`. The server needs Imagick with PDF and WebP support
+or Poppler (`pdftoppm`) and GD with WebP support. If rendering fails, the document
+remains available. In the media library, editors can create previews for older
+documents and regenerate an existing preview. To display a cover in a template,
+require `includes/pdf-preview.php` and call `nibblyPdfPreviewUrl($pdfUrl)` with a
+local media-library PDF URL. An empty string means no cover is available.
+
 ### Media Batch Actions and ZIP Archives
 
 `admin/api/media-operations.php` holds the file operations of the library (`nibblyMediaOpMove`,
