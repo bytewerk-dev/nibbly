@@ -9,6 +9,11 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- **Create Slug from Post Title** fills the slug in Post Settings and the visual editor’s Page Tools. New drafts and duplicates follow title changes until the slug is edited manually or the post is published. Published addresses stay unchanged on title edits.
+- Post lists now offer **Duplicate**. It opens an independent draft in the same section and language, retaining the original blocks and media.
+
 ## [2.17.4] — 2026-12-11
 
 ### Added

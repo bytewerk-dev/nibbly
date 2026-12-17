@@ -181,6 +181,7 @@ return [
     'load-news-config' => 'news',
     'save-news-categories' => 'news',
     'save-news' => 'news',
+    'duplicate-news' => 'news',
     'toggle-news-status' => 'news',
     'trash-news' => 'news',
     'list-news-trash' => 'news',

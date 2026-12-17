@@ -66,7 +66,15 @@
         }, Math.min(delay + 1, 2147483647));
     }
     const isFuture = (date, time, zone) => publicationInstant(date, time, zone) > Date.now();
-    window.NbNewsPublication = {update: updatePublication, isFuture};
+    // Shared by the writing view and the visual editor. Keep generated filenames short enough for backups.
+    function slugFromTitle(title) {
+        const letters = {ä:'ae', ö:'oe', ü:'ue', ß:'ss', æ:'ae', ø:'o', œ:'oe', ł:'l', đ:'d', ı:'i'};
+        return String(title || '').normalize('NFC').toLowerCase()
+            .replace(/[äöüßæøœłđı]/g, ch => letters[ch])
+            .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 180).replace(/-$/, '');
+    }
+    window.NbNewsPublication = {update: updatePublication, isFuture, slugFromTitle};
     window.updateNewsSchedule?.();
 
     function articlePanel(data) {
@@ -75,6 +83,8 @@
         data.categories.forEach(slug => { if (!choices.has(slug)) choices.set(slug, slug); });
         return `<section data-panel="article" hidden><div class="nb-pt-settings-grid"><div class="nb-pt-box"><h3>${esc(newsLabel('writing_settings'))}</h3>
             ${input('slug','post_slug','text','required pattern="[a-z0-9]+(-[a-z0-9]+)*"')}
+            <button type="button" class="nb-news-slug-action" data-action="slug-from-title">${esc(newsLabel('slug_from_title'))}</button>
+            <p class="nb-pt-field-help" data-slug-notice role="status" hidden>${esc(newsLabel('slug_change_notice'))}</p>
             ${input('date','post_date','date',data.date ? 'required' : '')}
             ${input('publishTime','publish_time','time','step="60"')}
             <p class="nb-pt-field-help" data-news-schedule aria-live="polite" hidden></p>${input('author','post_author')}
@@ -111,6 +121,9 @@
         const path = state.data.newsSettings.pattern.replace('{yyyy}', year).replace('{mm}', month)
             .replace('{dd}', day).replace('{slug}', field('slug').value || '…');
         panel.querySelector('[data-news-url]').textContent = path;
+        const suggested = slugFromTitle(state.data.title);
+        panel.querySelector('[data-action="slug-from-title"]').disabled = !suggested || field('slug').value === suggested;
+        panel.querySelector('[data-slug-notice]').hidden = state.data.newsSettings.hidden || field('slug').value === state.data.newsSettings.slug;
         const save = state.root.querySelector('[data-action=save]'), draftSave = state.root.querySelector('[data-action=save-draft]');
         const hint = panel.querySelector('[data-news-schedule]');
         if (panel.hidden) {
@@ -399,6 +412,13 @@
     }
     async function action(state, name) {
         if (state.busy) return;
+        if (name === 'slug-from-title' && state.articleBaseline) {
+            const slug = state.root.querySelector('[data-news-setting="slug"]');
+            slug.value = slugFromTitle(state.data.title);
+            slug.dispatchEvent(new Event('input', {bubbles:true}));
+            slug.focus();
+            return;
+        }
         if (['save','save-seo','save-draft'].includes(name) && state.articleBaseline) {
             const invalid = [...state.root.querySelectorAll('[data-news-setting]')].find(input => !input.validity.valid);
             if (invalid) { choosePanel(state,'article'); invalid.reportValidity(); return; }
