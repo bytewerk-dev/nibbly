@@ -667,6 +667,8 @@
     "news.restore_conflict": "Příspěvek s touto adresou již existuje. Nejprve jej přejmenujte nebo přesuňte do koše.",
     "toast.news_saved": "Příspěvek uložen!",
     "toast.news_deleted": "Příspěvek trvale smazán",
+    "news.copy_title": "{title} (kopie)",
+    "toast.news_duplicated": "Příspěvek byl zkopírován jako koncept.",
     "toast.news_created": "Příspěvek vytvořen",
     "toast.error_loading_news": "Chyba při načítání novinek: {message}",
     "toast.news_date_required": "Datum a název jsou povinné",

@@ -314,6 +314,13 @@
             sep2.textContent = '|';
             actions.appendChild(sep2);
 
+            const duplicateButton = document.createElement('button');
+            duplicateButton.type = 'button';
+            duplicateButton.className = 'page-list-row-action';
+            duplicateButton.innerHTML = icon('duplicate', 12, '2') + ' ' + escapeHtml(t('pages.duplicate'));
+            duplicateButton.onclick = () => duplicateNewsPost(post.duplicateSource || post.id, duplicateButton);
+            actions.append(duplicateButton, sep2.cloneNode(true));
+
             const toggleLink = document.createElement('a');
             toggleLink.href = '#';
             toggleLink.className = 'page-list-row-action';
@@ -1565,6 +1572,27 @@
             showToast(t('toast.error_generic', {message: error.message}), 'error');
         }
         if (linkEl) { linkEl.classList.remove('disabled'); linkEl.textContent = t('pages.create'); }
+    }
+
+    async function duplicateNewsPost(source, button) {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const form = new FormData();
+            form.set('action', 'duplicate-news');
+            form.set('source', source);
+            form.set('csrf_token', CSRF_TOKEN);
+            const response = await fetch('api.php', {method: 'POST', body: form});
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message);
+            showToast(t('toast.news_duplicated'), 'success');
+            await loadNews();
+            await editPost(result.data.id);
+        } catch (error) {
+            showToast(t('toast.error_generic', {message: error.message}), 'error');
+        } finally {
+            button.disabled = false;
+        }
     }
 
     async function toggleNewsStatus(postId) {

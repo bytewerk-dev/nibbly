@@ -1726,6 +1726,22 @@ svg.topbar-logo {
     color: var(--nb-danger-text);
 }
 
+#newsListBody .page-list-row-actions {
+    flex-wrap: wrap;
+}
+
+@media (hover: none) {
+    #newsListBody .page-list-row-actions { opacity: 1; }
+}
+
+button.page-list-row-action {
+    font-family: inherit;
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+
+.page-list-row-action:disabled,
 .page-list-row-action.disabled {
     opacity: 0.4;
     pointer-events: none;

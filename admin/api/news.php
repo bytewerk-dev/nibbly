@@ -110,6 +110,10 @@ switch ($action) {
             if ($filterLang && $post['lang'] !== $filterLang) continue;
 
             $item = nibblyNewsApiListItem($post);
+            // Older imports may have an editorial ID distinct from their storage filename.
+            if (($item['id'] ?? '') !== basename($postFile, '.json')) {
+                $item['duplicateSource'] = basename($postFile, '.json');
+            }
             // Inspect the full article for image alternatives; keep its content out of the list response.
             $fullPost = nibblyNewsLoadPostFile($postFile) ?? $post;
             $item['seoHealth'] = nibblySeoHealth(nibblySeoNewsContext($fullPost));
@@ -157,6 +161,61 @@ switch ($action) {
         if (empty($out['lastModified'])) $out['lastModified'] = date('c', filemtime($filepath));
         $out['revision'] = nibblyJsonRevision($filepath);
         jsonResponse(true, $out);
+        break;
+
+    case 'duplicate-news':
+        $sourceId = $_POST['source'] ?? '';
+        if (!is_string($sourceId) || !preg_match('/^[a-z0-9][a-z0-9-]*$/D', $sourceId)) {
+            jsonResponse(false, null, 'Invalid post ID');
+        }
+        $newsDir = dirname(CONTENT_PATH) . '/news/';
+        // The same lock as save-news uses for a new slug, also across different publication dates.
+        $lock = nibblyJsonLock($newsDir . '.slug-changes');
+        if (!$lock) {
+            http_response_code(503);
+            jsonResponse(false, null, 'Storage unavailable');
+        }
+        try {
+            $copy = nibblyNewsLoadPostFile($sourceId . '.json');
+            if (!$copy) {
+                http_response_code(404);
+                jsonResponse(false, null, 'Post not found');
+            }
+            $defaultLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
+            $lang = $copy['lang'] ?? '';
+            if (!is_string($lang) || !preg_match('/^[a-z]{2}$/D', $lang)) $lang = $defaultLang;
+            $langSuffix = $lang === $defaultLang ? '' : '-' . $lang;
+            $date = (new DateTimeImmutable('now', nibblyNewsTimezone()))->format('Y-m-d');
+            $base = nibblyNewsSlugify((string)(($copy['slug'] ?? '') ?: $sourceId));
+            $base = rtrim(substr($base ?: $sourceId, 0, 200), '-') . '-copy';
+            $reserved = array_fill_keys(array_column(nibblyNewsPostMetaIndex(true), 'slug'), true) + nibblyNewsAliases();
+            for ($n = 1; ; $n++) {
+                $slug = $n === 1 ? $base : $base . '-' . $n;
+                $id = $date . '-' . $slug . $langSuffix;
+                if (!isset($reserved[$slug]) && !file_exists($newsDir . $id . '.json')) break;
+            }
+
+            // Preserve the complete editorial record, including legacy content and custom fields.
+            // Import identities, the source permalink and publication state belong to the original.
+            if (isset($copy['wpId'], $copy['source']['id']) && is_array($copy['source'])) unset($copy['source']);
+            unset($copy['_file'], $copy['wpId'], $copy['migration'], $copy['url'], $copy['revision'],
+                  $copy['published'], $copy['status']);
+            if (is_array($copy['seo'] ?? null)) unset($copy['seo']['canonical']);
+            $copy['id'] = $id;
+            $copy['slug'] = $slug;
+            $copy['lang'] = $lang;
+            $copy['title'] = t('news.copy_title', ['title' => (string)($copy['title'] ?? '')]);
+            $copy['hidden'] = true;
+            $copy['date'] = $date;
+            $copy['publishTime'] = '';
+            $copy['lastModified'] = date('c');
+            $saved = nibblyJsonAtomicWrite($newsDir . $id . '.json', nibblyNewsPrepareSiteSave($copy, null));
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+        if (!$saved) jsonResponse(false, null, 'Error saving');
+        jsonResponse(true, ['id' => $id, 'slug' => $slug], t('toast.news_duplicated'));
         break;
 
     case 'save-news':

@@ -667,6 +667,8 @@
     "news.restore_conflict": "Já existe um artigo com este endereço. Mudar primeiro o nome ou movê-lo para o lixo.",
     "toast.news_saved": "Publicação salva!",
     "toast.news_deleted": "Artigo eliminado definitivamente",
+    "news.copy_title": "{title} (cópia)",
+    "toast.news_duplicated": "Publicação duplicada como rascunho.",
     "toast.news_created": "Publicação criada",
     "toast.error_loading_news": "Erro ao carregar notícias: {message}",
     "toast.news_date_required": "Data e título são obrigatórios",

@@ -9,6 +9,10 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+### Added
+
+- Post lists now offer **Duplicate**. It opens an independent draft in the same section and language, retaining the original blocks and media.
+
 ## [2.17.4] — 2026-12-11
 
 ### Added

@@ -667,6 +667,8 @@
     "news.restore_conflict": "Es gibt bereits einen Beitrag mit dieser Adresse. Benenne ihn zuerst um oder verschiebe ihn in den Papierkorb.",
     "toast.news_saved": "Beitrag gespeichert!",
     "toast.news_deleted": "Beitrag endgültig gelöscht",
+    "news.copy_title": "{title} (Kopie)",
+    "toast.news_duplicated": "Beitrag als Entwurf dupliziert.",
     "toast.news_created": "Beitrag erstellt",
     "toast.error_loading_news": "Fehler beim Laden der News: {message}",
     "toast.news_date_required": "Datum und Titel sind erforderlich",

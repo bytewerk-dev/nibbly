@@ -667,6 +667,8 @@
     "news.restore_conflict": "Ya existe una entrada con esta dirección. Cámbiale el nombre o muévela antes a la papelera.",
     "toast.news_saved": "¡Entrada guardada!",
     "toast.news_deleted": "Entrada eliminada definitivamente",
+    "news.copy_title": "{title} (copia)",
+    "toast.news_duplicated": "Entrada duplicada como borrador.",
     "toast.news_created": "Entrada creada",
     "toast.error_loading_news": "Error al cargar noticias: {message}",
     "toast.news_date_required": "La fecha y el título son obligatorios",

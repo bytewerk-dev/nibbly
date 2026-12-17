@@ -667,6 +667,8 @@
     "news.restore_conflict": "Wpis o tym adresie już istnieje. Najpierw zmień jego nazwę lub przenieś go do kosza.",
     "toast.news_saved": "Wpis zapisany!",
     "toast.news_deleted": "Wpis trwale usunięto",
+    "news.copy_title": "{title} (kopia)",
+    "toast.news_duplicated": "Zduplikowano wpis jako szkic.",
     "toast.news_created": "Wpis utworzony",
     "toast.error_loading_news": "Błąd wczytywania aktualności: {message}",
     "toast.news_date_required": "Data i tytuł są wymagane",

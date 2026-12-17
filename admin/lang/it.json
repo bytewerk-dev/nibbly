@@ -667,6 +667,8 @@
     "news.restore_conflict": "Esiste già un articolo con questo indirizzo. Rinominalo o spostalo prima nel cestino.",
     "toast.news_saved": "Articolo salvato!",
     "toast.news_deleted": "Articolo eliminato definitivamente",
+    "news.copy_title": "{title} (copia)",
+    "toast.news_duplicated": "Articolo duplicato come bozza.",
     "toast.news_created": "Articolo creato",
     "toast.error_loading_news": "Errore nel caricamento delle news: {message}",
     "toast.news_date_required": "Data e titolo sono obbligatori",
