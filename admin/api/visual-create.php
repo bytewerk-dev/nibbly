@@ -102,7 +102,7 @@ switch ($kind) {
         if (!isset($type['category']) && $category !== '' && !in_array($category, array_column(nibblyNewsCategories(), 'slug'), true)) jsonResponse(false, null, t('create.required'));
         $date = (new DateTimeImmutable('now', nibblyNewsTimezone()))->format('Y-m-d');
         $slug = rtrim(substr(nibblyNewsSlugify($title), 0, 180), '-') ?: 'post-' . substr($token, 0, 8);
-        $post = compact('title', 'lang', 'slug', 'date') + ['hidden' => true, 'sections' => [], 'categories' => $category === '' ? [] : [$category]];
+        $post = compact('title', 'lang', 'slug', 'date') + ['hidden' => true, 'slugFollowsTitle' => true, 'sections' => [], 'categories' => $category === '' ? [] : [$category]];
         $url = nibblyNewsUrl($post);
         $checkRedirect($url);
         $path = trim($url, '/');

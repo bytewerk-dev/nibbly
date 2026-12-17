@@ -590,6 +590,8 @@
     "news.save_posts": "Speichern",
     "news.post_title": "Titel",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Slug aus Beitragstitel erstellen",
+    "news.slug_change_notice": "Beim Speichern ändert sich die Beitragsadresse. Bisherige Links funktionieren dann möglicherweise nicht mehr.",
     "page_tools.article": "Beitrag",
     "news.slug_in_use": "Dieser Slug gehört bereits zu einem anderen Beitrag.",
     "news.publish_time": "Uhrzeit ({zone})",

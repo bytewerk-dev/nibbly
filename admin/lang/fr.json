@@ -590,6 +590,8 @@
     "news.save_posts": "Enregistrer",
     "news.post_title": "Titre",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Créer le slug à partir du titre",
+    "news.slug_change_notice": "L’enregistrement modifiera l’adresse de l’article. Les liens existants risquent de ne plus fonctionner.",
     "page_tools.article": "Article",
     "news.slug_in_use": "Un autre article utilise déjà cet identifiant.",
     "news.publish_time": "Heure ({zone})",

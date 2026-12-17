@@ -110,6 +110,15 @@ button.seo-health-badge--editor:focus-visible{outline:2px solid var(--nb-primary
 .nb-pt-article-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .nb-pt-article-options label, .nb-pt-article-draft { display: inline-flex; align-items: center; gap: 6px; }
 .nb-pt-field output { font-family: monospace; overflow-wrap: anywhere; }
+:is(#newsEditorForm, .nb-page-tools) button.nb-news-slug-action {
+    display: block; min-height: 26px; padding: 3px 0; margin: 2px 0 0;
+    border: 0; background: transparent; color: var(--nb-text-muted, #626772);
+    font: inherit; font-size: .8125rem; line-height: 1.4; text-align: start;
+    text-decoration: underline; text-underline-offset: .2em; cursor: pointer;
+}
+.nb-page-tools .nb-pt-field:has([data-news-setting="slug"]) { margin-bottom: 0; }
+:is(#newsEditorForm, .nb-page-tools) button.nb-news-slug-action:disabled { text-decoration: none; cursor: default; opacity: .65; }
+:is(#newsEditorForm, .nb-page-tools) button.nb-news-slug-action:enabled:is(:hover, :focus-visible) { color: var(--nb-text, #1d2327); }
 
 .nb-pt-mail iframe {
     display: block;

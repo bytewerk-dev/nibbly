@@ -590,6 +590,8 @@
     "news.save_posts": "Salva",
     "news.post_title": "Titolo",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Crea slug dal titolo del post",
+    "news.slug_change_notice": "Il salvataggio modificherà l’indirizzo dell’articolo. I link esistenti potrebbero non funzionare più.",
     "page_tools.article": "Articolo",
     "news.slug_in_use": "Un altro articolo usa già questo slug.",
     "news.publish_time": "Ora ({zone})",

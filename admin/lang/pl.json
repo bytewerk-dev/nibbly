@@ -590,6 +590,8 @@
     "news.save_posts": "Zapisz",
     "news.post_title": "Tytuł",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Utwórz slug z tytułu wpisu",
+    "news.slug_change_notice": "Zapisanie zmieni adres wpisu. Dotychczasowe linki mogą przestać działać.",
     "page_tools.article": "Wpis",
     "news.slug_in_use": "Ten identyfikator jest już używany przez inny wpis.",
     "news.publish_time": "Godzina ({zone})",

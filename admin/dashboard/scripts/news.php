@@ -552,6 +552,8 @@
                         <div class="editor-form-row">
                             <label for="newsSlug">${t('news.post_slug')}</label>
                             <input type="text" id="newsSlug" class="editor-input" value="${escapeHtml(post.slug)}" placeholder="my-post-slug" autocomplete="off">
+                            <button type="button" class="nb-news-slug-action" id="newsSlugFromTitle" aria-controls="newsSlug newsUrlPreview">${escapeHtml(t('news.slug_from_title'))}</button>
+                            <small class="form-hint" id="newsSlugNotice" role="status" hidden>${escapeHtml(t('news.slug_change_notice'))}</small>
                         </div>
                         <div class="editor-form-row">
                             <label for="newsDate">${t('news.post_date')}</label>
@@ -637,8 +639,8 @@
         if (previousBackups) container.querySelector('#newsBackupsPanel').replaceWith(previousBackups);
         else if (editingPostId) loadNewsBackups();
 
-        // Update view + trash buttons (after form is built, so newsSlug/newsLang exist)
-        updateNewsEditorButtons();
+        bindNewsSlug(post, keepHistory);
+        updateNewsUrlPreview();
         updateNewsSavedTime();
         if (!keepHistory) {
             newsSavedState = JSON.stringify(collectNewsPost());
@@ -646,22 +648,62 @@
         }
         updateUndoRedoButtons();
 
-        // Auto-generate slug from title for new posts
-        document.getElementById('newsTitle').addEventListener('input', function() {
-            if (!editingPostId) {
-                const slug = this.value.toLowerCase().trim()
-                    .replace(/[äöüß]/g, m => ({ä:'ae',ö:'oe',ü:'ue',ß:'ss'})[m])
-                    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                document.getElementById('newsSlug').value = slug;
-                updateNewsUrlPreview();
-            }
-        });
         for (const id of ['newsDate', 'newsPublishTime', 'newsHidden']) {
             document.getElementById(id).addEventListener('input', updateNewsSchedule);
             document.getElementById(id).addEventListener('change', updateNewsSchedule);
         }
         updateNewsSchedule();
-        ['newsSlug', 'newsDate'].forEach(id => document.getElementById(id).addEventListener('input', updateNewsUrlPreview));
+        document.getElementById('newsDate').addEventListener('input', updateNewsUrlPreview);
+    }
+
+    function bindNewsSlug(post, keepHistory) {
+        const title = document.getElementById('newsTitle');
+        const slug = document.getElementById('newsSlug');
+        const button = document.getElementById('newsSlugFromTitle');
+        // A translation shares its date and slug with the other language versions.
+        const translated = editingPost && newsData.some(p => p.id !== editingPostId && nbNewsGroupKey(p) === nbNewsGroupKey(editingPost));
+        const automatic = !editingPostId || (editingPost?.hidden && editingPost.slugFollowsTitle && !translated);
+        slug.dataset.automatic = String(!!automatic && (!keepHistory || post.slugFollowsTitle !== false));
+        function suggestion() {
+            const base = window.NbNewsPublication?.slugFromTitle(title.value);
+            if (!base) return '';
+            const lang = document.getElementById('newsLang').value || DEFAULT_LANG;
+            const taken = new Set(newsConfig.reservedSlugs || []);
+            for (const row of newsData) {
+                if (row.id !== editingPostId && (row.lang || DEFAULT_LANG) === lang) taken.add(row.slug);
+            }
+            let candidate = base;
+            for (let n = 2; taken.has(candidate); n++) candidate = base + '-' + n;
+            return candidate;
+        }
+        function refresh(next = suggestion()) {
+            button.disabled = !next || slug.value === next;
+            document.getElementById('newsSlugNotice').hidden = !editingPost || editingPost.hidden || slug.value === editingPost.slug;
+        }
+        title.addEventListener('input', () => {
+            const next = suggestion();
+            if (slug.dataset.automatic === 'true') {
+                slug.value = title.value === editingPost?.title ? editingPost.slug : next;
+                updateNewsUrlPreview();
+            }
+            refresh(next);
+        });
+        slug.addEventListener('input', () => {
+            slug.dataset.automatic = 'false';
+            refresh();
+            updateNewsUrlPreview();
+        });
+        button.addEventListener('click', () => {
+            pushUndoSnapshot();
+            slug.value = suggestion();
+            refresh();
+            updateNewsUrlPreview();
+            markDirty();
+            slug.focus();
+        });
+        // The dashboard may open a deep link before the shared page tools script is ready.
+        if (!window.NbNewsPublication) window.addEventListener('DOMContentLoaded', () => refresh(), {once: true});
+        refresh();
     }
 
     // ------------------------------------------------------------
@@ -1238,7 +1280,7 @@
 
     // The post as it stands in the editor; also compared with newsSavedState to spot unsaved changes
     // Keys the form edits; everything else of the loaded record (imageAlt, wpId, ...) is passed through
-    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'imageAlt', 'imageCaption', 'imageCredit', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
+    const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'slugFollowsTitle', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'imageAlt', 'imageCaption', 'imageCredit', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
         ...NEWS_POST_FIELDS.map(field => field.key)];
 
     // A history snapshot also keeps unfinished input, e.g. a trailing comma in the tag field.
@@ -1258,6 +1300,7 @@
             title: text('newsTitle'),
             subtitle: text('newsSubtitle'),
             slug: text('newsSlug'),
+            slugFollowsTitle: document.getElementById('newsSlug').dataset.automatic === 'true',
             date: document.getElementById('newsDate').value,
             publishTime: document.getElementById('newsDate').value ? document.getElementById('newsPublishTime').value : '',
             author: text('newsAuthor'),
@@ -1341,6 +1384,8 @@
                     updateDashboardHash('news', encodeURIComponent(editingPostId), true);
                     editingPost = result.data;
                     document.getElementById('newsSlug').value = result.data.slug || '';
+                    document.getElementById('newsSlug').dataset.automatic = String(!!result.data.slugFollowsTitle);
+                    document.getElementById('newsSlugNotice').hidden = true;
                 }
                 await loadNews(); // also refreshes the tag names the server just recorded
                 if (result.data?.tags) document.getElementById('newsTags').value = result.data.tags.map(nbNewsTagLabel).join(', ');
@@ -1548,6 +1593,7 @@
             const newPost = Object.assign({}, sourcePost, {
                 id: '',
                 lang: targetLang,
+                slugFollowsTitle: false,
                 hidden: true,
                 lastModified: new Date().toISOString()
             });

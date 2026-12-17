@@ -73,6 +73,7 @@ switch ($action) {
             'categories' => nibblyNewsCategories(true),
             'tagNames' => nibblyNewsTagNames(true),
             'tagCounts' => nibblyNewsTagCounts(),
+            'reservedSlugs' => array_keys(nibblyNewsAliases()),
         ]);
         break;
 
@@ -206,6 +207,8 @@ switch ($action) {
             $copy['lang'] = $lang;
             $copy['title'] = t('news.copy_title', ['title' => (string)($copy['title'] ?? '')]);
             $copy['hidden'] = true;
+            // Keep the unique copy address until the editor changes the draft title.
+            $copy['slugFollowsTitle'] = true;
             $copy['date'] = $date;
             $copy['publishTime'] = '';
             $copy['lastModified'] = date('c');
@@ -266,7 +269,7 @@ switch ($action) {
         // Generate slug from title if not provided
         $slug = trim((string)($post['slug'] ?? ''));
         if ($slug === '') {
-            $slug = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/', '-', $title), '-'));
+            $slug = rtrim(substr(nibblyNewsSlugify($title), 0, 180), '-');
         }
         // Validate slug
         if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)) {
@@ -369,6 +372,10 @@ switch ($action) {
             jsonResponse(false, null, t('conflict.changed'));
         }
         if (!$existingPost || $slug !== ($existingPost['slug'] ?? '')) {
+            if (isset(nibblyNewsAliases()[$slug])) {
+                $unlock();
+                jsonResponse(false, null, t('news.slug_in_use'));
+            }
             foreach (nibblyNewsPostMetaIndex(true) as $row) {
                 if ($row['_file'] !== $oldId . '.json' && ($row['slug'] ?? '') === $slug && ($row['lang'] ?? $defaultLang) === $lang) {
                     $unlock();
@@ -473,6 +480,12 @@ switch ($action) {
                     $sanitized[$metaKey] = $existingPost[$metaKey];
                 }
             }
+        }
+        // Never re-enable automatic changes for a published post or a manually renamed draft.
+        if (empty($sanitized['hidden']) || ($settingsPatch !== null && isset($fields['slug']))) {
+            unset($sanitized['slugFollowsTitle']);
+        } elseif ($settingsPatch === null && ($post['slugFollowsTitle'] ?? false) === true) {
+            $sanitized['slugFollowsTitle'] = true;
         }
         // Older full-post clients preserve the existing time.
         if ($savedTime !== '') $sanitized['publishTime'] = $savedTime;
@@ -665,6 +678,7 @@ switch ($action) {
 
         $previous = $post;
         $post['hidden'] = !($post['hidden'] ?? false);
+        if (!$post['hidden']) unset($post['slugFollowsTitle']);
         $post = nibblyNewsPrepareSiteSave($post, $previous);
         $post['lastModified'] = date('c');
 

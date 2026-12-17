@@ -590,6 +590,8 @@
     "news.save_posts": "Kaydet",
     "news.post_title": "Başlık",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Yazı başlığından kısa ad oluştur",
+    "news.slug_change_notice": "Kaydettiğinizde yazının adresi değişir. Mevcut bağlantılar artık çalışmayabilir.",
     "page_tools.article": "Yazı",
     "news.slug_in_use": "Bu kısa adı başka bir yazı kullanıyor.",
     "news.publish_time": "Saat ({zone})",

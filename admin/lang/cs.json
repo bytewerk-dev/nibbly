@@ -590,6 +590,8 @@
     "news.save_posts": "Uložit",
     "news.post_title": "Název",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Vytvořit slug z názvu příspěvku",
+    "news.slug_change_notice": "Uložením změníte adresu příspěvku. Stávající odkazy mohou přestat fungovat.",
     "page_tools.article": "Příspěvek",
     "news.slug_in_use": "Tento identifikátor už používá jiný příspěvek.",
     "news.publish_time": "Čas ({zone})",

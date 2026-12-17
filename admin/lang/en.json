@@ -590,6 +590,8 @@
     "news.save_posts": "Save",
     "news.post_title": "Title",
     "news.post_slug": "Slug",
+    "news.slug_from_title": "Create Slug from Post Title",
+    "news.slug_change_notice": "Saving will change the post address. Existing links may stop working.",
     "page_tools.article": "Post",
     "news.slug_in_use": "Another post already uses this slug.",
     "news.publish_time": "Time ({zone})",
