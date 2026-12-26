@@ -9,10 +9,24 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.18.0] – 2026-12-26
+
 ### Added
 
 - **Create Slug from Post Title** fills the slug in Post Settings and the visual editor’s Page Tools. New drafts and duplicates follow title changes until the slug is edited manually or the post is published. Published addresses stay unchanged on title edits.
 - Post lists now offer **Duplicate**. It opens an independent draft in the same section and language, retaining the original blocks and media.
+- On supported servers, PDF uploads and PDFs imported from ZIPs get a local first-page WebP preview up to 800 px on the longest side. The Media Library shows it in the grid, list and enlarged view. Editors can create missing covers or regenerate them. A failed refresh keeps the previous cover and the PDF remains available.
+- Templates can use `nibblyPdfPreviewUrl($pdfUrl)` from `includes/pdf-preview.php` to look up an existing cover for a local PDF. The helper returns an empty string when no cover is available.
+- **PDF preview** processes selected PDFs one at a time, skips other files and reports failures. The library refreshes once if any preview succeeds. The action also works without ZIP support.
+
+### Changed
+
+- The Media Library selection toolbar labels the archive action **ZIP** and shows tooltips for **ZIP** and **PDF preview**.
+- New and changed post slugs cannot reuse reserved aliases. Editors see a warning before saving a different address for a published post.
+
+### Fixed
+
+- Selection circles and zoom controls in the Media Library grid and list stay below the sticky upload bar while scrolling.
 
 ## [2.17.4] — 2026-12-11
 
