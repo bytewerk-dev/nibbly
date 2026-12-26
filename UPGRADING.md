@@ -3,6 +3,51 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.17.4 to 2.18.0
+
+1. **Back up and deploy the complete core together.** Keep a restorable copy of the current code, content, configuration and media. Preserve site-owned templates, hooks, styles, `admin/config.php`, `content/`, uploaded media and private credentials. Include the root `VERSION`, new `includes/pdf-preview.php`, updated `includes/project-files.php`, admin API and dashboard, all nine language files, handbook, core CSS, `js/image-manager.js` and `js/page-tools.js`. Refresh cached dashboard assets. Existing posts and PDFs need no manual conversion. PHP 8.1 remains the minimum.
+
+2. **Choose a renderer if you want covers.** Check the PHP runtime serving the dashboard. A working command-line installation alone does not establish that the web process can render a PDF.
+
+   - **Imagick** must be able to read PDFs and write WebP. Check that the PDF delegate is available and permitted under the host's policy.
+   - **Poppler with GD** is the fallback. PHP needs `proc_open`, temporary files, PNG decoding and WebP encoding. Nibbly looks for an executable `pdftoppm` in `/usr/bin`, `/usr/local/bin` or `/opt/homebrew/bin`. The Poppler process has a ten-second timeout per PDF.
+   - Without either renderer, uploads still work. A protected or unreadable PDF can also fail to render. Check the original and the host configuration before retrying. An unsuccessful refresh preserves the existing preview.
+
+3. **Check storage and access.** PHP needs permission to create or write a real directory named `document-previews` beside the documents directory, normally `assets/document-previews/`. A symlink for the preview directory is rejected. Allow the web server to serve WebP files there. If document access is restricted, apply equivalent access rules to the covers. A first-page image can reveal document contents. The directory is ignored by Git and classified as seed media. Preserve it across deployments or regenerate missing covers.
+
+4. **Backfill only the PDFs you need.** New uploads and PDFs imported from ZIPs attempt rendering automatically. For older files, open **Media Library** and choose **Create PDF preview** or **Regenerate PDF preview**. For several documents, select them and choose **PDF preview**. The batch also replaces existing covers, skips non-PDFs and works without ZIP support. ZIP import and download still require ZIP support. Confirm the cover and original link in the enlarged view.
+
+5. **Use previews in site templates if desired.** For a template one directory below the project root, the following example keeps the PDF accessible when no cover exists. Adjust the include path and the example URL for the site.
+
+   ```php
+   <?php
+   require_once __DIR__ . '/../includes/pdf-preview.php';
+   $pdfUrl = $basePath . 'assets/documents/report.pdf';
+   $cover = nibblyPdfPreviewUrl($pdfUrl);
+   ?>
+   <a href="<?= htmlspecialchars($pdfUrl, ENT_QUOTES, 'UTF-8') ?>">
+       <?php if ($cover !== ''): ?>
+           <img src="<?= htmlspecialchars($cover, ENT_QUOTES, 'UTF-8') ?>" alt="">
+       <?php endif; ?>
+       Open report (PDF)
+   </a>
+   ```
+
+   Use a local path such as `assets/documents/report.pdf`, `../assets/documents/report.pdf` or `/assets/documents/report.pdf`. The helper looks up an existing cover and adds a cache version to the URL. It returns `''` for an unavailable cover, missing source or unsupported URL. Page views never trigger rendering.
+
+6. **Review post workflows and integrations.** Duplicates are hidden drafts with independent IDs. Check the date, schedule, canonical URL and slug before publishing a copy. Editing a published title alone leaves its slug intact. If changing the address deliberately, check inbound links and arrange redirects where needed. Existing posts do not need a bulk rewrite.
+
+   Custom dashboard clients can continue using the existing authenticated API. Use POST with the session and CSRF token for writes to `admin/api.php`.
+
+   | Integration | What to handle |
+   | --- | --- |
+   | PDF upload and listing | A successful upload can return `pdfPreviewCreated: false`. Treat `thumb` as optional on PDF entries. Keep the original file link. |
+   | `generate-pdf-preview` | Send `filename` relative to the documents directory. The toolbar sends one request per PDF. Handle each result independently. |
+   | `duplicate-news` | Send `source` using the list item's `duplicateSource` when present, otherwise its `id`. Open the returned `id` and `slug` as a new draft. |
+   | `load-news-config` and `save-news` | Respect `reservedSlugs`. New or changed slugs that collide with an alias are rejected. An omitted or empty slug uses the updated title conversion. Read back the saved address. Preserve `slugFollowsTitle` on automatic drafts and clear it for a manual override. |
+
+7. **Verify staging before rollout.** Confirm that `nibblyVersion()` and the dashboard show `2.18.0`. Test a multi-page PDF, a mixed selection, a duplicated post and an existing published link. Check that a guest cannot open the duplicate. For rollback, restore the previous core as a unit and reconcile any content edited since the backup before restoring site data.
+
 ## Upgrading from 2.17.2 or 2.17.3 to 2.17.4
 
 1. Deploy the complete core using your usual update procedure. Preserve site-owned templates, configuration, content, media and private credentials. Existing posts, galleries and newsletter lists require no manual conversion.

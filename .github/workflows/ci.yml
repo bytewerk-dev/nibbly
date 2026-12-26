@@ -28,6 +28,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Enable PDF rendering in the PHP 8.4 smoke tests
+        if: matrix.php == '8.4'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          test -x /usr/bin/pdftoppm
+          php -r 'exit(function_exists("proc_open") && function_exists("imagecreatefrompng") && function_exists("imagewebp") ? 0 : 1);'
       - run: python3 tests/run-smoke.py
       - run: python3 tests/page-tools-check.py
   apache:
@@ -69,6 +76,8 @@ jobs:
       - run: npm ci --prefix tests
       - run: tests/node_modules/.bin/playwright install --with-deps chromium
       - run: python3 tests/browser-check.py
+      - name: Check media selection and bulk PDF preview requests
+        run: python3 tests/browser-check.py media-bulk-check.js
       - run: python3 tests/browser-check.py responsive-check.js
       - run: python3 tests/browser-check.py revision-check.js
       - run: python3 tests/agent-browser-check.py
