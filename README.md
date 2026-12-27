@@ -35,6 +35,14 @@ Release metadata and historical date notes are documented in [RELEASES.md](RELEA
 
 ## Quick Start
 
+**[Download the latest deployment ZIP](https://github.com/bytewerk-dev/nibbly/releases/latest)**
+under **Assets** (`nibbly-X.Y.Z-deployment.zip`). For a fresh installation, copy the
+contents of `webroot/` into your document root, including hidden files. Add missing
+files from `seed/` to that same root, then open `/admin/setup.php`. For an existing
+site, follow the [upgrade guide](UPGRADING.md) to preserve your customizations.
+
+For local development, use the full repository:
+
 ```bash
 # 1. Clone the repository
 git clone https://github.com/bytewerk-dev/nibbly.git
