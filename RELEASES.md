@@ -36,6 +36,29 @@ compatible fixes a patch version. Do not rename or move existing published tags.
 6. Read back the tag target, published release and archive version. Mark a stable
    release as latest only after publication succeeds.
 
+## Deployment ZIPs
+
+The [Release ZIPs workflow](https://github.com/bytewerk-dev/nibbly/actions/workflows/release-zips.yml)
+attaches `nibbly-X.Y.Z-deployment.zip` to each published `vX.Y.Z` release.
+Check the asset before announcing the release. GitHub's automatic source archives
+remain available for development. Only separately uploaded assets have download
+counts in the releases API.
+
+The workflow checks that the tag is on main and matches `VERSION`, runs
+`cli/package.php preview` and `build` on a clean export of the tag, checks both
+trees and verifies the uploaded SHA-256 digest. Existing assets are preserved,
+including their download counts. For installation see [Quick Start](README.md#quick-start).
+
+If publishing with a workflow token, run **Release ZIPs → Run workflow** on
+`main` with the tag after publication. A twice-daily check also fills gaps when
+a release event is skipped. Leave the tag empty to check all releases.
+Investigate incomplete uploads manually before removing any asset.
+
+Releases before 2.11.0 predate the package command. Their deployment ZIPs were
+assembled from the original tags using the 2.18.0 file rules, omitting legacy
+development notes. They retain the original code and licenses. The 1.1.0 tag
+has no `VERSION` file. Use the latest release for new installations.
+
 ## Historical 1.x dates
 
 The 1.x changelog dates are preserved as originally recorded. They are not all
