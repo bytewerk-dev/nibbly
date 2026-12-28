@@ -89,6 +89,10 @@ final class NibblyProjectFiles {
         return isset($this->paths[explode('/', $path, 2)[0]]);
     }
 
+    public function isSiteSecret(string $path): bool {
+        return $this->siteSecretPath !== null && strcasecmp($path, $this->siteSecretPath) === 0;
+    }
+
     public function allowsPhp(string $path): bool {
         return in_array($path, $this->restorePhp, true);
     }
@@ -97,7 +101,8 @@ final class NibblyProjectFiles {
     public function role(string $path): string {
         $top = explode('/', $path, 2)[0];
         $base = basename($path);
-        if ($path === 'content/notification-history.json'
+        if ($path === 'backups/editorial' || str_starts_with($path, 'backups/editorial/')
+            || $path === 'content/notification-history.json'
             || ($this->externalAiSecrets && $path === 'content/ai-secrets.json')
             || preg_match('~(?:^|/)(?:local-only|not-for-git|\.git|\.svn|\.github|\.idea|\.vscode|\.claude|\.codex(?:-qa)?|node_modules|__pycache__)(?:/|$)~i', $path)
             || preg_match('~^(?:\.DS_Store|\._.*|\.gitkeep|Thumbs\.db|\.nibbly-json-.*|nibbly-access-check-.*|.*\.(?:swp|tmp|lock)|(?:.*-)?deploy(?:\.example)?\.sh)$~i', $base)

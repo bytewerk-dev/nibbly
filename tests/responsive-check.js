@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const { writeFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 
 (async () => {
     const browser = await chromium.launch({ headless: true });
@@ -24,8 +24,10 @@ const { writeFileSync } = require('node:fs');
                     await page.locator('#restoreFileInput').setInputFiles({
                         name: 'localhost-backup-' + 'projektname'.repeat(8) + '-manual.zip',
                         mimeType: 'application/zip',
-                        buffer: Buffer.alloc(0)
+                        buffer: readFileSync(process.env.REVIEW_ARCHIVE)
                     });
+                    await page.locator('#restoreModeSelector').waitFor({state:'visible'});
+                    await page.locator('#editorialSchedule').evaluate(el => { el.open = true; });
                     const upload = await page.locator('#restoreUploadArea').boundingBox();
                     const modes = await page.locator('#restoreModeSelector').boundingBox();
                     const actions = await page.locator('#restoreActions').boundingBox();

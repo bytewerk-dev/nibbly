@@ -3,6 +3,14 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading to 2.19.0
+
+Install the complete core together, including `includes/backup-archive.php`, `includes/backup-editorial.php`, `includes/backup-schedule.php`, `includes/media-config.php`, the shared helpers, dashboard, translations, handbook and both cron entry points. Preserve all site-owned files and existing backups. No migration or cron change is required. Leave the editorial schedule off until you have tested a restore on a copy. See [Editorial archives and recovery](AI-AGENT-GUIDE.md#editorial-archives-and-recovery).
+
+Set the optional project ID on both sites before creating an archive for transfer. Use matching Nibbly versions, languages and templates. Select remote destinations separately. Exact restore removes later additions in the selected profile, including supported media only when present in the profile. Check the removal list and keep the full safety backup.
+
+For rollback, disable the editorial schedule and restore the previous core as one unit. Preserve the current site data, private files and both backup pools. Version 2.18.0 ignores the editorial schedule and ZIP names. Keep the ZIPs for a matching profile-aware installation. Review the impact on newer live data before restoring any full archive.
+
 ## Upgrading from 2.17.4 to 2.18.0
 
 1. **Back up and deploy the complete core together.** Keep a restorable copy of the current code, content, configuration and media. Preserve site-owned templates, hooks, styles, `admin/config.php`, `content/`, uploaded media and private credentials. Include the root `VERSION`, new `includes/pdf-preview.php`, updated `includes/project-files.php`, admin API and dashboard, all nine language files, handbook, core CSS, `js/image-manager.js` and `js/page-tools.js`. Refresh cached dashboard assets. Existing posts and PDFs need no manual conversion. PHP 8.1 remains the minimum.

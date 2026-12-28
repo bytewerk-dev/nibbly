@@ -3033,7 +3033,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
         <div class="page-list-header">
             <div class="page-list-header-left">
                 <h2><?php echo t('settings.backup'); ?></h2>
-                <p class="page-description"><?php echo t('settings.backup_desc'); ?></p>
+                <p class="page-description"><?php echo t('backup.trust'); ?></p>
             </div>
         </div>
 
@@ -3041,7 +3041,17 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <div class="backup-site-card">
                 <div class="backup-site-card__info">
                     <h3><?php echo t('settings.backup_site'); ?></h3>
-                    <p><?php echo t('settings.backup_site_desc'); ?></p>
+                    <label class="backup-profile">
+                        <?php echo t('backup.profile'); ?>
+                        <select id="backupProfile">
+                            <option value="full"><?php echo t('backup.full'); ?></option>
+                            <option value="editorial"><?php echo t('backup.editorial'); ?></option>
+                        </select>
+                    </label>
+                    <label id="backupMediaOption" hidden>
+                        <input type="checkbox" id="backupMedia" checked> <?php echo t('backup.include'); ?>
+                    </label>
+                    <p id="backupScope"><?php echo t('settings.backup_site_desc'); ?></p>
                 </div>
                 <div class="backup-site-card__action">
                     <button type="button" class="btn btn-primary" id="createSiteBackupBtn">
@@ -3119,9 +3129,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <div class="scheduled-list__header">
                 <h4><?php echo t('settings.backup_list_title'); ?></h4>
                 <div class="scheduled-storage" id="scheduledStorage">
-                    <strong><?php echo t('settings.storage_summary'); ?>:</strong>
+                    <strong><?php echo t('backup.full'); ?></strong>
                     <span id="scheduledStorageCount">—</span>
                     <span class="scheduled-storage__dates" id="scheduledStorageDates"></span>
+                    <div id="editorialStorage"></div>
                 </div>
             </div>
             <table class="scheduled-list__table" id="scheduledList">
@@ -3158,10 +3169,47 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
         </details>
         <?php endif; ?>
 
+        <details class="backup-site-card backup-scheduled" id="editorialSchedule">
+            <summary><strong><?php echo t('backup.editorial') . ' · ' . t('settings.scheduled_backups'); ?></strong></summary>
+            <p class="scheduled-form__hint"><?php echo t('backup.schedule'); ?></p>
+            <form class="scheduled-form" id="editorialScheduleForm">
+                <label class="scheduled-form__toggle">
+                    <input type="checkbox" name="enabled"> <?php echo t('settings.scheduled_enabled'); ?>
+                </label>
+                <label><input type="checkbox" name="include_media" checked> <?php echo t('backup.include'); ?></label>
+                <fieldset class="scheduled-form__fieldset">
+                    <legend><?php echo t('settings.retention_title'); ?></legend>
+                    <div class="scheduled-form__grid">
+                        <label><?php echo t('backup.interval'); ?><input type="number" required name="interval_days" min="1" max="365"></label>
+                        <?php foreach (['daily'=>365,'weekly'=>52,'monthly'=>60,'yearly'=>20] as $frequency=>$maximum): ?>
+                            <label><span><?php echo t('settings.retention_' . $frequency); ?></span>
+                                <input type="number" required name="<?php echo $frequency; ?>" min="0" max="<?php echo $maximum; ?>">
+                            </label>
+                        <?php endforeach; ?>
+                        <label><?php echo t('settings.storage_limit'); ?><input type="number" required name="storage_limit_mb" min="0"></label>
+                    </div>
+                </fieldset>
+                <label class="backup-profile"><?php echo t('backup.project'); ?>
+                    <input type="text" name="project_id" minlength="3" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,63}" autocomplete="off">
+                </label>
+                <p class="scheduled-form__hint"><?php echo t('backup.project_hint'); ?></p>
+                <fieldset class="scheduled-form__fieldset">
+                    <legend><?php echo t('settings.remote_backups'); ?></legend>
+                    <div id="editorialTargets" class="scheduled-form__grid"></div>
+                </fieldset>
+                <p id="editorialRemoteFolder" class="scheduled-form__hint"></p>
+                <div class="scheduled-status" id="editorialRunStatus" role="status"></div>
+                <div class="scheduled-form__actions">
+                    <button class="btn btn-primary" type="submit" disabled><?php echo t('settings.backup_settings_save'); ?></button>
+                </div>
+            </form>
+        </details>
+
+
         <!-- Automated / scheduled backups -->
         <div class="backup-site-card backup-scheduled">
             <div class="backup-site-card__info">
-                <h3><?php echo t('settings.scheduled_backups'); ?></h3>
+                <h3><?php echo t('backup.full') . ' · ' . t('settings.scheduled_backups'); ?></h3>
                 <p><?php echo t('settings.scheduled_backups_desc'); ?></p>
             </div>
 

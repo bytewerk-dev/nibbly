@@ -25,9 +25,9 @@ Release metadata and historical date notes are documented in [RELEASES.md](RELEA
 - **Custom layouts** -- full PHP template control with editable field API
 - **JSON-backed forms** -- manage multiple simple forms from JSON, render them in templates, and collect submissions in the dashboard inbox
 - **Automatic backups** -- per-page JSON history with restore via admin panel
-- **Site backup & restore** -- download full site as ZIP, restore from backup
-- **Scheduled backups** -- server-cron or web-cron full-site ZIP backups with retention and storage limits
-- **Remote backup targets** -- upload scheduled ZIPs to Dropbox, Google Drive, OneDrive, SFTP/SCP, S3-compatible storage, or WebDAV
+- **Site backup & restore** -- full ZIPs or editorial snapshots with optional media, previewed restores and a safety backup
+- **Scheduled backups** -- independent full and optional editorial schedules with retention and storage limits
+- **Remote backup targets** -- upload ZIPs to Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible storage, or WebDAV
 - **Forms & messages** -- lazy-loaded, spam-protected public forms with local message storage, optional SMTP, and form-based inbox filtering
 - **News/blog system** -- post management with listing and single-post views
 - **Event management** -- calendar events with multi-language support

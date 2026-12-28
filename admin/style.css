@@ -5857,6 +5857,38 @@ input.color-hex-input,
     gap: var(--nb-space-4);
 }
 
+.backup-profile {
+    display: grid;
+    gap: var(--nb-space-2);
+    margin-block: var(--nb-space-3);
+}
+.backup-profile select {
+    max-width: 100%;
+    min-height: var(--nb-control-h);
+}
+#editorialRemoteFolder, #editorialTargets label {
+    overflow-wrap: anywhere;
+}
+#editorialScheduleForm input[name="project_id"] {
+    min-width: 0;
+    width: 100%;
+}
+.modal-backup-review .modal-actions {
+    flex-wrap: wrap;
+}
+.modal-backup-review .modal-text {
+    overflow: auto;
+    max-height: 55vh;
+    overflow-wrap: anywhere;
+}
+.modal-backup-review details p {
+    white-space: pre-line;
+}
+.modal-backup-review summary {
+    cursor: pointer;
+    font-weight: 600;
+    margin-block: var(--nb-space-2);
+}
 .modal-restore-result {
     display: flex;
     flex-direction: column;

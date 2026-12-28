@@ -48,20 +48,146 @@
         }
     }
 
+    function backupLabel(entry) {
+        return entry.profile === 'editorial'
+            ? t('backup.editorial') + ' · ' + t(entry.include_media ? 'backup.media' : 'backup.text')
+            : t('backup.full');
+    }
+
+    async function backupRequest(form, action) {
+        form.set('action', action);
+        form.set('csrf_token', CSRF_TOKEN);
+        const response = await fetch('api.php', {method:'POST', body:form});
+        const result = await readRestoreResponse(response, form.has('backup_zip'));
+        if (!result.success) throw new Error(result.message);
+        return result.data;
+    }
+
+    function backupReview(title, data, confirm, label, exactPreview) {
+        showModal(title, '', confirm || closeModal, {
+            modalClass:'modal-backup-review', confirmText:confirm ? label : t('btn.close'),
+            confirmClass:data.exact ? 'btn btn-danger' : 'btn btn-primary',
+            altText:exactPreview ? t('backup.exact_preview') : '',
+            onAlt:exactPreview
+        });
+        const body = document.getElementById('modalText');
+        function line(text, parent = body) {
+            const p = document.createElement('p');
+            p.textContent = text;
+            parent.appendChild(p);
+        }
+        for (const [key, group] of Object.entries(data.groups || {})) {
+            line(t('backup.' + key) + ' · ' + t('backup.files', {count:group.count}) + ' · ' + group.bytes.toLocaleString() + ' B');
+        }
+        for (const note of data.warnings || []) line(note);
+        if (data.profile === 'editorial') line(t(data.exact ? 'backup.exact_warning' : 'backup.replace'));
+        for (const key of ['conflicts','missing','remove','replace_shared','new','changed','same_files','only']) {
+            const files = data[key === 'same_files' ? 'same' : key] || [];
+            if (!files.length) continue;
+            const section = document.createElement('details');
+            section.open = ['conflicts','missing','remove','replace_shared'].includes(key);
+            const heading = document.createElement('summary');
+            heading.textContent = t('backup.' + key) + ' (' + files.length + ')';
+            section.appendChild(heading);
+            line(files.join('\n'), section);
+            body.appendChild(section);
+        }
+        if (data.profile && !confirm && !data.conflicts.length) line(t('backup.same'));
+        if (data.exact && data.confirmation) {
+            const consent = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.id = 'confirmExact';
+            const button = document.getElementById('modalConfirm');
+            button.disabled = true;
+            checkbox.onchange = () => { button.disabled = !checkbox.checked; };
+            consent.append(checkbox, ' ' + t('backup.exact_confirm'));
+            body.appendChild(consent);
+        }
+        if (data.confirmation) {
+            // Invalidate the server review on Cancel, Escape or an overlay click.
+            const overlay = document.getElementById('modalOverlay');
+            const observer = new MutationObserver(() => {
+                if (overlay.getAttribute('aria-hidden') !== 'true') return;
+                observer.disconnect();
+                if (data.confirmation) backupRequest(new FormData(), 'backup-restore-cancel').catch(() => {});
+            });
+            observer.observe(overlay, {attributes:true, attributeFilter:['aria-hidden']});
+        }
+    }
+
+    async function reviewRestore(source, exact = false) {
+        const form = new FormData();
+        form.set(typeof source === 'string' ? 'pool_file' : 'backup_zip', source);
+        if (exact) form.set('restore_strategy','exact');
+        const data = await backupRequest(form, 'backup-restore-preview');
+        if (data.profile === 'full') return false;
+        backupReview(backupLabel(data), data, data.confirmation ? async () => {
+            if (data.exact) {
+                if (!document.getElementById('confirmExact')?.checked) return;
+                form.set('confirm_exact','1');
+            }
+            form.set('restore_mode', 'editorial');
+            form.set('confirmation', data.confirmation);
+            data.confirmation = null;
+            closeModal();
+            showToast(t('settings.restore_title'));
+            try {
+                const restored = await backupRequest(form, 'restore-site-backup');
+                restored.warnings.push(...restored.missing);
+                restored.warnings.unshift(t('backup.copy') + ' · ' + restored.safety);
+                showRestoreResult(t('backup.files', {count:restored.extracted}), restored);
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        } : null, t('backups.restore'), exact ? null : async () => {
+            data.confirmation = null;
+            closeModal();
+            try { await reviewRestore(source, true); }
+            catch (error) { showToast(error.message, 'error'); }
+        });
+        return true;
+    }
+
+
     (function() {
         var btn = document.getElementById('createSiteBackupBtn');
         var progress = document.getElementById('backupProgress');
         var progressText = document.getElementById('backupProgressText');
 
+        const profile = document.getElementById('backupProfile');
+        const media = document.getElementById('backupMedia');
+        function updateScope() {
+            const full = profile.value === 'full';
+            document.getElementById('backupMediaOption').hidden = full;
+            document.getElementById('backupScope').textContent = full ? t('settings.backup_site_desc')
+                : t('backup.scope') + (media.checked ? '' : ' ' + t('backup.need_media'));
+        }
+        profile.onchange = media.onchange = updateScope;
+        updateScope();
         btn.addEventListener('click', async function() {
+            btn.disabled = true;
+            const form = new FormData();
+            form.set('profile', profile.value);
+            if (profile.value === 'editorial') form.set('include_media', media.checked);
+            const title = backupLabel({profile:profile.value, include_media:media.checked});
+            try {
+                const preview = await backupRequest(form, 'backup-preview');
+                form.set('preview_revision', preview.revision);
+                backupReview(title, preview, () => create(form), t('settings.backup_create'));
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally { btn.disabled = false; }
+        });
+
+        async function create(formData) {
+            closeModal();
             btn.disabled = true;
             btn.style.display = 'none';
             progress.style.display = 'flex';
 
             try {
-                var formData = new FormData();
-                formData.append('action', 'create-site-backup');
-                formData.append('csrf_token', CSRF_TOKEN);
+                formData.set('action', 'create-site-backup');
 
                 var response = await fetch('api.php', { method: 'POST', body: formData });
                 var result = await response.json();
@@ -81,7 +207,8 @@
                     a.click();
                     document.body.removeChild(a);
 
-                    showToast(t('toast.backup_site_created'), 'success');
+                    showToast(t('toast.backup_site_created') + ' · ' + result.data.size.toLocaleString() + ' B', 'success');
+                    btn.dispatchEvent(new Event('created'));
                 } else {
                     showToast(t('toast.backup_site_failed', {message: result.message}), 'error');
                 }
@@ -95,7 +222,7 @@
                 progress.style.display = 'none';
                 progressText.textContent = t('settings.backup_creating');
             }, 2000);
-        });
+        }
     })();
 
     // ============================================================
@@ -117,7 +244,7 @@
             fileInput.click();
         });
 
-        fileInput.addEventListener('change', function() {
+        fileInput.addEventListener('change', async function() {
             var file = fileInput.files[0];
             var limit = Number(fileInput.dataset.uploadLimit);
             var tooLarge = file && file.size > limit;
@@ -129,8 +256,25 @@
                 filenameEl.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)';
                 filenameEl.style.display = '';
                 selectBtn.querySelector('span').textContent = t('settings.restore_change_file');
-                modeSelector.style.display = tooLarge ? 'none' : '';
-                actionsEl.style.display = tooLarge ? 'none' : '';
+                modeSelector.style.display = actionsEl.style.display = 'none';
+                if (tooLarge) return;
+                selectBtn.disabled = true;
+                actionsEl.style.display = '';
+                restoreBtn.style.display = 'none';
+                progress.style.display = 'flex';
+                try {
+                    if (await reviewRestore(file)) fileInput.value = '';
+                    else modeSelector.style.display = actionsEl.style.display = '';
+                } catch (error) {
+                    fileInput.value = '';
+                    limitHint.hidden = false;
+                    limitHint.textContent = error.message;
+                } finally {
+                    progress.style.display = 'none';
+                    restoreBtn.style.display = '';
+                    if (!fileInput.value) actionsEl.style.display = 'none';
+                    selectBtn.disabled = false;
+                }
             } else {
                 filenameEl.style.display = 'none';
                 selectBtn.querySelector('span').textContent = t('settings.restore_select_file');
@@ -374,6 +518,56 @@
             return url.toString();
         }
 
+        const editorialForm = document.getElementById('editorialScheduleForm');
+        const editorialSave = editorialForm.querySelector('button[type=submit]');
+        let editorialRemote = false;
+        function renderEditorial(s) {
+            const fields = editorialForm.elements;
+            fields.enabled.checked = s.enabled;
+            fields.include_media.checked = s.include_media;
+            fields.interval_days.value = s.interval_days;
+            fields.storage_limit_mb.value = s.storage_limit_mb;
+            for (const [tier, value] of Object.entries(s.retention)) fields[tier].value = value;
+            fields.project_id.value = s.project_id;
+            const targets = document.getElementById('editorialTargets');
+            targets.replaceChildren();
+            editorialRemote = s.destinations.some(key => Object.hasOwn(s.targets,key));
+            for (const [key, name] of Object.entries(s.targets)) {
+                const label = document.createElement('label');
+                const input = document.createElement('input');
+                input.type = 'checkbox';
+                input.value = key;
+                input.checked = s.destinations.includes(key);
+                label.append(input, ' ' + name);
+                targets.appendChild(label);
+            }
+            if (!targets.childElementCount) targets.append(t('toast.remote_no_enabled_targets'));
+            if (s.destinations.some(key => !Object.hasOwn(s.targets,key))) targets.append(t('backup.select_again'));
+            document.getElementById('editorialRemoteFolder').textContent = Object.keys(s.targets).length ? s.folder : '';
+            const status = document.getElementById('editorialRunStatus');
+            status.dataset.state = ['error','warning'].includes(s.last_status) ? s.last_status : 'idle';
+            status.textContent = t('settings.last_run') + ' · ' + (s.last_run ? fmtDate(Date.parse(s.last_run)/1000) : t('settings.last_run_never'))
+                + (s.last_message ? ' · ' + s.last_message : '');
+            document.getElementById('editorialStorage').textContent = t('backup.editorial') + ' · '
+                + t('settings.storage_count', {count:s.count, size:fmtSize(s.total_bytes)});
+            editorialSave.disabled = false;
+        }
+        editorialForm.addEventListener('submit', async e => {
+            e.preventDefault();
+            const fd = new FormData(editorialForm);
+            fd.set('destinations', JSON.stringify(Array.from(editorialForm.querySelectorAll('#editorialTargets input:checked'), el => el.value)));
+            for (const name of ['enabled','include_media']) fd.set(name,editorialForm.elements[name].checked);
+            editorialSave.disabled = true;
+            try {
+                await backupRequest(fd,'backup-editorial-settings');
+                await refresh();
+                showToast(t('toast.scheduled_backup_settings_saved'),'success');
+            } catch (error) {
+                showToast(error.message,'error');
+            } finally { editorialSave.disabled = false; }
+        });
+
+
         async function refresh() {
             try {
                 var res = await fetch('api.php?action=backup-status');
@@ -436,12 +630,13 @@
                     storageDatesEl.textContent = '';
                 }
 
+                renderEditorial(await backupRequest(new FormData(),'backup-editorial-status'));
                 // Backup list
                 var listRes = await fetch('api.php?action=backup-list');
                 var listJson = await listRes.json();
                 if (!listJson.success) throw new Error(listJson.message);
                 var backups = listJson.data.backups || [];
-                renderList(backups);
+                renderList(backups.concat(listJson.data.editorial || []).sort((a,b) => b.mtime - a.mtime));
             } catch (err) {
                 statusEl.dataset.state = 'error';
                 statusMsgEl.textContent = err.message || String(err);
@@ -467,6 +662,9 @@
                 tierBadge.className = 'scheduled-tier scheduled-tier--' + b.tier;
                 tierBadge.textContent = b.tier;
                 tdTier.appendChild(tierBadge);
+                const profile = document.createElement('div');
+                profile.textContent = backupLabel(b);
+                tdTier.appendChild(profile);
                 tr.appendChild(tdTier);
 
                 var tdSize = document.createElement('td');
@@ -485,7 +683,13 @@
                 var rsBtn = document.createElement('button');
                 rsBtn.className = 'btn btn-secondary btn-sm';
                 rsBtn.textContent = t('settings.backup_restore_from_pool');
-                rsBtn.onclick = function() { restoreBackup(b.file); };
+                rsBtn.onclick = async function() {
+                    if (b.profile !== 'editorial') return restoreBackup(b.file);
+                    rsBtn.disabled = true;
+                    try { await reviewRestore(b.file); }
+                    catch (err) { showToast(err.message, 'error'); }
+                    finally { rsBtn.disabled = false; }
+                };
                 tdActions.appendChild(rsBtn);
 
                 var delBtn = document.createElement('button');
@@ -494,11 +698,11 @@
                 delBtn.onclick = function() { deleteBackup(b.file); };
                 tdActions.appendChild(delBtn);
 
-                if (remoteTargets.length > 0) {
+                if (b.profile === 'editorial' ? editorialRemote : remoteTargets.length > 0) {
                     var upBtn = document.createElement('button');
                     upBtn.className = 'btn btn-secondary btn-sm';
                     upBtn.textContent = t('settings.remote_upload');
-                    upBtn.onclick = function() { uploadBackupRemote(b.file, upBtn); };
+                    upBtn.onclick = function() { uploadBackupRemote(b.file, upBtn, b.profile === 'editorial'); };
                     tdActions.appendChild(upBtn);
                 }
 
@@ -790,7 +994,7 @@
             }
         }
 
-        async function uploadBackupRemote(file, button) {
+        async function uploadBackupRemote(file, button, editorial) {
             var originalHtml = button ? button.innerHTML : '';
             var actionButtons = [];
             function setBusy(isBusy) {
@@ -806,6 +1010,15 @@
             }
             try {
                 setBusy(true);
+                if (editorial) {
+                    const upload = new FormData();
+                    upload.set('profile','editorial');
+                    upload.set('file',file);
+                    await backupRequest(upload,'backup-upload-remote');
+                    showToast(t('toast.remote_upload_success'),'success');
+                    await refresh();
+                    return;
+                }
                 await saveRemoteSettingsOnly();
                 var enabledTargets = remoteTargets.filter(function(tg) { return tg.enabled; });
                 if (!enabledTargets.length) {
@@ -1057,6 +1270,6 @@
         // Refresh after a manual create-site-backup so the new entry shows up.
         var createBtn = document.getElementById('createSiteBackupBtn');
         if (createBtn) {
-            createBtn.addEventListener('click', function() { setTimeout(refresh, 3000); });
+            createBtn.addEventListener('created', refresh);
         }
     })();

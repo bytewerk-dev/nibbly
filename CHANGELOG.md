@@ -9,6 +9,19 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.19.0] – 2026-12-28
+
+### Added
+
+- **Editorial backups** cover supported content with optional media. The dashboard previews sizes, checks local and uploaded archives against the target, and creates a full safety ZIP before applying reviewed changes. Later pages, posts and media are retained by default.
+- **Exact editorial restore** previews additional files for removal and shared records for replacement. Applying that plan requires a separate confirmation.
+- A shared project ID allows transfers between compatible staging and live installations. Remote folders remain site-specific.
+- An optional editorial schedule shares the cron trigger and has separate retention, storage, status and explicit selection of remote destinations. It starts disabled. Manual and scheduled editorial uploads support Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 and WebDAV.
+
+### Changed
+
+- Full backups remain the default. Automatic remote cleanup now requires evidence of a matching local deletion in the same run. Dashboard warnings explain the scope of the legacy content restore.
+
 ## [2.18.0] – 2026-12-26
 
 ### Added

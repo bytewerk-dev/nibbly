@@ -1,10 +1,10 @@
 <?php defined('NIBBLY_HANDBOOK') || exit; ?>
 <div class="hb-prose">
-  <p>Kaputt machen kannst du kaum etwas. nibbly sichert auf zwei Ebenen:</p>
+  <p>Du kannst einzelne Stände oder mehrere Inhalte gemeinsam sichern.</p>
 </div>
 <div class="hb-cards">
   <div class="hb-card"><h4>Backups einer Seite oder eines Beitrags</h4><p>Bei jedem Speichern sichert nibbly den vorherigen Stand. Standardmäßig bleiben die letzten 30 Stände je Seite und Sprache oder je Beitrag erhalten.</p></div>
-  <?php if ($hb->isAdmin): ?><div class="hb-card"><h4>Website-Backup</h4><p>Eine ZIP-Datei mit der ganzen Website: Inhalte, Bilder und Programmdateien. Manuell oder automatisch nach Zeitplan.</p></div><?php endif; ?>
+  <?php if ($hb->isAdmin): ?><div class="hb-card"><h4>Website-Backup</h4><p>Als ZIP für die gesamte Website oder für redaktionelle Inhalte, auf Wunsch mit Medien.</p></div><?php endif; ?>
 </div>
 
 <h3>Älteren Stand einer Seite oder eines Beitrags zurückholen</h3>
@@ -36,10 +36,16 @@
 <h3>Website-Backup</h3>
 <?php echo $hb->shot('backups.webp', 'Bereich Backup mit Backup erstellen, Wiederherstellen und gespeicherten Backups', '<b>Backup.</b> Oben erstellen und wiederherstellen, darunter die gespeicherten Backups und der Zeitplan.'); ?>
 <dl class="hb-fields">
-  <div><dt>Backup erstellen</dt><dd>Lädt eine ZIP-Datei der ganzen Website herunter und bewahrt eine Kopie auf dem Server auf. Manuell erstellte Backups löscht nibbly nie von selbst.</dd></div>
-  <div><dt>Wiederherstellen</dt><dd>Aus einer ZIP-Datei oder einem gespeicherten Backup. <b>Nur Inhalte</b> ersetzt Seiten, Bilder und Vorlagen und lässt Programm und Benutzerkonten in Ruhe. <b>Vollständig</b> ersetzt alles; der aktuelle Stand wird vorher gesichert.</dd></div>
-  <div><dt>Automatische Backups</dt><dd>Nach Zeitplan, mit Aufbewahrung (etwa 7 tägliche, 4 wöchentliche, 12 monatliche) und Speichergrenze. Dafür muss der Server regelmäßig einen Aufruf auslösen; die Anleitung dazu steht unter „Cron-Setup“.</dd></div>
-  <div><dt>Externe Ziele</dt><dd>Kopien landen zusätzlich bei Dropbox, Google Drive, OneDrive, auf einem SFTP- oder FTP-Server, in einem S3-Speicher oder per WebDAV. So ist ein Backup auch dann sicher, wenn der Server ausfällt.</dd></div>
+  <div><dt>Vollständige Website</dt><dd>Die Vorauswahl für Updates und Umzüge. Prüfe vor dem Erstellen die Dateizahl und Datenmenge. Nach dem Download bleibt das ZIP auf dem Server. Manuelle Sicherungen bleiben erhalten, bis du sie löschst.</dd></div>
+  <div><dt>Redaktionelle Inhalte</dt><dd>Wähle dieses Profil vor Textänderungen. Es umfasst unterstützte Seiten, Beiträge und gemeinsame Inhalte wie Menüs, Personen und Veranstaltungen. Formulare, Eingänge, Konten, Einstellungen, Vorlagen und individuelle Erweiterungen bleiben außen vor. Prüfe Hinweise auf ausgelassene Dateien, etwa Seiten mit Passwortschutz.</dd></div>
+  <div><dt>Medien einschließen</dt><dd>Ist zunächst aktiv. Damit kannst du auch gelöschte Bilder, Originale, Varianten und Dokumente zurückholen. Ohne Medien bleiben alle Mediendateien und ihre Metadaten am Ziel unverändert. Prüfe vorab, ob die benötigten Bilder dort vorhanden sind.</dd></div>
+  <div><dt>Redaktion wiederherstellen</dt><dd>Wähle eine gespeicherte Sicherung oder lade ein eigenes, vertrauenswürdiges ZIP hoch. Prüfe neue und geänderte Dateien sowie fehlende Verweise. Standardmäßig bleiben später hinzugefügte Dateien erhalten. Würden Einträge in Sammeldateien entfallen, stoppt dieser Modus.</dd></div>
+  <div><dt>Exakten Stand prüfen</dt><dd>Diese zweite Vorschau zeigt, was entfällt. Sie gilt für alle unterstützten Inhalte des Profils. Prüfe besonders die Liste der Löschungen und die Sammeldateien. Bestätige das Kontrollkästchen nur, wenn du auch spätere Ergänzungen entfernen möchtest. Mit Medien betrifft das auch zusätzliche Bilder, Dokumente und aktive Metadaten. Ohne Medien bleiben sie erhalten. Ausgelassene Dateien und Papierkörbe sind ausgenommen.</dd></div>
+  <div><dt>Staging und Live</dt><dd>Speichere unter Redaktionelle Inhalte → Automatische Backups vor dem Sichern auf beiden Websites dieselbe Projektkennung. Die Automatik kann aus bleiben. Sichere auf der Quelle und lade das ZIP am Ziel hoch. Die Kennung muss beim Wiederherstellen weiterhin passen. Ohne Projektkennung bleibt das Archiv an die ursprüngliche Website gebunden. Nibbly-Version, Sprachen und Vorlagen müssen zusammenpassen. Absolute Links bleiben unverändert.</dd></div>
+  <div><dt>Bestätigen</dt><dd>Bestätige die Vorschau innerhalb von fünf Minuten. Bei Uploads wird das ZIP erneut übertragen. Vor Änderungen entsteht eine manuelle Vollsicherung. Ganze Dateien werden ersetzt. Prüfe anschließend die betroffenen Seiten und bewahre die angezeigte Sicherheitskopie auf.</dd></div>
+  <div><dt>Vollarchiv wiederherstellen</dt><dd>„Vollständig“ ersetzt auch Programmdateien. „Nur Inhalte“ aus einem Vollarchiv kann Konten, Einstellungen, Eingänge und Vorlagen ersetzen und fehlende Seiten und Beiträge löschen. Sichere private Dateien außerhalb der Website getrennt, darunter externe KI-Schlüssel und Zugangsdaten des Hosters. Stelle sie bei einem Umzug separat bereit.</dd></div>
+  <div><dt>Automatische Backups</dt><dd>Die Redaktionsplanung ist zunächst aus. Wähle Medien, Abstand in Tagen, Aufbewahrung und Speichergrenze separat. Der vorhandene Cron-Aufruf prüft zuerst die Vollsicherung.</dd></div>
+  <div><dt>Externe Kopien</dt><dd>Wähle und speichere für die Redaktion separat die gewünschten aktiven Ziele. Die Auswahl gilt für manuelle und automatische Uploads. Unterstützt sind Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 und WebDAV. Verwende verschlüsselte Verbindungen und lege bei WebDAV den angezeigten Unterordner vorher an. Lade das ZIP bei Bedarf direkt vom Anbieter herunter und verwalte die externen Kopien dort selbst.</dd></div>
 </dl>
 <?php echo $hb->note('Vorsicht', 'Ganz unten im Bereich Backup steht „Komplett-Reset“. Er löscht die ganze Website und lässt sich nicht rückgängig machen. Lade vorher ein aktuelles Backup herunter.'); ?>
 <?php endif; ?>

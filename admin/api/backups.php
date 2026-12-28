@@ -58,6 +58,24 @@ switch ($action) {
         jsonResponse(true);
         break;
 
+    case 'backup-editorial-settings':
+    case 'backup-editorial-status':
+        require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
+        try {
+            if ($action === 'backup-editorial-settings') backupWithLock(fn() => editorialSaveSchedule($_POST));
+            jsonResponse(true, editorialStatus());
+        } catch (Throwable $e) {
+            jsonResponse(false, null, t('backup.options'));
+        }
+        break;
+
+    case 'backup-restore-cancel':
+        unset($_SESSION['editorial_review']);
+        jsonResponse(true, null);
+        break;
+
+    case 'backup-preview':
+    case 'backup-create-now':
     case 'create-site-backup':
         if (!isAdmin()) {
             jsonResponse(false, null, 'Forbidden');
@@ -72,14 +90,19 @@ switch ($action) {
         // Tag as "manual" so the prune algorithm protects this backup
         // from automatic eviction — the admin explicitly asked for it.
         try {
-            $created = backupWithLock(fn() => backupCreate('manual'));
+            if ($action === 'backup-preview') jsonResponse(true, backupPreview($_POST));
+            $created = backupWithLock(fn() => backupCreateSelected($_POST));
         } catch (BackupLockException $e) {
             http_response_code(409);
             jsonResponse(false, null, $e->getMessage());
+        } catch (Throwable $e) {
+            jsonResponse(false, null, $e instanceof RuntimeException ? $e->getMessage() : t('backup.invalid'));
         }
         if (!$created['ok']) {
             jsonResponse(false, null, $created['message']);
         }
+
+        if ($action === 'backup-create-now') jsonResponse(true, $created, 'Backup created');
 
         // One-time download token. The file stays in the backup pool
         // after download (unlike the previous flow which deleted on
@@ -91,7 +114,7 @@ switch ($action) {
             'created' => time()
         ];
 
-        jsonResponse(true, ['token' => $token, 'filename' => $created['file'], 'warnings' => $created['warnings']], 'Backup created');
+        jsonResponse(true, ['token' => $token, 'filename' => $created['file'], 'size'=>$created['size'], 'warnings' => $created['warnings']], 'Backup created');
         break;
 
     case 'download-site-backup':
@@ -127,15 +150,16 @@ switch ($action) {
             jsonResponse(false, null, 'Download token expired.');
         }
 
-        $zipPath = BACKUP_PATH . $backupInfo['file'];
-        if (!is_file($zipPath)) {
+        require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
+        $zipPath = backupPoolPath($backupInfo['file']);
+        if (!$zipPath) {
             unset($_SESSION['backup_download']);
             http_response_code(404);
             jsonResponse(false, null, 'Backup file not found.');
         }
 
         // Consume the token (one-time use)
-        $downloadName = $_GET['filename'] ?? 'site-backup.zip';
+        $downloadName = editorialParseFilename($backupInfo['file']) ? $backupInfo['file'] : ($_GET['filename'] ?? 'site-backup.zip');
         $downloadName = preg_replace('/[^a-zA-Z0-9._-]/', '-', $downloadName);
         unset($_SESSION['backup_download']);
 
@@ -161,6 +185,7 @@ switch ($action) {
         readfile($zipPath);
         exit;
 
+    case 'backup-restore-preview':
     case 'restore-site-backup':
         if (!isAdmin()) {
             jsonResponse(false, null, 'Forbidden');
@@ -182,14 +207,12 @@ switch ($action) {
         // lets the admin restore an existing backup without uploading
         // it first). Both use the same archive checks.
         $poolFile = $_POST['pool_file'] ?? '';
+        $preview = $action === 'backup-restore-preview';
+        $review = $_SESSION['editorial_review'] ?? null;
+        unset($_SESSION['editorial_review']);
         if ($poolFile !== '') {
-            if (!backupIsPoolFilename($poolFile)) {
-                jsonResponse(false, null, 'Invalid backup filename');
-            }
-            $uploadedFile = BACKUP_PATH . $poolFile;
-            if (!is_file($uploadedFile)) {
-                jsonResponse(false, null, 'Backup not found in pool');
-            }
+            $uploadedFile = backupPoolPath($poolFile);
+            if (!$uploadedFile || isset($_FILES['backup_zip'])) jsonResponse(false, null, t('backup.invalid'));
         } else {
             // Validate upload
             if (!isset($_FILES['backup_zip']) || $_FILES['backup_zip']['error'] !== UPLOAD_ERR_OK) {
@@ -208,7 +231,7 @@ switch ($action) {
         }
 
         $mode = $_POST['restore_mode'] ?? '';
-        if (!in_array($mode, ['full', 'content'])) {
+        if ($preview ? $mode !== '' : !in_array($mode, ['full', 'content', 'editorial'], true)) {
             jsonResponse(false, null, 'Invalid restore mode.');
         }
         $maxSize = nibblyRestoreMaxBytes();
@@ -222,6 +245,34 @@ switch ($action) {
         if ($result !== true) {
             jsonResponse(false, null, 'Invalid or corrupted ZIP file.');
         }
+
+        if (backupHasEditorialMarker($zip) || $mode === 'editorial' || editorialParseFilename($poolFile)) {
+            try {
+                $strategy = $_POST['restore_strategy'] ?? 'additive';
+                editorialCheck(in_array($strategy,['additive','exact'],true));
+                $exact = $strategy === 'exact';
+                if ($exact && !$preview && ($_POST['confirm_exact'] ?? '') !== '1') throw new RuntimeException(t('backup.stale'));
+                $revision = null;
+                if (!$preview) {
+                    if ($mode !== 'editorial' || !$review || $review['expires'] < time()
+                        || $review['token'] !== ($_POST['confirmation'] ?? null)) throw new RuntimeException(t('backup.stale'));
+                    $revision = $review['revision'];
+                }
+                if (isset($_POST['include_media']) || isset($_POST['profile'])) throw new RuntimeException(t('backup.options'));
+                $data = backupWithLock(fn() => editorialRestore($zip, $uploadedFile, $revision, $poolFile, $exact));
+                if ($preview && !$data['conflicts'] && ($data['new'] || $data['changed'] || $data['remove'])) {
+                    $data['confirmation'] = bin2hex(random_bytes(32));
+                    $_SESSION['editorial_review'] = ['token'=>$data['confirmation'], 'expires'=>time()+300, 'revision'=>$data['revision']];
+                }
+                unset($data['revision']);
+            } catch (Throwable $error) {
+                $zip->close();
+                jsonResponse(false, null, $error instanceof RuntimeException ? $error->getMessage() : t('backup.invalid'));
+            }
+            $zip->close();
+            jsonResponse(true, $data, !$data['new'] && !$data['changed'] && !$data['remove'] && !$data['conflicts'] ? t('backup.same') : '');
+        }
+        if (isset($_POST['confirmation']) || isset($_POST['restore_strategy']) || isset($_POST['confirm_exact'])) jsonResponse(false, null, t('backup.stale'));
 
         // Collect all entries and run security checks
         $entries = [];
@@ -260,6 +311,10 @@ switch ($action) {
             jsonResponse(false, null, 'Not a valid nibbly backup. No content pages found.');
         }
 
+        if ($preview) {
+            $zip->close();
+            jsonResponse(true, ['profile'=>'full']);
+        }
         $siteRoot = realpath(NIBBLY_ADMIN_DIR . '/..');
         $selected = [];
         $directories = [];
@@ -355,27 +410,7 @@ switch ($action) {
     case 'backup-list':
         if (!isAdmin()) jsonResponse(false, null, 'Forbidden');
         require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
-        jsonResponse(true, ['backups' => backupListAll()]);
-        break;
-
-    case 'backup-create-now':
-        if (!isAdmin()) jsonResponse(false, null, 'Forbidden');
-        if (!validateCsrfToken()) {
-            http_response_code(403);
-            jsonResponse(false, null, 'Invalid CSRF token');
-        }
-        require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
-        // Tag as "manual" — won't be auto-evicted by storage budget.
-        try {
-            $created = backupWithLock(fn() => backupCreate('manual'));
-        } catch (BackupLockException $e) {
-            http_response_code(409);
-            jsonResponse(false, null, $e->getMessage());
-        }
-        if (!$created['ok']) {
-            jsonResponse(false, null, $created['message']);
-        }
-        jsonResponse(true, $created, 'Backup created');
+        jsonResponse(true, ['backups' => backupListAll(), 'editorial'=>editorialList()]);
         break;
 
     case 'backup-prune':
@@ -402,16 +437,15 @@ switch ($action) {
         }
         require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
         $file = $_POST['file'] ?? '';
-        if (!backupIsPoolFilename($file)) {
-            jsonResponse(false, null, 'Invalid backup filename');
+        try {
+            $deleted = backupWithLock(static function () use ($file) {
+                $path = backupPoolPath($file);
+                return $path && @unlink($path);
+            });
+        } catch (BackupLockException $error) {
+            jsonResponse(false, null, $error->getMessage());
         }
-        $path = BACKUP_PATH . $file;
-        if (!is_file($path)) {
-            jsonResponse(false, null, 'Backup not found');
-        }
-        if (!@unlink($path)) {
-            jsonResponse(false, null, 'Could not delete backup');
-        }
+        if (!$deleted) jsonResponse(false, null, 'Could not delete backup');
         jsonResponse(true, null, 'Backup deleted');
         break;
 
@@ -424,6 +458,16 @@ switch ($action) {
         require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
         $file = $_POST['file'] ?? '';
         $targetId = $_POST['target_id'] ?? '';
+        if (($_POST['profile'] ?? '') === 'editorial') {
+            try {
+                $results = backupWithLock(fn() => editorialUpload($file, $targetId !== '' ? $targetId : null));
+                $failed = array_filter($results,fn($r)=>!$r['ok']);
+                jsonResponse(!$failed, ['results'=>$results], $failed
+                    ? t('backup.remote_failed') . ' · ' . implode(', ',array_column($failed,'name')) : '');
+            } catch (Throwable $error) {
+                jsonResponse(false, null, t('backup.remote_failed'));
+            }
+        }
         if (!backupIsPoolFilename($file)) {
             jsonResponse(false, null, 'Invalid backup filename');
         }
@@ -663,6 +707,7 @@ switch ($action) {
         if (!is_array($tokenJson) || empty($tokenJson['access_token'])) {
             redirectHtml('Dropbox connection failed', 'Dropbox token exchange failed.');
         }
+        unset($target['settings']['grant_id']);
         $target['settings']['access_token'] = $tokenJson['access_token'];
         if (!empty($tokenJson['refresh_token'])) {
             $target['settings']['refresh_token'] = $tokenJson['refresh_token'];
@@ -725,6 +770,7 @@ switch ($action) {
         if ($targetIndex === null) redirectHtml('Dropbox connection failed', 'Dropbox target no longer exists.');
         $target = $config['remote_targets'][$targetIndex];
         $tokenJson = $exchangeJson['token'];
+        unset($target['settings']['grant_id']);
         $target['settings']['access_token'] = $tokenJson['access_token'];
         if (!empty($tokenJson['refresh_token'])) {
             $target['settings']['refresh_token'] = $tokenJson['refresh_token'];
@@ -881,6 +927,7 @@ switch ($action) {
         if ($targetIndex === null) redirectHtml("$label connection failed", "$label target no longer exists.");
         $target = $config['remote_targets'][$targetIndex];
         $tokenJson = $exchangeJson['token'];
+        unset($target['settings']['grant_id']);
         $target['settings']['access_token'] = $tokenJson['access_token'];
         if (!empty($tokenJson['refresh_token'])) {
             $target['settings']['refresh_token'] = $tokenJson['refresh_token'];
@@ -969,6 +1016,7 @@ switch ($action) {
         if (!is_array($tokenJson) || empty($tokenJson['access_token'])) {
             redirectHtml("$label connection failed", "$label token exchange failed.");
         }
+        unset($target['settings']['grant_id']);
         $target['settings']['access_token'] = $tokenJson['access_token'];
         if (!empty($tokenJson['refresh_token'])) {
             $target['settings']['refresh_token'] = $tokenJson['refresh_token'];
@@ -995,12 +1043,7 @@ switch ($action) {
         }
         require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
         $file = $_POST['file'] ?? '';
-        if (!backupIsPoolFilename($file)) {
-            jsonResponse(false, null, 'Invalid backup filename');
-        }
-        if (!is_file(BACKUP_PATH . $file)) {
-            jsonResponse(false, null, 'Backup not found');
-        }
+        if (!backupPoolPath($file)) jsonResponse(false, null, 'Backup not found');
         $token = bin2hex(random_bytes(32));
         $_SESSION['backup_download'] = [
             'token'   => $token,

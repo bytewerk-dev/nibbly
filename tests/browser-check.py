@@ -9,8 +9,9 @@ import json
 from support import ROOT, Site
 
 with tempfile.TemporaryDirectory(prefix="nibbly-browser-review-") as folder:
-    site = Site(folder).start()
     script = sys.argv[1] if len(sys.argv) > 1 else 'browser-check.js'
+    limits = {'upload_max_filesize':'32M','post_max_size':'34M'} if script == 'responsive-check.js' else None
+    site = Site(folder).start(ini=limits)
     if script in ('dashboard-feedback-check.js', 'notifications-browser-check.js'):
         (site.root / 'content/settings.json').write_text(json.dumps({
             'modules': {'ai': True}, 'email': {'method': 'smtp', 'smtpHost': 'smtp.example.invalid', 'recipientEmail': 'inbox@example.invalid'}
@@ -72,6 +73,10 @@ include __DIR__ . '/../includes/footer.php';
     try:
         environment = dict(os.environ, REVIEW_PASSWORD=site.password,
                            REVIEW_URL=f"http://127.0.0.1:{site.port}", REVIEW_SCREENSHOTS=str(screenshots))
+        if script == 'responsive-check.js':
+            subprocess.run(['php','cli/backup.php','--action=run','--tier=manual','--skip-remote'],
+                           cwd=site.root, check=True)
+            environment['REVIEW_ARCHIVE'] = str(next((site.root/'backups').glob('*.zip')))
         subprocess.run(["node", str(ROOT / "tests" / script)], env=environment, cwd=ROOT, check=True, timeout=120)
     finally:
         print("Screenshots:", screenshots)

@@ -43,7 +43,7 @@ if (!file_exists($projectRoot . '/route.php')) {
 $opts = [];
 for ($i = 1; $i < count($argv); $i++) {
     $a = $argv[$i];
-    if (preg_match('/^--([a-z-]+)=(.+)$/', $a, $m)) {
+    if (preg_match('/^--([a-z-]+)=(.*)$/', $a, $m)) {
         $opts[$m[1]] = $m[2];
     } elseif (preg_match('/^--([a-z-]+)$/', $a, $m)) {
         $opts[$m[1]] = true;
@@ -68,6 +68,9 @@ Actions:
             Upload an existing backup file to enabled remote targets.
 
 Options:
+  --profile=full|editorial  Select a pool. An unqualified cron run checks both
+                    schedules, full first. Use --tier=manual for an editorial run.
+  --include-media=true|false  Manual editorial backups only (default true).
   --tier=TIER       Force a specific tier (daily|weekly|monthly|yearly|manual)
                     instead of letting backupTierFor() pick. For run only.
   --skip-remote     Create/prune locally without uploading remote targets.
@@ -117,11 +120,27 @@ function fmtSize($bytes) {
 
 // ── Actions ───────────────────────────────────────────────────────────
 
+try {
+    $selection = ['profile'=>$opts['profile'] ?? 'full'];
+    if (isset($opts['include-media'])) {
+        if (!is_string($opts['include-media']) || $action !== 'run') throw new InvalidArgumentException();
+        $selection['include_media'] = $opts['include-media'];
+    }
+    [$profile] = backupOptions($selection);
+    $editorial = $profile === 'editorial';
+    if ($editorial && $action === 'run' && ($opts['tier'] ?? '') !== 'manual') {
+        throw new InvalidArgumentException();
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR,"Invalid profile or options. Use --help.\n");
+    exit(2);
+}
+try {
 switch ($action) {
     case 'run':
         $tier = $opts['tier'] ?? null;
         $config = backupConfig();
-        if (!$config['enabled'] && !isset($opts['tier'])) {
+        if (!$config['enabled'] && !isset($opts['tier']) && (isset($opts['profile']) || !editorialConfig()['enabled'])) {
             // Allow manual --tier override even when scheduled backups are off.
             fwrite(STDERR, "Backups are disabled in settings. Enable via dashboard or use --tier=manual to force one run.\n");
             exit(0);
@@ -129,12 +148,14 @@ switch ($action) {
 
         try {
             $skipRemote = !empty($GLOBALS['opts']['skip-remote']);
-            $result = backupWithLock(function() use ($tier, $skipRemote) {
+            $result = backupWithLock(function() use ($tier, $skipRemote, $selection, $editorial, $opts) {
                 $started = time();
                 if (!($GLOBALS['quiet'] ?? false)) {
                     echo "[" . date('c', $started) . "] Backup run starting (tier="
                         . ($tier ?? 'auto') . ")...\n";
                 }
+                if ($editorial) return ['created'=>backupCreateSelected($selection)];
+                if ($tier === null && !isset($opts['profile'])) return backupScheduledRun($started, !$skipRemote);
                 return backupRun($started, $tier, !$skipRemote);
             });
         } catch (BackupLockException $e) {
@@ -142,6 +163,15 @@ switch ($action) {
             exit(3);
         }
 
+        $exit = 0;
+        if (isset($result['editorial'])) {
+            echo "Editorial: " . $result['editorial']['message'] . "\n";
+            if (!$result['editorial']['ok']) $exit = 1;
+        }
+        if (!isset($result['created'])) {
+            if (!$result) echo "No backup due.\n";
+            exit($exit);
+        }
         $created = $result['created'];
         if ($created['ok']) {
             echo "Created: {$created['file']} (" . fmtSize($created['size']) . ", tier={$created['tier']})\n";
@@ -158,25 +188,29 @@ switch ($action) {
                     echo "  - {$remote['name']}: " . ($remote['ok'] ? 'ok' : 'failed') . " ({$remote['message']})\n";
                 }
             }
-            $status = backupStatus();
+            $status = $editorial ? editorialStatus() : backupStatus();
             echo "Total stored: {$status['count']} backups, " . fmtSize($status['total_bytes']) . "\n";
-            exit(0);
+            exit($exit);
         } else {
             fwrite(STDERR, "Backup failed: " . $created['message'] . "\n");
             exit(1);
         }
 
     case 'prune':
-        $deleted = backupWithLock(fn() => backupPrune());
+        $deleted = backupWithLock(fn() => backupPrune($profile));
         echo "Pruned: " . count($deleted) . " backup(s)\n";
         if (!$quiet) {
             foreach ($deleted as $f) echo "  - $f\n";
         }
-        $status = backupStatus();
+        $status = $editorial ? editorialStatus() : backupStatus();
         echo "Remaining: {$status['count']} backups, " . fmtSize($status['total_bytes']) . "\n";
         exit(0);
 
     case 'status':
+        if ($editorial) {
+            echo json_encode(editorialStatus(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+            exit(0);
+        }
         $s = backupStatus();
         echo "Scheduled backups: " . ($s['enabled'] ? 'enabled' : 'disabled') . "\n";
         echo "Retention:\n";
@@ -201,7 +235,7 @@ switch ($action) {
         exit(0);
 
     case 'list':
-        $list = backupListAll();
+        $list = $editorial ? editorialList() : backupListAll();
         if (empty($list)) {
             echo "No backups found.\n";
             exit(0);
@@ -218,19 +252,17 @@ switch ($action) {
 
     case 'upload-remote':
         $file = $opts['file'] ?? '';
-        if (!backupIsPoolFilename($file)) {
+        if ($editorial) {
+            if (!editorialParseFilename($file) || !backupPoolPath($file)) exit(2);
+            $results = backupWithLock(fn() => editorialUpload($file, $opts['target'] ?? null));
+        } elseif (!backupIsPoolFilename($file)) {
             fwrite(STDERR, "Invalid or missing --file value.\n");
             exit(2);
-        }
-        if (!is_file(BACKUP_PATH . $file)) {
+        } elseif (!is_file(BACKUP_PATH . $file)) {
             fwrite(STDERR, "Backup file not found: $file\n");
             exit(1);
-        }
-        try {
+        } else {
             $results = backupWithLock(fn() => backupUploadRemoteTargets($file, $opts['target'] ?? null));
-        } catch (BackupLockException $e) {
-            fwrite(STDERR, $e->getMessage() . "\n");
-            exit(3);
         }
         $failed = 0;
         foreach ($results as $remote) {
@@ -242,4 +274,11 @@ switch ($action) {
     default:
         fwrite(STDERR, "Unknown action: $action (try --help)\n");
         exit(2);
+}
+} catch (BackupLockException $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
+    exit(3);
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
+    exit(1);
 }
