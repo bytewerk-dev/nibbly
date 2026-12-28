@@ -75,6 +75,9 @@ php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
 
 The `router.php` handles clean URLs, language routing, and news post URLs without requiring Apache.
 
+Keep [Local Dev Login](#local-dev-login) available for local demos and development.
+For a fresh copy, follow [Setup & First Run](#setup--first-run).
+
 For routing changes, login destinations, new handler directories and uploads,
 follow [Routing and deployment verification](ROUTING.md). The development server
 does not execute `.htaccess` or Apache's directory handling. Test both slash
@@ -1611,7 +1614,7 @@ When Nibbly runs on the editor's own machine, the library offers three more acti
 behind their own separator after "Properties": reveal the file in Finder / Explorer / the file
 manager, open it with the default application, and copy its absolute local path.
 `includes/media-local-tools.php` decides: `nibblyLocalToolsEnabled()` requires
-`NIBBLY_LOCAL_TOOLS` not to be `false` (default `true` in `admin/config.php`) and a request from
+`NIBBLY_LOCAL_TOOLS` to be `true` or undefined and a request from
 a loopback address to a loopback host, the same check as the dev login, so the actions never
 appear on a web host. `nibblyLocalToolsInfo()` (`{platform, commands}` or null) is returned by
 `list-media` as `localTools`; `commands` is false when PHP may not run `exec()`, and then only
@@ -2188,21 +2191,31 @@ only while the target section is visible.
 
 ### Local Dev Login
 
-Nibbly supports a guarded development login for local work:
+Keep `admin` / `dev` available on local development, demo and test installations.
+Disable it only at the user's explicit request or in an isolated automated
+authentication test that requires it. Keep test-specific settings confined to
+that test's disposable copy.
+
+The setup wizard enables the shortcut in `admin/config.php`.
 
 ```php
 define('NIBBLY_DEV_LOGIN', true);
 ```
 
-When enabled, existing admin users can log in with password `dev` only if both
-the request host and remote address are loopback (`localhost`, `127.0.0.1`, or
-`::1`). The bypass is ignored on non-local hosts even if the flag is accidentally
-left enabled. Set `NIBBLY_DEV_LOGIN` to `false` to disable it locally too. Older
-local configs without the constant use the same loopback-only behavior.
+The separate `admin/config.example.php` template sets the flag to `false`.
+If you use that template for a local copy, set the flag to `true` in the
+copy's `admin/config.php`. Older configurations without the constant already
+allow the local shortcut. Keep it disabled in production.
 
-`NIBBLY_LOCAL_TOOLS` (default `true`) follows the same rule for the media library's local tools
-(reveal in Finder/Explorer, open with the default application, copy the local path); see
-"Local Tools in the Media Library".
+Both the request host and the client address must be loopback addresses
+(for example `localhost`, `127.0.0.1` or `::1`). Preserve both checks. The login
+form prefills `admin` / `dev` when the shortcut is available. The regular account
+password still works. When handing over a local demo, verify that signing in
+with the shortcut reaches the dashboard.
+
+The media library's `NIBBLY_LOCAL_TOOLS` flag is independent. It uses the same
+loopback checks and defaults to `true` when absent. Setup enables it and the
+example configuration disables it.
 
 ### Breadcrumbs
 
@@ -2306,21 +2319,19 @@ See `cli/README.md` for full options (`--dry-run`, `--json-only`, `--no-css`, `-
 
 ## Setup & First Run
 
-When converting an HTML page to Nibbly or setting up a fresh installation, the setup wizard at `/admin/setup.php` creates the initial configuration. **After setup completes, report the credentials back to the user:**
+The setup wizard at `/admin/setup.php` creates the initial configuration.
+The regular admin account requires a strong password even when
+[Local Dev Login](#local-dev-login) is enabled.
 
 1. Run the setup wizard (visit `/admin/setup.php` in the browser or via the dev server)
 2. Choose a username (default: `admin`)
 3. Generate a strong, unique password using `crypto.getRandomValues()` or equivalent
-4. Complete the setup form
-5. **Always report back** the username and generated password so the user can log in:
-   ```
-   Admin login credentials:
-   URL:      http://localhost:3000/admin/
-   Username: admin
-   Password: <the generated password>
-   ```
+4. Complete the setup form. On local copies, keep the development login enabled.
+5. Report the actual login URL, username and generated password to the user.
+   For a local demo, also mention the separate `admin` / `dev` shortcut.
 
-Never use weak or predictable passwords. The setup wizard enforces: 8+ characters, uppercase, lowercase, digit, and special character.
+Never set the account password to `dev`. Setup requires at least eight characters
+including an uppercase letter, a lowercase letter, a digit and a special character.
 
 ## Publication and recovery
 

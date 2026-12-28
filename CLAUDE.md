@@ -14,6 +14,9 @@ The canonical, tool-neutral agent guide is [`AI-AGENT-GUIDE.md`](AI-AGENT-GUIDE.
   the styling.
 - For Nibbly core development, core files may be edited when the user explicitly asks for admin UI, API, CLI, backup, routing, setup, editor, or shared behavior changes.
 - JSON is the source of truth for editable content.
+- Keep [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login) enabled for local
+  development, demos and test copies. The `admin` / `dev` shortcut is separate
+  from the strong admin password you generate and report after setup.
 - Use `$basePath` for asset and link paths.
 - Set `$contentPage` before including `includes/header.php`.
 - Compare original and converted screenshots section by section before calling

@@ -83,7 +83,15 @@ See `AI-AGENT-GUIDE.md` for examples and exact helper APIs.
 php -S localhost:3000 router.php
 ```
 
-If setup runs for a fresh test copy, use a strong generated admin password and report the credentials to the user.
+Keep `NIBBLY_DEV_LOGIN` enabled on local development, demo and test installations
+so `admin` / `dev` works on localhost. Disable it only at the user's explicit
+request or in an isolated automated authentication test that requires it.
+Preserve both loopback checks. Never enable the shortcut on a live site.
+
+For fresh setup, generate a strong, unique admin password and report the actual
+login URL, username and generated password to the user. The local shortcut works
+independently of that password. Never set the account password to `dev`.
+See [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login).
 
 ## GitHub Workflow
 

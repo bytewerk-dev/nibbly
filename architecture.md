@@ -1240,6 +1240,11 @@ development login and the end of PHP's upstream security support.
 
 ### Authentication
 
+- [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login) is independent of the stored admin password.
+  `includes/session-helper.php` checks the request host and client address for loopback
+  at login and when validating a development session. The shortcut requires
+  `NIBBLY_DEV_LOGIN` to be `true` or undefined. Setup enables it and the example
+  configuration disables it.
 - bcrypt password hashing (`password_hash` / `password_verify`)
 - IP-based brute force protection (file-backed rate limiting)
 - CSRF tokens on all POST requests

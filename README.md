@@ -62,7 +62,13 @@ For large image uploads raise the CLI limits (the default `upload_max_filesize` 
 php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
 ```
 
-That's it. Your site is running.
+For local development, open [the admin login](http://localhost:3000/admin/).
+After setup, the form prefills `admin` / `dev` when both the host and the client
+address are local loopback addresses. Keep the strong admin password you chose
+during setup. It also works independently of this shortcut.
+
+If you started from `admin/config.example.php`, set `NIBBLY_DEV_LOGIN` to `true`
+in your local `admin/config.php` to enable the shortcut. Keep it disabled in production.
 
 Before uploading or upgrading a site, follow
 [Routing and deployment verification](ROUTING.md). Local PHP routing and Apache
