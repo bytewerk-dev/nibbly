@@ -11,6 +11,25 @@
   <div><dt>Löschen</dt><dd><?php echo $hb->ui('Eintrag entfernen'); ?> im aufgeklappten Eintrag. Die Seite selbst bleibt dabei erhalten.</dd></div>
 </dl>
 
+<h3>Ein Mega-Menü bearbeiten</h3>
+<div class="hb-prose">
+  <p>Bei einem Mega-Menü öffnet ein Hauptpunkt mehrere Gruppen von Links. Im Beispiel enthält der Hauptpunkt <b>Wissen</b> die beiden Spalten <b>Anleitungen</b> und <b>Materialien</b>.</p>
+  <p>Ist für deine Website eine visuelle Vorschau eingerichtet, klicke im Dashboard beim gewünschten Menü auf <b>Visuell bearbeiten</b>. Auf der Website kannst du auch das Symbol <b>Menü bearbeiten</b> neben <b>+ Neu</b> nutzen, sofern es in der Leiste eingeblendet ist.</p>
+</div>
+<?php echo $hb->shot('mega-overview.webp', 'Zweispaltiges Mega-Menü im Dashboard mit markierter Schaltfläche „Visuell bearbeiten“'); ?>
+<div class="hb-prose">
+  <p>Wähle einen Hauptpunkt und klicke in der Vorschau auf den Link, den du ändern möchtest. Mit <b>Struktur</b> blendest du die Liste der Spalten, Gruppen und Einträge ein oder aus. Ziehe einen Eintrag an die neue Stelle oder wähle im Bearbeitungsdialog <b>Verschieben</b>.</p>
+</div>
+<?php echo $hb->shot('mega-visual.webp', 'Menüstruktur links und gerenderte Navigation rechts mit dem Eintrag „Erste Schritte“', '<b>Desktop</b> und <b>Smartphone</b> zeigen, wie sich das Menü bei unterschiedlichen Bildschirmbreiten anordnet.'); ?>
+<div class="hb-prose">
+  <p>Um etwa „Erste Schritte“ in „Schnellstart“ umzubenennen, ändere nur die <b>Beschriftung</b>. Das Linkziel bleibt erhalten. Bei einer vorhandenen Seite übernimmt eine leere Beschriftung den Seitentitel. Die <b>Unterzeile</b> ergänzt den Link um eine kurze Erklärung, sofern das Layout sie anzeigt.</p>
+</div>
+<?php echo $hb->shot('mega-entry.webp', 'Bearbeitungsdialog für „Erste Schritte“ mit Linkziel, Beschriftung, Unterzeile und Sichtbarkeit'); ?>
+<div class="hb-prose">
+  <p>Mit <b>Übernehmen</b> kehrst du zur Vorschau zurück. Prüfe die Änderung und klicke auf <b>Änderungen speichern</b>. Beim ersten Speichern eines erkannten Menüs siehst du im Dialog <b>Menü übernehmen</b> noch einmal die Änderungen. Bestätige mit <b>Speichern</b>. Die ursprüngliche Vorlage bleibt erhalten.</p>
+</div>
+<?php echo $hb->note('Gemeinsam verwendete Gruppen', 'Änderungen an einer solchen Gruppe erscheinen überall, wo sie eingebunden ist. Soll sich nur eine Stelle ändern, öffne zuerst die Gruppe und wähle „Unabhängige Kopie erstellen“.'); ?>
+
 <h3>Footer</h3>
 <div class="hb-prose">
   <p>Unter den Menüs stehen die Felder des Footers: Texte, Links, Linkgruppen, Logo und Kontaktangaben wie Telefon, E-Mail und Adresse. Was hier steht, erscheint auf allen Seiten.</p>

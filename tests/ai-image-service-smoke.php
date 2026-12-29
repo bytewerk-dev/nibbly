@@ -25,6 +25,56 @@ define('SITE_LANG_DEFAULT', 'en');
 $_SESSION = ['admin_role' => 'admin', 'admin_user_id' => 'u_admin', 'admin_username' => 'admin'];
 require_once $site . '/includes/ai/ai-helper.php';
 
+// ---- Site image styles: settings, shortcut parsing, reference order and local output processing ----
+imgSame([], nibblyAiDefaults()['imageStyles'], 'the core has no site style');
+mkdir($site . '/assets/images', 0755, true);
+foreach (['subject', 'style'] as $name) copy($root . '/assets/images/placeholder-image.webp', $site . '/assets/images/' . $name . '.webp');
+$ink = ['id' => 'black-ink', 'name' => 'Black Ink', 'instructions' => 'Short pen strokes.', 'references' => ['/assets/images/style.webp']];
+$styles = nibblyAiNormalizeImageStyles([$ink, array_replace($ink, ['id' => 'watercolour'])]);
+imgSame([], nibblyAiImageStyleRequest('name@black-ink.com or @other', $styles), 'email addresses and unknown shortcuts are not styles');
+$selected = nibblyAiImageStyleRequest('@Black-Ink A bicycle', $styles);
+imgSame($selected, nibblyAiImageStyleRequest('A bicycle', $styles, 'black-ink'), 'shortcut and picker agree');
+foreach ([
+    fn() => nibblyAiImageStyleRequest('A bicycle', $styles, 'missing'),
+    fn() => nibblyAiImageStyleRequest('@watercolour A bicycle', $styles, 'black-ink'),
+    fn() => nibblyAiImageStyleRequest('@black-ink', $styles),
+    fn() => nibblyAiNormalizeImageStyles([$ink, $ink]),
+    fn() => nibblyAiNormalizeImageStyles([array_replace($ink, ['references' => ['https://example.invalid/a.png']])]),
+    fn() => nibblyAiNormalizeImageStyles([array_replace($ink, ['references' => ['/assets/images/../../admin/config.php']])]),
+] as $reject) {
+    try {
+        $reject();
+        imgAssert(false, 'invalid image style request must be rejected');
+    } catch (RuntimeException $expected) {}
+}
+$opts = ['referenceMediaPath' => '/assets/images/subject.webp'];
+$body = nibblyAiApplyImageStyle($selected, ['adapter' => 'openrouter-chat'], $opts);
+imgAssert(str_starts_with($body, 'A bicycle') && substr_count($body, $ink['instructions']) === 1, 'style instructions and subject are sent once');
+imgSame(['subject.webp', 'style.webp'], array_map('basename', nibblyAiCollectReferenceImagePaths($opts)), 'subject comes first');
+// A mixed upload/library edit must keep the original first and style references last.
+$edit = ['referenceMediaPaths' => ['/assets/images/subject.webp'], 'referenceOrder' => 'mf',
+    'referenceImagePaths' => [$root . '/assets/images/placeholder-image.webp'], 'maskPath' => 'selection.png', 'outputFormat' => 'png'];
+$maskedStyle = $selected;
+$maskedStyle['style']['transparent'] = $maskedStyle['style']['webp'] = $maskedStyle['style']['trim'] = true;
+$styledPrompt = nibblyAiApplyImageStyle($maskedStyle, ['adapter' => 'drawthings', 'spec' => ['references' => ['max' => 4]]], $edit);
+imgSame(['subject.webp', 'placeholder-image.webp', 'style.webp'], array_map('basename', nibblyAiImageRequestPaths($edit, 'drawthings')), 'masked canvas, upload, style');
+imgAssert(!str_contains($styledPrompt, 'transparent background') && str_contains($styledPrompt, $ink['instructions']) && $edit['outputFormat'] === 'png', 'masked edits preserve the original canvas and style instructions');
+if (function_exists('imagewebp')) {
+    $fixture = imagecreatetruecolor(21, 21);
+    imagefill($fixture, 0, 0, 0xffffff);
+    imagerectangle($fixture, 4, 4, 15, 15, 0);
+    ob_start();
+    imagepng($fixture);
+    $bytes = ob_get_clean();
+    $rendered = nibblyAiStyleOutput($bytes, ['transparent' => true, 'trim' => false, 'webp' => true], 'webp', 95);
+    $decoded = imagecreatefromstring($rendered);
+    imgSame(127, imagecolorat($decoded, 0, 0) >> 24, 'a solid white matte is removed');
+    imgSame(0, imagecolorat($decoded, 9, 9) >> 24, 'enclosed white stays opaque');
+    $cropped = nibblyAiStyleOutput($rendered, ['transparent' => true, 'trim' => true, 'webp' => true], 'webp', 95);
+    imgSame([12, 12, IMAGETYPE_WEBP], array_slice(getimagesizefromstring($cropped), 0, 3), 'transparent edges are trimmed');
+}
+
+
 // ---- Registry --------------------------------------------------------------------------------------------------------------------
 imgSame('blaue-espressotasse', nibblyAiCleanFilenameSuggestion('`Blaue Espressotasse.webp`'), 'drop formatting and extension');
 imgSame('gruener-bergsee', nibblyAiCleanFilenameSuggestion('Grüner_Bergsee'), 'normalize umlauts');

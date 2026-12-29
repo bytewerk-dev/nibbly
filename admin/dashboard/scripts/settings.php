@@ -2215,6 +2215,7 @@
             try {
                 var formData = new FormData();
                 formData.append('action', 'ai-generate-image');
+                formData.append('imageStyle', aiStyles.id());
                 formData.append('prompt', prompt);
                 formData.append('imageService', aiImageServiceId());
                 formData.append('model', picker?.value ?? document.getElementById('aiImageModel')?.value ?? '');
@@ -2380,6 +2381,7 @@
                 if (promptField) {
                     promptField.value = promptButton.dataset.aiHistoryPrompt || '';
                     updateAiFilenameButton();
+                    aiStyles.readPrompt(true);
                     promptField.focus();
                 }
             }
@@ -2463,7 +2465,7 @@
 	    function addAiImageReferenceFiles(files) {
 	        if (!aiImageReference.multiple && files.length) aiImageReferences = [];
 	        files.forEach(function(file) {
-	            if (!file || aiImageReferences.length >= aiImageReferenceLimit()) return;
+	            if (!file || aiImageReferences.length + aiStyles.refs() >= aiImageReferenceLimit()) return;
 	            aiImageReferences.push({
 	                type: 'file',
 	                file: file,
@@ -2476,7 +2478,7 @@
 	    function addAiImageReferenceMedia(paths) {
 	        if (!aiImageReference.multiple && paths[0]) aiImageReferences = [];
 	        paths.forEach(function(path) {
-	            if (!path || aiImageReferences.length >= aiImageReferenceLimit()) return;
+	            if (!path || aiImageReferences.length + aiStyles.refs() >= aiImageReferenceLimit()) return;
 	            path = String(path);
 	            var duplicate = aiImageReferences.some(function(item) {
 	                return item.type === 'media' && item.path === path;
@@ -2503,12 +2505,13 @@
 	        var count = aiImageReferences.length;
 	        var drawThings = aiImageServiceId() === 'drawthings';
 	        aiMask?.setSource();
+	        var total = count + aiStyles.refs();
 	        if (currentAiSettings && (aiImageServiceId() === 'kie' || (aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie'))) {
 	            updateAiImageModelControl(currentAiSettings);
 	        }
 	        if (label) {
-	            label.textContent = count
-	                ? (drawThings && aiImageReferenceLimit() === 1 ? t('ai.image_reference') : t('ai.image_reference_count', { count: count, max: aiImageReferenceLimit() }))
+	            label.textContent = total
+	                ? (drawThings && aiImageReferenceLimit() === 1 ? t('ai.image_reference') : t('ai.image_reference_count', { count: total, max: aiImageReferenceLimit() }))
 	                : t('ai.image_reference_none');
 	        }
 	        if (clear) clear.hidden = count === 0;
@@ -2927,7 +2930,8 @@
 
     document.getElementById('aiImproveImagePrompt')?.addEventListener('click', async function() {
         var promptEl = document.getElementById('aiImagePrompt');
-        var prompt = promptEl.value.trim();
+        var parts = aiStyles.separate(promptEl.value);
+        var prompt = parts.subject;
         if (!prompt || aiImageBusy) return;
         var btn = this;
         setAiImageBusy(true, btn, 'ai.improving_prompt');
@@ -2940,7 +2944,8 @@
             var response = await fetch('api.php', { method: 'POST', body: formData });
             var result = await response.json();
             if (!result.success) throw new Error(result.message);
-            promptEl.value = String(result.data.text || '').trim();
+            promptEl.value = (parts.id ? '@' + parts.id + ' ' : '') + String(result.data.text || '').trim();
+            aiStyles.readPrompt();
             updateAiUsage(result.data.limits);
         } catch (error) {
             showToast(error.message, 'error');

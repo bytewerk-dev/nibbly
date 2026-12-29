@@ -1206,8 +1206,8 @@
 
         if (!href || href === '#' || href.startsWith('#') || href.startsWith('javascript:')) return;
 
-        // Don't block admin bar buttons (they have their own logic)
-        if (link.closest('.admin-bar')) return;
+        // Toolbar dialogs keep the current page open. Real navigation still needs the leave prompt.
+        if (link.closest('.admin-bar') || link.matches('#admin-bar a[aria-haspopup="dialog"]')) return;
         // Don't block editor modal links
         if (link.closest('.editor-modal')) return;
         // Don't block footer editable fields (handled by footer editor)
@@ -2975,6 +2975,37 @@
         overlay.addEventListener('focusout', hideIfInactive);
     }
 
+    // A preceding float can push the media down without moving its zero-height
+    // section. Both the toolbar and the add button follow the actual block.
+    function alignFloatedSection(wrapper) {
+        const block = wrapper.firstElementChild;
+        const style = block && !block.classList.contains('editable-overlay') ? getComputedStyle(block) : null;
+        const floated = !!style && style.float !== 'none' && wrapper.offsetHeight < block.offsetHeight;
+        if (!floated && !wrapper.classList.contains('editable-section-floated')) return;
+        wrapper.classList.toggle('editable-section-floated', floated);
+        wrapper.classList.toggle('editable-section-floated-left', floated && style.float === 'left');
+        // Clearance, unlike the block's own top margin, means another float is
+        // above us. Give the bar room there without clearing the following text.
+        const stacked = floated && block.hasAttribute('data-news-block') && block.offsetTop > parseFloat(style.marginTop) + 1;
+        wrapper.classList.toggle('editable-section-stacked', stacked);
+        if (stacked) {
+            const bar = wrapper.querySelector(':scope > .nibbly-editor-section-overlay');
+            wrapper.style.setProperty('--floated-bar-height', bar.offsetHeight + 'px');
+        } else {
+            wrapper.style.removeProperty('--floated-bar-height');
+        }
+        if (floated) {
+            const top = block.offsetTop;
+            wrapper.style.setProperty('--floated-block-top', top + 'px');
+            wrapper.style.setProperty('--floated-block-bottom', (top + block.offsetHeight) + 'px');
+            wrapper.style.setProperty('--floated-block-center', (block.offsetLeft + block.offsetWidth / 2) + 'px');
+        } else {
+            wrapper.style.removeProperty('--floated-block-top');
+            wrapper.style.removeProperty('--floated-block-bottom');
+            wrapper.style.removeProperty('--floated-block-center');
+        }
+    }
+
     function attachEditHandlers() {
         for (const add of document.querySelectorAll('[data-add-first-section]')) {
             add.onclick = () => openAddModal(-1, add.closest('[data-content-page]').dataset.contentPage);
@@ -3019,18 +3050,10 @@
             wrapper.appendChild(overlay);
             keepOverlayOpenWhileCrossing(wrapper, overlay);
 
-            // Section holding only a floated figure (image block "half" in running text): the wrapper has no
-            // height, so its bar would sit exactly on the bar of the following text block and be covered by it.
-            // The class moves the bar to the left edge (css .editable-section-floated); checked again on every
-            // hover, since whether the figure floats depends on the viewport width.
-            const markFloated = () => {
-                const block = wrapper.firstElementChild;
-                const floated = !!block && !block.classList.contains('editable-overlay')
-                    && getComputedStyle(block).float !== 'none' && wrapper.offsetHeight < block.offsetHeight;
-                wrapper.classList.toggle('editable-section-floated', floated);
-            };
+            const markFloated = () => alignFloatedSection(wrapper);
             markFloated();
             wrapper.addEventListener('mouseenter', markFloated);
+            if (type === 'image' || type === 'gallery') wrapper.addEventListener('focusin', markFloated);
 
             // Apply hidden state
             if (isHidden) {
@@ -7871,14 +7894,35 @@
         return document.querySelector(`.editable-content-area[data-content-page="${CSS.escape(pageBlockPage || '')}"]`);
     }
 
+    let pageFloatObserver;
+
     // Image and gallery sections carry the hooks of post blocks (includes/block-renderers): same in-place editing
     function enablePageBlockEditing() {
+        pageFloatObserver?.disconnect();
+        pageFloatObserver = null;
         const area = pageBlockArea();
-        if (area) enableNewsBlockEditing(area, true);
+        if (!area) return;
+        enableNewsBlockEditing(area, true);
+
+        // Lazy images and text reflow in earlier sections can change the offset
+        // while the pointer stays on the same gallery.
+        const media = area.querySelectorAll('.editable-section:is([data-section-type="image"], [data-section-type="gallery"])');
+        if (!media.length || typeof ResizeObserver === 'undefined') return;
+        // Reserving toolbar space can resize a neighbouring section. Write
+        // outside the observer callback and ignore frames from a previous edit.
+        pageFloatObserver = new ResizeObserver((entries, observer) => {
+            requestAnimationFrame(() => {
+                if (observer === pageFloatObserver) media.forEach(alignFloatedSection);
+            });
+        });
+        area.querySelectorAll('.editable-section, .editable-section > [data-news-block], .nibbly-editor-section-overlay')
+            .forEach(el => pageFloatObserver.observe(el, { box: 'border-box' }));
     }
 
     function disablePageBlockEditing() {
         const area = pageBlockArea();
+        pageFloatObserver?.disconnect();
+        pageFloatObserver = null;
         if (area) disableNewsBlockEditing(area);
     }
 

@@ -1234,39 +1234,6 @@ body.edit-mode-active .news-post-page__photo-credit--empty {
         clear: none;
     }
 
-    /* Reduced image widths float inside a post; "half" is 45 % of the column */
-    .news-post-page__content .block-image--half,
-    .news-post-page__content .block-image--medium,
-    .news-post-page__content .block-image--small {
-        float: right;
-        clear: right;
-        margin: 0.35em 0 1.25em 1.75em;
-    }
-
-    .news-post-page__content .block-image--half {
-        max-width: 45%;
-    }
-
-    .news-post-page__content .block-image--medium {
-        max-width: 24rem;
-    }
-
-    .news-post-page__content .block-image--small {
-        max-width: 14rem;
-    }
-
-    .news-post-page__content .block-image--left {
-        float: left;
-        clear: left;
-        margin: 0.35em 1.75em 1.25em 0;
-    }
-
-    .news-post-page__content .block-image--center {
-        float: none;
-        clear: both;
-        margin: var(--spacing-md) auto;
-    }
-
     /* Gallery "column": a right-hand image column the text flows around */
     .news-post-page__content .block-gallery--column {
         float: right;

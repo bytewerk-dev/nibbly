@@ -1413,7 +1413,9 @@ switch ($action) {
             if (!in_array($quality, ['auto', 'low', 'medium', 'high'], true)) {
                 $quality = 'auto';
             }
-            $prompt = nibblyCopilotBuildImagePrompt($context, $field, substr($instruction, 0, 1800), $imageMode);
+            $styleRequest = nibblyAiImageStyleRequest($instruction, $settings['imageStyles']);
+            $prompt = nibblyCopilotBuildImagePrompt($context, $field, substr($styleRequest['subject'] ?? $instruction, 0, 1800), $imageMode);
+            if ($styleRequest) $styleRequest['subject'] = $prompt;
             $job = nibblyAiCreateImageJob('copilot', [
                 'contentPage' => $contentPage,
                 'fieldRef' => $field['id'],
@@ -1421,6 +1423,7 @@ switch ($action) {
                 'prompt' => $prompt,
                 'imageMode' => $imageMode,
                 'options' => [
+                    '_styleRequest' => $styleRequest,
                     'size' => $size,
                     'aspectRatio' => 'auto',
                     'imageScale' => $_POST['imageScale'] ?? 2048,
@@ -1837,6 +1840,7 @@ PROMPT
                 'requireGrpc' => !empty($_POST['requireGrpc']),
                 'referenceOrder' => (string)($_POST['referenceOrder'] ?? ''),
                 'changeStrength' => nibblyAiClampInt($_POST['changeStrength'] ?? 60, 10, 100),
+                'imageStyle' => (string)($_POST['imageStyle'] ?? ''),
                 'size' => $_POST['size'] ?? '1024x1024',
                 'aspectRatio' => $_POST['aspectRatio'] ?? 'auto',
                 'imageScale' => $_POST['imageScale'] ?? 2048,

@@ -32,6 +32,53 @@ async function editMode(page, url) {
     await page.waitForFunction(() => document.body.classList.contains('edit-mode-active'));
 }
 
+async function checkFloatingGalleries(page) {
+    await editMode(page, '/floats/');
+    // A page theme can float gallery columns like the default post template does.
+    await page.addStyleTag({ content: `
+        @media (min-width: 40rem) {
+            .editable-section > .block-gallery--column {
+                float: left;
+                clear: left;
+                width: 33%;
+                min-height: 260px;
+                margin: 0 1rem 0 0;
+            }
+        }
+        @media (min-width: 40rem) and (max-width: 60rem) {
+            .editable-section > .block-gallery--column { float: right; clear: right; margin: 0 0 0 1rem; }
+            .editable-section > .nibbly-editor-section-overlay { max-width: 210px; flex-wrap: wrap; }
+        }` });
+    const galleries = page.locator('.editable-section > .block-gallery--column');
+    const second = page.locator('[data-section-id="g2"]');
+    const aligned = () => page.waitForFunction(() => {
+        const [first, next] = document.querySelectorAll('.editable-section > .block-gallery--column');
+        const section = next.parentElement;
+        const media = next.getBoundingClientRect();
+        const bar = section.querySelector('.nibbly-editor-section-overlay').getBoundingClientRect();
+        const add = section.querySelector('.section-add-buttons').getBoundingClientRect();
+        const edge = getComputedStyle(next).float;
+        return media.top > section.getBoundingClientRect().top + 100
+            && Math.abs(bar[edge] - media[edge]) <= 1
+            && bar.top >= first.getBoundingClientRect().bottom - 1
+            && Math.abs(bar.bottom - media.top - 2) <= 1
+            && Math.abs(add.top - media.bottom + 2) <= 1
+            && Math.abs(add.left + add.width / 2 - media.left - media.width / 2) <= 1;
+    }, null, { timeout: 5000 });
+    await aligned();
+    await galleries.nth(1).hover();
+    await second.locator('.overlay-btn-hide').click({ trial: true });
+    // Layout changes without re-entering the gallery, e.g. when an earlier image loads.
+    await galleries.first().evaluate(el => { el.style.minHeight = (el.offsetHeight + 120) + 'px'; });
+    await aligned();
+    await page.setViewportSize({ width: 800, height: 1000 });
+    await aligned();
+    await page.setViewportSize({ width: 390, height: 850 });
+    await page.waitForFunction(() => !document.querySelector('.editable-section-floated'));
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await aligned();
+}
+
 // Structural changes save and reload in edit mode; wait until the new page has come up
 async function afterReload(page, action) {
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), action()]);
@@ -273,13 +320,22 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await bar(2).locator('.overlay-btn-edit').click();
         await page.locator('#editor-input-credit-input').waitFor({ state: 'visible' });
         await page.locator('#editor-input-credit-input').fill('Photographer');
-        await page.locator('#editor-input-width-select').selectOption('half');
+        const imageWidth = page.locator('#editor-input-width-select');
+        const percentages = await imageWidth.locator('option').evaluateAll(options =>
+            Object.fromEntries(options.map(option => [option.value, Number(option.textContent.match(/\d+/)?.[0])])));
+        assert.deepStrictEqual(percentages, { full: 100, half: 50, medium: 33, small: 25 });
+        await imageWidth.selectOption('half');
         await page.locator('#editor-input-align-select').selectOption('left');
         await page.waitForTimeout(400);
         await page.screenshot({ path: shots + '/page-image-dialog.png' });
         await afterReload(page, () => page.locator('#editor-modal .editor-btn-primary').last().click());
         const image = pageFile().sections[2];
         assert.deepStrictEqual([image.credit, image.width, image.align, image.src], ['Photographer', 'half', 'left', '/assets/images/one.png']);
+
+        const savedFigure = sections.nth(2).locator('figure');
+        assert.ok(await savedFigure.evaluate(figure => getComputedStyle(figure).float === 'left'
+            && Math.abs(figure.offsetWidth * 2 - figure.parentElement.clientWidth) <= 1),
+            'the saved half-width figure floats at 50% of the page column');
 
         step('page: caption typed in place reaches the save');
         const caption = sections.nth(2).locator('figcaption');
@@ -296,7 +352,7 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await until(() => pageFile().sections[2].caption.includes('more'), 'caption saved');
 
         step('page: dragging a section renumbers the hooks');
-        await dragHandle(page, sections.nth(2), bar(2).locator('.overlay-drag-handle'), sections.nth(0));
+        await dragHandle(page, savedFigure, bar(2).locator('.overlay-drag-handle'), sections.nth(0));
         await page.waitForFunction(() => document.querySelector('.editable-section[data-section-index="0"] [data-news-block="sections.0"]'), null, { timeout: 5000 });
         // Page reorders are batched until "Save", unlike the post blocks below
         await page.locator('#admin-btn-save').click();
@@ -361,6 +417,9 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await page.waitForTimeout(500);
         assert.deepStrictEqual(postFile().sections.map(s => s.id), ['d', 'a', 'b', 'c'], 'dropping on the aside does nothing');
         assert.deepStrictEqual(postFile().aside.map(s => s.id), ['s']);
+
+        step('page: a second floated gallery keeps its own toolbar and add button');
+        await checkFloatingGalleries(page);
 
         assert.deepStrictEqual(errors, [], 'page errors');
         console.log('PASS visual editor check');

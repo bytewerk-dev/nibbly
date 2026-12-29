@@ -294,6 +294,17 @@ authentication `bearer`|`x-api-key` and optional extra parameters). Resolve it w
 the chat key of the same provider, only when the chat provider's base URL has the service's host
 (`nibblyAiImageChatKey()`), so a key never goes to a host it was not made for. Remove one with `ai-clear-secret` (`image:<id>`).
 
+**Image Styles** live in the per-site `imageStyles` list in the same AI settings.
+The Core starts with no styles. Administrators can add, edit and delete styles in
+Settings → AI → Image Styles. The first of up to six Media Library references is the
+thumbnail. The image generator accepts an `imageStyle` id or a standalone `@shortcut`
+in the prompt. Copilot and the agent's `generate_image` tool accept the shortcut too.
+The job stores the selected style definition. The gateway appends visual references
+after the subject images and checks the model's total reference limit before submission.
+Only the short prompt and the subject references appear in the reusable history.
+Optional transparent backgrounds, edge trimming and WebP output use PHP GD. If the
+provider supplies a white matte, check the edge and interior details before publication.
+
 Adapters live in `includes/ai/image-services.php` and share one input (`prompt`, `count`,
 `aspectRatio`, `size`, `imageScale`, `outputFormat`, `referencePaths`, ...) that
 `nibblyAiGenerateImageExecute()` builds; they return the stored image paths. Existing adapters:
@@ -2041,6 +2052,12 @@ WordPress but not Nibbly. It is core behaviour; do not copy it into a site.
   disposable install with the starter content, drives
   `tests/handbook-screenshots.js` and converts to WebP with PHP's GD. Add a
   shot there by name and reference it from the chapter. Use `python3 tests/handbook-screenshots.py de directory` (and `en directory`) for the page tree, editor, content-reference and sortable-list set; neutral hierarchy examples are created only in the disposable fixture.
+  Use `python3 tests/handbook-screenshots.py de menu-guide` and repeat with
+  `en menu-guide` for the standard toolbar, menus and the optional visual
+  menu editor. The neutral menu in `tests/fixtures/handbook-menu.php` is
+  registered only in the disposable installation, after the standard shots.
+  Use `python3 tests/handbook-screenshots.py de post-tags` and repeat with
+  `en post-tags` for the tag picker in the dashboard post editor.
 - **Site chapters (hook).** A site adds its own chapters without touching core
   in the site-owned folder `includes/site-handbook/`:
 
@@ -2172,6 +2189,37 @@ Managed item format (unknown project fields such as `class` or `icon` are kept a
 - Templates render managed and derived menus alike: `getMenuItems($id, $lang, $basePath, $navItems)` or `nibblyMenuItems($id, $lang)`, with `nibblyMenuHref($item, $basePath)` and `nibblyMenuLinkAttrs($item, $classes)` for `href`, `target`, `rel` and item classes. Desktop and mobile navigation read the same items.
 
 **Footer.** Footer fields are edited where they live, in `content/pages/footer.json`. Types: `text`, `link`, `linkgroup`, `image`, `contact`. Strings and `{lang: text}` maps are edited per field; unchanged values keep their bytes, unknown keys stay, numbered-object lists (`{"0": …}`) stay numbered objects. Fields with `html` are sanitized like rich text. Other top-level keys of `footer.json` are listed as findings with their origin and template references (`file:line`, and whether the template prints the value); the administrator assigns a type or ignores them (stored in `menus.json → footer.fields`, keyed by path, so detecting again never duplicates anything).
+
+**Optional mega menus.** Register a menu in the site-owned `includes/site-menus.php`. Use a read-only callback to supply the initial layout in each language. An empty starting point is valid.
+
+```php
+nibblyRegisterMegaMenu('primary', [
+    'label' => ['en' => 'Main navigation'],
+    'headerLabel' => ['en' => 'Additional links'],
+    'maxColumns' => 3,
+    'fallback' => static fn(string $lang): array => ['version' => 1, 'areas' => [], 'groups' => []],
+]);
+```
+
+In the site template load `includes/menu-helpers.php` and loop over `nibblyMegaMenu('primary', $lang, $basePath)`. Each area contains a resolved label, URL (`href`), path and a list of panels. Each panel contains groups with an optional heading and links. Each link has an optional description (`desc`). Escape all output in HTML. Flatten the panels in order for compact layouts. The optional `headerLabel` changes the dashboard heading for the separate standard header menu.
+
+The dashboard reads the fallback until an administrator explicitly saves a change. The stored document lives under `megaMenus[menuId][language]` in `content/menus.json`. Areas own ordered panels. Each panel lists group IDs, so a group can be shared across areas. Groups own ordered links. Give each area, panel, group and link a unique stable `uid`. A page target refers to its `siteId` or the original content key for older pages. Other target types are `category`, `archive`, `link` and, for headings, `none`. Use an empty label to follow a page title. Missing and private destinations stay available for repair and are omitted from public output. Reset removes only the selected menu and language. See `tests/mega-menu-check.py` for a complete example and `--browser` for editor tests.
+
+**Visual menu editing.** An optional `preview` callback on a mega menu receives the resolved areas and the language and returns a static HTML fragment for the administrator's preview. Reuse the public navigation template, including its stylesheets, and escape all editor text and attributes. Supply stylesheet links relative to the admin directory, then `</head><body data-nb-stage>`, the menu markup and `</body></html>`. The dashboard supplies the document head and viewport. The frame loads site styles and fonts without running site scripts or following links. The callback must have no side effects.
+
+Add the following attributes in preview mode only.
+
+| Attribute | Element |
+| --- | --- |
+| `data-nb-area="…"` | Main item container with its area UID |
+| `data-nb-open="…"` | Optional CSS class to activate on the selected main item |
+| `data-nb-toggle` and `data-nb-dropdown` | Toggle button and the corresponding flyout or accordion |
+| `data-nb-align` | Optional on the flyout to provide `--nb-offset` and `--nb-arrow` in pixels |
+| `data-nb-panel` | Column wrapper around the rendered groups |
+| `data-nb-group="…"` and `data-nb-link="…"` | Group wrapper and link with their respective UIDs |
+| `data-nb-scroll` | Optional scroll container to retain its position across updates |
+
+Call `echo nibblyMegaEditorButton('primary', $basePath, $currentLang);` after the public navigation to enable editing from the page toolbar for administrators. The Edit menu icon sits between New and Page tools. It opens a separate dialog even while editing the page. Page edits remain open when the menu is saved. The default preview and list editor are available for sites without a custom renderer. Run `python3 tests/mega-menu-check.py --browser --visual` to exercise a minimal renderer.
 
 **Adapters for custom templates.** Detection never edits a template. Hard-coded `<nav>` blocks found in `includes/header.php`, `includes/footer.php`, language templates and `templates/` are listed with file and line only. To make such markup editable, render it from a menu and register the menu and fields in `includes/site-menus.php` (site-owned, loaded by `includes/menu-adapters.php`):
 
@@ -2722,6 +2770,10 @@ relative link is needed. Routing is slug-based and tolerant: a wrong date part, 
 `content/news-aliases.json` and a trailing slash all redirect (301) to the canonical URL.
 
 ### Categories, tags, flags and archive pages
+
+The dashboard post editor sends existing tags as slugs and new tags as typed
+labels. It keeps unfinished searches only in undo history. Use the existing
+`save-news` action and `nibblyNewsRememberTagNames()` to store the labels.
 
 Posts carry `categories` (slugs defined in `content/news-categories.json`, managed under
 Settings → Posts), `tags` (free slugs; display names in `content/news-tags.json`) and `flags`

@@ -135,7 +135,20 @@ switch ($action) {
         $resets = is_array($payload['reset'] ?? null) ? $payload['reset'] : [];
         $footerChanges = is_array($payload['footer'] ?? null) ? $payload['footer'] : [];
         $assignments = is_array($payload['assign'] ?? null) ? $payload['assign'] : [];
-        $writeMenus = $menuChanges || $resets || $assignments;
+        $megaChanges = array_key_exists('megaMenus', $payload) ? $payload['megaMenus'] : [];
+        $previewMega = ($payload['previewMega'] ?? false) === true;
+        if ($previewMega) {
+            $registry = nibblyMenusReadRegistry();
+            $errors = [];
+            $preview = nibblyMegaApply($registry, $megaChanges, nibblyMenuSiteLanguages(), $errors, true);
+            if ($errors) {
+                http_response_code(422);
+                jsonResponse(false, ['errors' => $errors], $errors[0]['message']);
+            }
+            $documents = ($payload['renderMenu'] ?? false) === true ? nibblyMegaPreviewDocuments($preview) : [];
+            jsonResponse(true, ['preview' => $preview, 'documents' => $documents]);
+        }
+        $writeMenus = $menuChanges || $resets || $assignments || $megaChanges !== [];
         $writeFooter = (bool)$footerChanges;
         if (!$writeMenus && !$writeFooter) jsonResponse(true, nibblyMenusEditorState(), 'Nothing to save');
 
@@ -146,6 +159,8 @@ switch ($action) {
         $definitions = nibblyMenuDefinitions();
         $languages = nibblyMenuSiteLanguages();
         $errors = [];
+
+        if ($megaChanges !== []) nibblyMegaApply($registry, $megaChanges, $languages, $errors, false);
 
         // Menus: whole item lists per language; a derived menu is adopted on its first save.
         foreach ($menuChanges as $menuId => $byLang) {

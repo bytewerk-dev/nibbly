@@ -100,7 +100,7 @@ function nibblyAiDrawThingsGrpc(array $spec, array $p, int $timeout): array {
         if (!str_starts_with($binary, "\x89PNG\r\n\x1a\n")) {
             throw new RuntimeException(function_exists('t') ? t('ai.drawthings_failed') : 'Draw Things returned no image.');
         }
-        $results[] = nibblyAiImageStore($binary, $p, $i, (bool)$paths);
+        $results[] = nibblyAiImageStore($binary, $p, $i, (bool)($p['subjectCount'] ?? $paths));
     }
     return [$results, []];
 }

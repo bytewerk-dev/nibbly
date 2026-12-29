@@ -5,8 +5,8 @@
  * reduced widths), credit, lightbox (true: the image links to its file, opened by js/lightbox.js).
  *
  * The optional internal key "_attrs" carries extra attributes for the <figure> (editor hooks of
- * a post block, see news-helper.php); it is never stored. In posts, reduced widths float
- * (css/components.css); on pages they keep their plain max-width (css/style.css).
+ * a post block, see news-helper.php); it is never stored. Reduced widths float on the
+ * chosen side of the reading column on both pages and posts (css/style.css).
  *
  * A page section with an image gets the same hooks in edit mode (data-news-block="sections.N",
  * data-block-type): the visual editor then edits image and caption in place and offers the block

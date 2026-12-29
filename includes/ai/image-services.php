@@ -889,6 +889,9 @@ function nibblyAiImageAdapterRun(array $img, array $service, array $p): array {
 }
 
 function nibblyAiImageStore(string $binary, array $p, int $index, bool $modified = false): string {
+    if (!empty($p['style']) && empty($p['maskPath'])) {
+        $binary = nibblyAiStyleOutput($binary, $p['style'], $p['outputFormat'], (int)$p['outputCompression']);
+    }
     return nibblyAiStoreGeneratedImage($binary, (string)($p['filenameHint'] ?? 'ai-image'), (string)($p['size'] ?? 'auto'), $index, (string)($p['outputFormat'] ?? ''), (int)($p['outputCompression'] ?? 75), (string)($p['storageDir'] ?? ''), $modified);
 }
 
@@ -1019,7 +1022,7 @@ function nibblyAiImageAdapterDrawThings(array $img, array $service, array $p): a
         $encoded = json_decode($buffer, true)['images'][0] ?? null;
         $binary = is_string($encoded) ? base64_decode($encoded, true) : false;
         if (!$binary) throw new RuntimeException($failure);
-        $paths[] = nibblyAiImageStore($binary, $p, $i, isset($body['init_images']));
+        $paths[] = nibblyAiImageStore($binary, $p, $i, (bool)($p['subjectCount'] ?? isset($body['init_images'])));
     }
     return [$paths, []];
 }
@@ -1053,6 +1056,9 @@ function nibblyAiImageAdapterOpenAi(array $img, array $service, array $p): array
         }
         $body['size'] = (string)$p['size'];
         if ($isGptImage) {
+            if (!empty($p['style']['transparent']) && preg_match('/^gpt-image-1(?:$|[.-])/', $model)) {
+                $body['background'] = 'transparent';
+            }
             $body['output_format'] = (string)$p['outputFormat'];
             $body['quality'] = (string)$p['quality'];
             $body['moderation'] = (string)$p['moderation'];
