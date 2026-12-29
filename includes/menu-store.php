@@ -647,7 +647,7 @@ function nibblyFooterSet(array &$data, string $path, $value): void {
 
 function nibblyFooterIsValidPath($path): bool {
     return is_string($path) && preg_match('/^[A-Za-z_][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9_-]{1,64}){0,3}$/', $path)
-        && !in_array(explode('.', $path)[0], ['page', 'lastModified', 'lang', 'title', 'sections'], true);
+        && !in_array(explode('.', $path)[0], ['page', 'lastModified', 'lang', 'title', 'sections', 'seo'], true);
 }
 
 /** Field definitions: registered adapters first, then assignments in menus.json → footer.fields. */
@@ -960,6 +960,14 @@ function nibblyMenusEditorState(): array {
     $scan = nibblyMenuScanTemplates();
     $menus = [];
     foreach (nibblyMenuDefinitions() as $id => $menu) {
+        if ($id === 'header') {
+            foreach (nibblyMegaDefinitions() as $definition) {
+                if (!empty($definition['headerLabel'])) {
+                    $menu['label'] = $definition['headerLabel'];
+                    break;
+                }
+            }
+        }
         $bindings = $scan['bound'][$id] ?? [];
         if ($id !== 'header') $bindings = array_merge($bindings, $scan['bound']['*'] ?? []);
         $entry = [
@@ -990,6 +998,7 @@ function nibblyMenusEditorState(): array {
         'languages' => $languages,
         'defaultLang' => nibblyMenusDefaultLang(),
         'menus' => $menus,
+        'mega' => nibblyMegaState($registry, array_keys($languages)),
         'pages' => $pages,
         'footer' => $footer,
         'templates' => $scan['static'],

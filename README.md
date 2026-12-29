@@ -25,9 +25,9 @@ Release metadata and historical date notes are documented in [RELEASES.md](RELEA
 - **Custom layouts** -- full PHP template control with editable field API
 - **JSON-backed forms** -- manage multiple simple forms from JSON, render them in templates, and collect submissions in the dashboard inbox
 - **Automatic backups** -- per-page JSON history with restore via admin panel
-- **Site backup & restore** -- download full site as ZIP, restore from backup
-- **Scheduled backups** -- server-cron or web-cron full-site ZIP backups with retention and storage limits
-- **Remote backup targets** -- upload scheduled ZIPs to Dropbox, Google Drive, OneDrive, SFTP/SCP, S3-compatible storage, or WebDAV
+- **Site backup & restore** -- full ZIPs or editorial snapshots with optional media, previewed restores and a safety backup
+- **Scheduled backups** -- independent full and optional editorial schedules with retention and storage limits
+- **Remote backup targets** -- upload ZIPs to Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible storage, or WebDAV
 - **Forms & messages** -- lazy-loaded, spam-protected public forms with local message storage, optional SMTP, and form-based inbox filtering
 - **News/blog system** -- post management with listing and single-post views
 - **Event management** -- calendar events with multi-language support
@@ -41,6 +41,13 @@ contents of `webroot/` into your document root, including hidden files. Add miss
 files from `seed/` to that same root, then open `/admin/setup.php`. For an existing
 site, follow the [upgrade guide](UPGRADING.md) to preserve your customizations.
 
+For live sites and staging, we recommend a **minimum upload limit of 256 MB
+per file** for browser uploads of backup ZIPs and media. In the domain's PHP
+settings, use `upload_max_filesize = 256M` and `post_max_size = 272M` or higher.
+Keep the POST limit above the file limit to allow for form data. Check both
+values under **System status** and review the [hosting upload limits](ROUTING.md#hosting-upload-limits)
+for the web server and any proxy.
+
 For local development, use the full repository:
 
 ```bash
@@ -49,20 +56,20 @@ git clone https://github.com/bytewerk-dev/nibbly.git
 cd nibbly
 
 # 2. Start the development server
-php -S localhost:3000 router.php
+php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
 
 # 3. Open the setup wizard
 # Visit http://localhost:3000/admin/setup.php
 # Set your site name, language, and admin password
 ```
 
-For large image uploads raise the CLI limits (the default `upload_max_filesize` is often 2M):
+For local development, open [the admin login](http://localhost:3000/admin/).
+After setup, the form prefills `admin` / `dev` when both the host and the client
+address are local loopback addresses. Keep the strong admin password you chose
+during setup. It also works independently of this shortcut.
 
-```bash
-php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
-```
-
-That's it. Your site is running.
+If you started from `admin/config.example.php`, set `NIBBLY_DEV_LOGIN` to `true`
+in your local `admin/config.php` to enable the shortcut. Keep it disabled in production.
 
 Before uploading or upgrading a site, follow
 [Routing and deployment verification](ROUTING.md). Local PHP routing and Apache

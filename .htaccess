@@ -50,11 +50,12 @@ RewriteRule ^([a-z]{2}/)?[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-z0-9-]+/?$ /route.php [EN
 # ============================================
 # PHP caps every upload with upload_max_filesize and post_max_size; the media
 # library's image limit (Settings → Modules → Media library) cannot exceed them.
-# On hosts that run PHP as an Apache module, uncomment to raise them here; on
-# PHP-FPM hosts use .user.ini or the hosting panel instead (the system status
-# in the dashboard shows the values in effect).
-# php_value upload_max_filesize 20M
-# php_value post_max_size 25M
+# Recommended minimum for browser uploads of backup ZIPs and media: 256 MB
+# per file, with room for form data. Keep higher limits if already configured.
+# Use php_value only with the Apache PHP module. For PHP-FPM use .user.ini
+# or the hosting panel. Check the effective PHP values in System status.
+# php_value upload_max_filesize 256M
+# php_value post_max_size 272M
 # php_value memory_limit 256M
 
 # ============================================

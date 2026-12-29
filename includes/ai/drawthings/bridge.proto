@@ -1,0 +1,23 @@
+// Wire-compatible subset of drawthingsai/draw-things-community, imageService.proto.
+// Regenerate with protoc --python_out=. bridge.proto
+syntax = "proto3";
+package nibbly.drawthings;
+message Echo { string name = 1; }
+message Reply { string message = 1; bool shared_secret_missing = 4; }
+message FileList { repeated string files = 1; }
+message FileStatus { repeated string files = 1; repeated bool existences = 2; }
+message Metadata { bytes models = 1; }
+message WeightedImage { bytes tensor = 1; float weight = 2; }
+message Hint { string hint_type = 1; repeated WeightedImage tensors = 2; }
+message Request {
+  bytes image = 1;
+  int32 scale_factor = 2;
+  bytes mask = 3;
+  repeated Hint hints = 4;
+  string prompt = 5;
+  bytes configuration = 7;
+  Metadata override = 8;
+  string user = 10;
+  int32 device = 11;
+}
+message Response { repeated bytes generated_images = 1; }

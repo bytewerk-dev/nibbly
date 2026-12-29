@@ -9,6 +9,37 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.19.0] – 2026-12-29
+
+### Added
+
+- **Editorial backups** cover supported content with optional media. The dashboard previews sizes, checks local and uploaded archives against the target, and creates a full safety ZIP before applying reviewed changes. Later pages, posts and media are retained by default.
+- **Exact editorial restore** previews additional files for removal and shared records for replacement. Applying that plan requires a separate confirmation.
+- A shared project ID allows transfers between compatible staging and live installations. Remote folders remain site-specific.
+- An optional editorial schedule shares the cron trigger and has separate retention, storage, status and explicit selection of remote destinations. It starts disabled. Manual and scheduled editorial uploads support Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 and WebDAV.
+- The dashboard post editor suggests existing tags as you type. Editors can remove individual tags, paste lists and undo changes without altering the shared tag names.
+- Sites can register **mega menus** with shared groups and columns. Administrators can edit them in Menus & Footer or open the visual editor from the menu icon between New and Page Tools on sites with a preview template. Page edits stay open while editing a menu.
+- **Local AI** on localhost has its own settings and credentials. Administrators can discover LM Studio, Ollama and Draw Things and choose which connection runs locally. The live site keeps its provider settings.
+- **Draw Things** supports local generation, reference images and, over gRPC, flexible or exact mask selections. The dashboard can suggest a short image filename using the configured text model.
+- Editors can copy, duplicate and paste elements, review changes and save reusable templates. Text and code fields adapt to the length of their content.
+- Sharing a page with a WebP or GIF Open Graph image uses a separate JPEG preview. The editor retains the original image path.
+- Site administrators can save **Image Styles** with reference images in Settings → AI. Choose a style under the image prompt or type its `@shortcut`. Styles can request a transparent background, trim transparent margins and save WebP files.
+
+### Changed
+
+- Stored backups now show local and remote locations together. Refresh on demand, upload missing copies and retrieve checked ZIPs before downloading or restoring. Editorial destinations still require separate approval.
+- Scheduled uploads support all enabled destinations, a primary with a fallback, or local storage only. Settings are independent for full and editorial backups. Cron reports unsuccessful delivery.
+- Full backups remain the default. Automatic remote cleanup now requires evidence of a matching local deletion in the same run. Dashboard warnings explain the scope of the legacy content restore.
+- Dialogs in the visual editor and the media library opened from it have a tinted header that matches the footer, in light and dark mode. The close button is easier to see.
+
+### Fixed
+
+- OneDrive uploads now reuse existing backup folders and create only missing folders. This fixes HTTP 400 errors during connection tests and uploads.
+- In the visual editor, the toolbar and add button now follow floated images and galleries when earlier blocks push them down. The toolbar leaves room for the previous caption.
+- Image blocks on pages and posts use 100%, 50%, 33% or 25% of the text column. The editors show these same widths, and text wraps around left- and right-aligned images, including on mobile.
+- Warnings at the top of the dashboard keep their distance from the edge, line up with the lists below and have an opaque background that stays clean on coloured dashboard backgrounds.
+- Menus & Footer no longer lists the SEO block the visual editor saves with the footer as an unassigned field.
+
 ## [2.18.0] – 2026-12-26
 
 ### Added

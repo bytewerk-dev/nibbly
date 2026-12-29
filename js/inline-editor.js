@@ -179,6 +179,7 @@
         contentData: {},
         contentRevisions: {},
         saving: false,
+        structureSaved: false,
         loadedPages: [],
         currentEvent: null,
         currentGroup: null,
@@ -678,11 +679,7 @@
             attachEditHandlers();
             attachEventEditHandlers();
             attachFooterEditHandlers();
-            attachGroupEditHandlers();
-            attachFieldEditHandlers();
-            attachLinkEditHandlers();
-            attachImageEditHandlers();
-            attachListEditHandlers();
+            attachContentFieldHandlers();
             attachComparisonRowHandlers();
             attachComparisonCellToggles();
             // The bar must exist before the auto-restore below enters edit mode;
@@ -708,7 +705,7 @@
                 enterEditMode();
                 if (sessionStorage.getItem('site-edit-saved') === 'true') {
                     sessionStorage.removeItem('site-edit-saved');
-                    EditorConfig.savedBeforeReload = true;
+                    EditorConfig.structureSaved = true;
                     showToast(t('toast.saved'), 'success');
                 }
             }
@@ -783,9 +780,66 @@
         dialog.showModal();
     }
 
+    // Keep blue item tools right-aligned unless they would cross a viewport edge.
+    // Delegation also covers items inserted or re-rendered during the edit session.
+    function attachItemToolbarPositioning() {
+        const ownerSelector = '.editable-list-item, figure[data-gallery-item]';
+        function fit(owner) {
+            const bar = owner.querySelector(':scope > :is(.editable-list-overlay, .news-gallery-tools):has(> .nb-transfer-tools)');
+            if (!bar) return;
+            const viewport = window.visualViewport;
+            let left = viewport?.offsetLeft || 0;
+            let right = left + (viewport?.width || document.documentElement.clientWidth);
+            // Mobile galleries can be horizontal scrollers narrower than the screen.
+            for (let box = owner.parentElement; box && box !== document.body; box = box.parentElement) {
+                if (getComputedStyle(box).overflowX === 'visible') continue;
+                const edge = box.getBoundingClientRect().left + box.clientLeft;
+                left = Math.max(left, edge);
+                right = Math.min(right, edge + box.clientWidth);
+            }
+            if (right <= left) return;
+            left += 8;
+            right -= 8;
+            bar.style.setProperty('--nb-toolbar-space', (right - left) + 'px');
+            bar.style.removeProperty('--nb-toolbar-shift');
+            const rect = bar.getBoundingClientRect();
+            const shift = Math.max(left - rect.left, Math.min(0, right - rect.right));
+            if (shift) bar.style.setProperty('--nb-toolbar-shift', shift + 'px');
+        }
+
+        function onEnter(event) {
+            if (!EditorConfig.editMode) return;
+            const owner = event.target.closest(ownerSelector);
+            if (!owner) return;
+            if (!owner.contains(event.relatedTarget)) fit(owner);
+            const tool = event.target.closest('[data-editor-tooltip]');
+            if (tool && tool.closest('.editable-list-overlay, .news-gallery-tools')) {
+                const rect = tool.getBoundingClientRect();
+                const x = rect.left + rect.width / 2 - (window.visualViewport?.offsetLeft || 0);
+                const width = window.visualViewport?.width || document.documentElement.clientWidth;
+                tool.style.setProperty('--editor-tooltip-x', 'clamp(' + (8 - x) + 'px, -50%, calc(' + (width - x - 8) + 'px - 100%))');
+            }
+        }
+
+        function reposition(event) {
+            if (!EditorConfig.editMode) return;
+            const root = event.target instanceof Element ? event.target : document;
+            root.querySelectorAll(':is(' + ownerSelector + '):is(:hover, :focus-within)').forEach(fit);
+        }
+        document.addEventListener('pointerover', onEnter, true);
+        document.addEventListener('focusin', onEnter, true);
+        document.addEventListener('scroll', event => {
+            if (event.target instanceof Element && event.target.scrollWidth > event.target.clientWidth) reposition(event);
+        }, true);
+        window.addEventListener('resize', reposition);
+        window.visualViewport?.addEventListener('resize', reposition);
+        window.visualViewport?.addEventListener('scroll', reposition);
+    }
+
     function attachEditorChromeHoverStates() {
         if (document.documentElement.dataset.editorHoverReady === 'true') return;
         document.documentElement.dataset.editorHoverReady = 'true';
+        attachItemToolbarPositioning();
 
         const selector = [
             '#admin-bar .admin-bar-btn',
@@ -1206,8 +1260,8 @@
 
         if (!href || href === '#' || href.startsWith('#') || href.startsWith('javascript:')) return;
 
-        // Don't block admin bar buttons (they have their own logic)
-        if (link.closest('.admin-bar')) return;
+        // Toolbar dialogs keep the current page open. Real navigation still needs the leave prompt.
+        if (link.closest('.admin-bar') || link.matches('#admin-bar a[aria-haspopup="dialog"]')) return;
         // Don't block editor modal links
         if (link.closest('.editor-modal')) return;
         // Don't block footer editable fields (handled by footer editor)
@@ -1329,9 +1383,8 @@
         const hasPageChanges = Array.from(EditorConfig.dirtyPages).some(p => p !== '__news_post__');
 
         if (EditorConfig.dirtyPages.size === 0) {
-            // A block or section change (layout, order, new block) saved everything at once and
-            // reloaded the page, so there is nothing left to save, but it was saved, not "no changes"
-            if (EditorConfig.savedBeforeReload) showToast(t('toast.saved'), 'success');
+            // Structural changes can already be committed, with or without a page reload.
+            if (EditorConfig.structureSaved) showToast(t('toast.saved'), 'success');
             else showToast(t('toast.no_changes'), 'info');
             if (exitAfterSave) {
                 exitEditModeClean();
@@ -1417,7 +1470,11 @@
                     // Reload to ensure server-rendered HTML matches saved data
                     setTimeout(() => location.reload(), 500);
                 } else {
-                    const refreshNative = Array.from(EditorConfig.dirtyPages).some(page => EditorConfig.contentData[page]?.editorLayout === 'native');
+                    const refreshNative = Array.from(EditorConfig.dirtyPages).some(page => {
+                        const data = EditorConfig.contentData[page];
+                        // List modules can derive covers, links and file details on the server.
+                        return data?.editorLayout === 'native' || (Array.isArray(data?.sections) && data.sections.some(section => BlockTypes[section.type]?.itemList));
+                    });
                     markSavedStateClean();
                     if (refreshNative && !options.beforeNavigation) {sessionStorage.setItem('site-edit-mode','true');setTimeout(()=>location.reload(),150);}
                 }
@@ -1444,6 +1501,7 @@
     }
 
     function markSavedStateClean() {
+        EditorConfig.structureSaved = false;
         EditorConfig.originalPageData = JSON.parse(JSON.stringify(EditorConfig.contentData));
         EditorConfig.dirtyPages = new Set();
         EditorConfig.undoStack = [];
@@ -1506,7 +1564,7 @@
 
     function exitEditModeClean() {
         EditorConfig.editMode = false;
-        EditorConfig.savedBeforeReload = false;
+        EditorConfig.structureSaved = false;
         EditorConfig.dirtyPages = new Set();
         EditorConfig.undoStack = [];
         EditorConfig.redoStack = [];
@@ -1554,6 +1612,104 @@
 
     // --- Undo / Redo ---
 
+    // Structural insertions use the regular revision-aware writers. Keep both
+    // versions in memory so Undo does not depend on clipboard or template state.
+    let elementSaving = false;
+    async function writeElementSections(page, field, next, position, parent) {
+        if (elementSaving) throw Error(t('transfer.changed'));
+        elementSaving = true;
+        try {
+            const source = page ? EditorConfig.contentData[page] : EditorConfig.newsPostData;
+            const candidate = {...source, [field]:next};
+            const data = new FormData();
+            data.set('csrf_token', EditorConfig.csrfToken);
+            data.set('action', page ? 'save' : 'save-news');
+            if (page) {
+                data.set('content', JSON.stringify(candidate));
+                data.set('page',page);
+                data.set('render_sections','1');
+            } else {
+                data.set('post', JSON.stringify(candidate));
+                if (candidate.revision) data.set('revision',candidate.revision);
+            }
+            NbElements.mark(next,parent,page || source.id);
+            NbElements.attach(data,next,page || source.id);
+            const result = await (await fetch(EditorConfig.apiUrl,{method:'POST',body:data})).json();
+            if (!result.success) throw Error(result.message || t('transfer.error'));
+            EditorConfig.structureSaved = true;
+            source[field]=next;
+            EditorConfig.dirtyPages.delete(page || '__news_post__');
+            if (page) EditorConfig.originalPageData[page]=structuredClone(source);
+            else source.revision=result.data.revision;
+            try {
+                if (page) {
+                    if (!result.data.sectionsHtml) throw Error();
+                    replaceContentArea(result.data.sectionsHtml,page,parent ?? position);
+                } else {
+                    const response=await fetch(location.href,{cache:'no-store'});
+                    const fresh=new DOMParser().parseFromString(await response.text(),'text/html').querySelector('[data-news-post]');
+                    if (!fresh) throw Error();
+                    document.querySelector('[data-news-post]').replaceWith(fresh);
+                    enableNewsPostEditing();
+                }
+            } catch {
+                // A failed refresh must never repeat an already committed write.
+                sessionStorage.setItem('site-edit-saved','true');
+                sessionStorage.setItem('site-edit-mode','true');
+                location.reload();
+            }
+        } finally { elementSaving=false; }
+    }
+
+    async function elementHistory(from,to) {
+        if (elementSaving) return;
+        const entry=from[from.length-1];
+        const {page,field,position,parent}=entry;
+        const source=page ? EditorConfig.contentData[page] : EditorConfig.newsPostData;
+        const current=structuredClone(source[field]);
+        try {
+            await writeElementSections(page,field,structuredClone(entry.sections),position,parent);
+            from.pop();
+            to.push({...entry,sections:current});
+            updateUndoRedoButtons();
+        } catch(e) {showToast(e.message,'error');}
+    }
+
+    function inlineElementHost(page,field,index,parent,at) {
+        const source=page ? EditorConfig.contentData[page] : EditorConfig.newsPostData;
+        return {index,parent,at,immediate:true,lang:source.lang || document.documentElement.lang,
+            protected:source.visibility?.status==='private',
+            focus(position,parentIndex) {
+                const container=page?document.querySelector('.editable-content-area[data-content-page="'+CSS.escape(page)+'"]'):document;
+                const index=parentIndex ?? position;
+                const block=page?container?.querySelectorAll('.editable-section')[index]:container.querySelector('[data-news-block="'+field+'.'+index+'"]');
+                const target=parentIndex==null?block:block?.querySelector('[data-list-index="'+position+'"],[data-gallery-item="'+position+'"]');
+                target?.scrollIntoView({block:'nearest'});
+                target?.querySelector(parentIndex==null?'.nibbly-editor-section-overlay .nb-transfer-trigger,.news-block-tools .nb-transfer-trigger':'.nb-transfer-trigger')?.focus({preventScroll:true});
+            },
+            native:source.editorLayout==='native',area:page?'page':field==='aside'?'aside-inline':'post-inline',
+            read() {
+                if (!EditorConfig.editMode || elementSaving) throw Error(t('transfer.changed'));
+                if (!page) collectNewsPostFields(document.querySelector('[data-news-post]'));
+                else if (activeHtmlField && !activeHtmlField.classList.contains('news-editable')) {
+                    finishInlineHtmlEdit(activeHtmlField,activeHtmlField._originalHtml,false);
+                }
+                return source[field] || [];
+            },
+            async commit(next,position,parentIndex) {
+                const sections=structuredClone(source[field] || []);
+                await writeElementSections(page,field,next,position,parentIndex);
+                EditorConfig.undoStack.push({type:'elements',page,field,sections,position,parent:parentIndex});
+                if (EditorConfig.undoStack.length>50) EditorConfig.undoStack.shift();
+                EditorConfig.redoStack=[];
+                updateUndoRedoButtons();
+            }};
+    }
+    function inlineElementButtons(getHost) {
+        return NbElements.buttons(getHost,'overlay-btn nibbly-editor-control-btn');
+    }
+
+
     function pushUndoState() {
         EditorConfig.undoStack.push({
             type: 'snapshot',
@@ -1581,6 +1737,7 @@
     function undo() {
         if (!EditorConfig.editMode || EditorConfig.undoStack.length === 0) return;
 
+        if (EditorConfig.undoStack.at(-1)?.type==='elements') return elementHistory(EditorConfig.undoStack,EditorConfig.redoStack);
         const entry = EditorConfig.undoStack.pop();
 
         if (entry.type === 'reorder-list') {
@@ -1619,6 +1776,7 @@
     function redo() {
         if (!EditorConfig.editMode || EditorConfig.redoStack.length === 0) return;
 
+        if (EditorConfig.redoStack.at(-1)?.type==='elements') return elementHistory(EditorConfig.redoStack,EditorConfig.undoStack);
         const entry = EditorConfig.redoStack.pop();
 
         if (entry.type === 'reorder-list') {
@@ -1663,6 +1821,7 @@
     }
 
     function refreshDomFromContentData() {
+        document.querySelectorAll('[data-editable-list][data-edit-as-item]').forEach(refreshListPreview);
         window.NbContentReference?.refresh(document, EditorConfig.contentData, EditorConfig.apiUrl, syncAiLabel);
         // Update all editable-field elements from contentData
         document.querySelectorAll('.editable-field').forEach(field => {
@@ -1738,7 +1897,11 @@
 
             if (el.dataset.nbBind === 'image') {
                 const src = typeof value === 'object' ? value.src : value;
-                if (src) el.setAttribute('src', src);
+                if (src && el.getAttribute('src') !== src) {
+                    el.removeAttribute('srcset');
+                    el.setAttribute('src', src);
+                }
+                if (value?.alt !== undefined) el.alt = value.alt;
                 syncAiLabel(el);
             } else if (typeof value !== 'object') {
                 if (el.dataset.nbBind === 'html') el.innerHTML = value;
@@ -1869,7 +2032,7 @@
                     `<option value="${o.value}">${o.label}</option>`
                 ).join('');
                 return `<div class="editor-field" id="${fid}" style="display:none;">
-                    <label>${field.label}</label>
+                    <label for="${iid}">${field.label}</label>
                     <select id="${iid}">${opts}</select>
                 </div>`;
 
@@ -2324,6 +2487,13 @@
                 </div>`;
 
             case 'wysiwyg':
+                if (normalized.autoGrow) {
+                    return `<div class="editor-field group-editor-field nb-rich-grow" id="${fieldId}" data-group-field-index="${index}">
+                        <label for="${id}">${label}</label>
+                        <textarea id="${id}" class="section-field" rows="1"></textarea>
+                        ${hint}
+                    </div>`;
+                }
                 return `<div class="editor-field group-editor-field" id="${fieldId}" data-group-field-index="${index}">
                     <label>${label}</label>
                     <textarea id="${id}" class="editor-html group-editor-html" rows="6"></textarea>
@@ -2335,7 +2505,7 @@
                     `<option value="${escHtml(o.value || '')}">${escHtml(o.label || o.value || '')}</option>`
                 ).join('');
                 return `<div class="editor-field group-editor-field" id="${fieldId}" data-group-field-index="${index}">
-                    <label>${label}</label>
+                    <label for="${id}">${label}</label>
                     <select id="${id}">${opts}</select>
                     ${hint}
                 </div>`;
@@ -2358,6 +2528,15 @@
                 </div>`;
 
             case 'url':
+                if (normalized.documentPicker) {
+                    return `<div class="editor-field group-editor-field" id="${fieldId}" data-group-field-index="${index}">
+                        <label for="${id}">${label}</label>
+                        <div class="group-document-row">
+                            <input type="text" inputmode="url" id="${id}" placeholder="/assets/documents/…">
+                            <button type="button" class="editor-btn editor-btn-secondary" data-pick-document="${id}">${escHtml(normalized.documentPicker)}</button>
+                        </div>${hint}
+                    </div>`;
+                }
                 return `<div class="editor-field group-editor-field" id="${fieldId}" data-group-field-index="${index}">
                     <label>${label}</label>
                     <input type="url" id="${id}" placeholder="https://...">
@@ -2418,7 +2597,7 @@
 
             default:
                 return `<div class="editor-field group-editor-field" id="${fieldId}" data-group-field-index="${index}">
-                    <label>${label}</label>
+                    <label for="${id}">${label}</label>
                     <input type="text" id="${id}" placeholder="${label}...">
                     ${hint}
                 </div>`;
@@ -2514,6 +2693,16 @@
         ModalResize.init(modal.querySelector('.editor-modal-content'));
     }
 
+    // Initial page load and server-rendered replacements must initialize groups
+    // before their fields and list controls. Each handler skips initialized nodes.
+    function attachContentFieldHandlers() {
+        attachGroupEditHandlers();
+        attachFieldEditHandlers();
+        attachLinkEditHandlers();
+        attachImageEditHandlers();
+        attachListEditHandlers();
+    }
+
     function attachGroupEditHandlers() {
         const groups = document.querySelectorAll('[data-editable-group]');
         if (groups.length === 0) return;
@@ -2586,8 +2775,20 @@
         EditorConfig.currentGroup = { element: groupEl, page, groupKey, schema, fields: renderedFields };
         title.textContent = formatEditorTitle(label);
         body.innerHTML = layout.html;
+        body.scrollTop = 0;
+        modal.querySelector('.editor-modal-content').classList.toggle('nb-rich-host', !!body.querySelector('.nb-rich-grow'));
 
         renderedFields.forEach((field, index) => populateGroupEditorField(field, index, page, groupKey));
+        body.querySelectorAll('.nb-rich-grow').forEach(el => {
+            window.NbRichEditor?.richEditor(el, 'group-' + el.dataset.groupFieldIndex, {markDirty(){}, pushUndoSnapshot(){}});
+        });
+        body.querySelectorAll('[data-pick-document]').forEach(button => {
+            const input = document.getElementById(button.dataset.pickDocument);
+            button.addEventListener('click', () => {
+                ensureImageManagerInit();
+                NbImageManager.open(path => { input.value = path; }, input.value, {types: ['document'], type: 'document'});
+            });
+        });
         setupEditorLanguageTabs(body);
         body.querySelectorAll('[data-group-icon-picker]').forEach(picker => {
             const index = Number(picker.dataset.groupIconPicker);
@@ -2700,13 +2901,15 @@
             picker.placement = new NibblyIconPlacement(picker.querySelector('.nb-icon-placement'), window.NB_ICON_PLAYBACK_MODES, t, playback);
             updateGroupIconPicker(index, input.value);
         } else {
-            input.value = value ?? '';
+            input.value = value ?? normalized.default ?? '';
         }
     }
 
     function readGroupEditorField(field, index, groupKey) {
         const normalized = normalizeGroupField(field);
         const path = groupFieldPath(groupKey, normalized);
+        const rich = document.getElementById(groupFieldIds(index).fieldId)?._nbRich;
+        if (rich) return {path, value: rich.getValue()};
 
         if (normalized.type === 'content-reference') {
             return {path, value: document.getElementById(groupFieldIds(index).id).nbReference.read()};
@@ -2975,9 +3178,44 @@
         overlay.addEventListener('focusout', hideIfInactive);
     }
 
+    // A preceding float can push the media down without moving its zero-height
+    // section. Both the toolbar and the add button follow the actual block.
+    function alignFloatedSection(wrapper) {
+        const block = wrapper.firstElementChild;
+        const style = block && !block.classList.contains('editable-overlay') ? getComputedStyle(block) : null;
+        const floated = !!style && style.float !== 'none' && wrapper.offsetHeight < block.offsetHeight;
+        if (!floated && !wrapper.classList.contains('editable-section-floated')) return;
+        wrapper.classList.toggle('editable-section-floated', floated);
+        wrapper.classList.toggle('editable-section-floated-left', floated && style.float === 'left');
+        // Clearance, unlike the block's own top margin, means another float is
+        // above us. Give the bar room there without clearing the following text.
+        const stacked = floated && block.hasAttribute('data-news-block') && block.offsetTop > parseFloat(style.marginTop) + 1;
+        wrapper.classList.toggle('editable-section-stacked', stacked);
+        if (stacked) {
+            const bar = wrapper.querySelector(':scope > .nibbly-editor-section-overlay');
+            wrapper.style.setProperty('--floated-bar-height', bar.offsetHeight + 'px');
+        } else {
+            wrapper.style.removeProperty('--floated-bar-height');
+        }
+        if (floated) {
+            const top = block.offsetTop;
+            wrapper.style.setProperty('--floated-block-top', top + 'px');
+            wrapper.style.setProperty('--floated-block-bottom', (top + block.offsetHeight) + 'px');
+            wrapper.style.setProperty('--floated-block-center', (block.offsetLeft + block.offsetWidth / 2) + 'px');
+        } else {
+            wrapper.style.removeProperty('--floated-block-top');
+            wrapper.style.removeProperty('--floated-block-bottom');
+            wrapper.style.removeProperty('--floated-block-center');
+        }
+    }
+
     function attachEditHandlers() {
         for (const add of document.querySelectorAll('[data-add-first-section]')) {
             add.onclick = () => openAddModal(-1, add.closest('[data-content-page]').dataset.contentPage);
+            if (window.NbElements && !add.nextElementSibling?.classList.contains('nb-transfer-tools')) {
+                const insert=NbElements.buttons(()=>inlineElementHost(add.closest('[data-content-page]').dataset.contentPage,'sections',null,null,0),'nb-x-first',true);
+                add.after(insert);
+            }
         }
         const sections = document.querySelectorAll('.editable-section');
 
@@ -3012,6 +3250,8 @@
                 <span class="overlay-drag-handle nibbly-editor-drag-handle" data-editor-tooltip="${escHtml(t('drag_reorder'))}" aria-label="${escHtml(t('drag_reorder'))}">${Icons.drag}</span>
             `;
             overlay.prepend(blockBarLabel(type, sectionData));
+            if (window.NbElements) overlay.querySelector('.overlay-btn-hide').before(inlineElementButtons(
+                ()=>inlineElementHost(contentPage,'sections',Number(wrapper.dataset.sectionIndex))));
             pageBlockPage = contentPage;
             overlay.querySelector('.overlay-btn-delete').before(...pageSectionTools(wrapper, type, contentPage));
             // gallery, divider: no fields, nothing for the dialog
@@ -3019,18 +3259,10 @@
             wrapper.appendChild(overlay);
             keepOverlayOpenWhileCrossing(wrapper, overlay);
 
-            // Section holding only a floated figure (image block "half" in running text): the wrapper has no
-            // height, so its bar would sit exactly on the bar of the following text block and be covered by it.
-            // The class moves the bar to the left edge (css .editable-section-floated); checked again on every
-            // hover, since whether the figure floats depends on the viewport width.
-            const markFloated = () => {
-                const block = wrapper.firstElementChild;
-                const floated = !!block && !block.classList.contains('editable-overlay')
-                    && getComputedStyle(block).float !== 'none' && wrapper.offsetHeight < block.offsetHeight;
-                wrapper.classList.toggle('editable-section-floated', floated);
-            };
+            const markFloated = () => alignFloatedSection(wrapper);
             markFloated();
             wrapper.addEventListener('mouseenter', markFloated);
+            if (type === 'image' || type === 'gallery') wrapper.addEventListener('focusin', markFloated);
 
             // Apply hidden state
             if (isHidden) {
@@ -3186,6 +3418,13 @@
             markup += `</div></div>`;
         }
         picker.innerHTML = markup;
+        if (window.NbElements && (contentPage || options.field)) {
+            picker.prepend(NbElements.buttons(()=>{
+                const host=inlineElementHost(contentPage,options.field || 'sections',null,null,options.field ? afterIndex : afterIndex+1);
+                closePicker();
+                return host;
+            },'',true));
+        }
 
         // Click handler for type selection
         picker.addEventListener('click', (e) => {
@@ -3637,10 +3876,7 @@
         // Re-wire handlers. attach* functions guard via data-editor-ready,
         // but the new DOM nodes have no such marker so they all get wired.
         attachEditHandlers();
-        attachFieldEditHandlers();
-        attachLinkEditHandlers();
-        attachImageEditHandlers();
-        attachListEditHandlers();
+        attachContentFieldHandlers();
 
         if (EditorConfig.editMode) {
             document.body.classList.add('edit-mode-active', 'visual-editing');
@@ -3722,6 +3958,8 @@
      */
     function moduleFields(section, def) {
         if (!def?.siteModule) return def?.fields || [];
+        // List entries have their own editor. Never flatten them into the layout dialog.
+        if (def.itemList) return def.layoutFields || [];
         const fields = [...(def.fields || [])];
         function walk(value, path, label) {
             if (fields.some(field => field.key === path)) return;
@@ -3744,6 +3982,14 @@
         }
         walk(section.data || {}, 'data', '');
         return fields;
+    }
+
+    // Let site modules preview derived layout and labels before the page is saved.
+    function refreshListPreview(list) {
+        const page = EditorConfig.contentData[list.dataset.listPage];
+        const parent = list.dataset.listKey.split('.').slice(0, -1).join('.');
+        const data = page && getNestedValue(page, parent);
+        if (data) list.dispatchEvent(new CustomEvent('nb:list-preview', {bubbles: true, detail: data}));
     }
 
     function populateEditorField(field, section, defaults = {}) {
@@ -3873,6 +4119,7 @@
 
         modal.querySelectorAll('[data-module-field]').forEach(el => el.remove());
         const activeFields = moduleFields(section, def);
+        if (def.itemList) modalTitle.textContent = formatEditorTitle(def.label);
         if (def.siteModule) {
             for (const field of activeFields.filter(f => f.key.startsWith('data.'))) {
                 modal.querySelector('.editor-modal-body').insertAdjacentHTML('beforeend', renderEditorField(field));
@@ -4720,7 +4967,7 @@
         if (def) {
             for (const field of moduleFields(section, def)) {
                 let value = readEditorField(field);
-                if (def.siteModule && field.type === 'number' && value !== '' && Number.isFinite(Number(value))) value=Number(value);
+                if (def.siteModule && (field.type === 'number' || field.number) && value !== '' && Number.isFinite(Number(value))) value=Number(value);
 
                 // For select fields with empty string meaning "no value", clean up
                 if (field.type === 'select' && value === '' && field.key !== 'titleTag') {
@@ -4772,6 +5019,7 @@
 
         if(type==='content-reference') window.NbContentReference?.refresh(document,EditorConfig.contentData,EditorConfig.apiUrl,syncAiLabel);
         if (BlockTypes[type]?.siteModule) {
+            sectionEl.querySelectorAll('[data-editable-list][data-edit-as-item]').forEach(refreshListPreview);
             sectionEl.querySelectorAll('[data-field]').forEach(el => {
                 const path = el.dataset.field;
                 const prefix = 'sections.' + index + '.';
@@ -6095,6 +6343,9 @@
 
         lists.forEach(listContainer => {
             if (listContainer.dataset.editorReady === 'true') return;
+            const listParent=()=>Number(listContainer.dataset.listKey.split('.')[1]);
+            const typedList=window.NbElements && /^sections\.\d+\.data\.[\w-]+$/.test(listContainer.dataset.listKey)
+                && BlockTypes[listContainer.closest('.editable-section')?.dataset.sectionType]?.itemList?.type;
             listContainer.dataset.editorReady = 'true';
             const page = listContainer.dataset.listPage;
             let listKey = listContainer.dataset.listKey;
@@ -6131,6 +6382,8 @@
                 `;
                 item.style.position = 'relative';
                 item.appendChild(overlay);
+                if (typedList) overlay.querySelector('.list-hide-btn').before(inlineElementButtons(
+                    ()=>inlineElementHost(page,'sections',Number(item.dataset.listIndex),listParent())));
                 keepOverlayOpenWhileCrossing(item, overlay);
 
                 // Apply hidden state
@@ -6143,6 +6396,15 @@
                 item.setAttribute('draggable', 'false');
 
                 if (hasGroupEditor) {
+                    // A composite entry has a single editor, including when clicking its image or link.
+                    if (listContainer.hasAttribute('data-edit-as-item')) {
+                        item.addEventListener('click', e => {
+                            if (!EditorConfig.editMode || e.target.closest('.editable-list-overlay, .list-item-add-btn')) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openGroupEditor(item);
+                        }, true);
+                    }
                     overlay.querySelector('.list-edit-btn').addEventListener('click', (e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -6171,6 +6433,8 @@
                     if (e.target !== item) return;
                     if (!EditorConfig.editMode) { e.preventDefault(); return; }
                     if (item.dataset.dragArmed !== 'true') { e.preventDefault(); return; }
+                    // The surrounding section has its own drag handle and would cancel this drag.
+                    e.stopPropagation();
                     const currentIndex = parseInt(item.dataset.listIndex, 10);
                     listDragState = { element: item, index: currentIndex, page, listKey, horizontal: listIsHorizontal(listContainer) };
                     item.classList.add('dragging');
@@ -7871,14 +8135,35 @@
         return document.querySelector(`.editable-content-area[data-content-page="${CSS.escape(pageBlockPage || '')}"]`);
     }
 
+    let pageFloatObserver;
+
     // Image and gallery sections carry the hooks of post blocks (includes/block-renderers): same in-place editing
     function enablePageBlockEditing() {
+        pageFloatObserver?.disconnect();
+        pageFloatObserver = null;
         const area = pageBlockArea();
-        if (area) enableNewsBlockEditing(area, true);
+        if (!area) return;
+        enableNewsBlockEditing(area, true);
+
+        // Lazy images and text reflow in earlier sections can change the offset
+        // while the pointer stays on the same gallery.
+        const media = area.querySelectorAll('.editable-section:is([data-section-type="image"], [data-section-type="gallery"])');
+        if (!media.length || typeof ResizeObserver === 'undefined') return;
+        // Reserving toolbar space can resize a neighbouring section. Write
+        // outside the observer callback and ignore frames from a previous edit.
+        pageFloatObserver = new ResizeObserver((entries, observer) => {
+            requestAnimationFrame(() => {
+                if (observer === pageFloatObserver) media.forEach(alignFloatedSection);
+            });
+        });
+        area.querySelectorAll('.editable-section, .editable-section > [data-news-block], .nibbly-editor-section-overlay')
+            .forEach(el => pageFloatObserver.observe(el, { box: 'border-box' }));
     }
 
     function disablePageBlockEditing() {
         const area = pageBlockArea();
+        pageFloatObserver?.disconnect();
+        pageFloatObserver = null;
         if (area) disableNewsBlockEditing(area);
     }
 
@@ -7893,6 +8178,7 @@
         const tools = [up, down];
         if (type === 'text') {
             const merge = newsToolButton(NEWS_MERGE_ICON, t('news_block.merge'), () => mergePageSectionWithNext(contentPage, indexOf()));
+            merge.classList.add('overlay-btn-merge');
             if (sections[indexOf() + 1]?.type !== 'text') merge.disabled = true;
             tools.push(merge);
         }
@@ -8028,6 +8314,7 @@
             if (!EditorConfig.editMode) return;
             openSectionTypePicker(addBtn, indexFn(), null, {
                 types: NEWS_BLOCK_TYPES[field] || NEWS_BLOCK_TYPES.sections,
+                field,
                 onSelect: type => addNewsBlockAt(field, indexFn(), type)
             });
         });
@@ -8044,6 +8331,7 @@
         if ((BlockTypes[ref.type]?.fields || []).length) {
             tools.append(newsToolButton(Icons.edit, t('edit'), () => editNewsBlockAt(ref.field, ref.index), 'overlay-btn-edit'));
         }
+        if (window.NbElements && !pageBlockPage) tools.append(inlineElementButtons(()=>inlineElementHost(null,ref.field,ref.index)));
         const isHidden = !!newsBlockList(ref.field)[ref.index]?.hidden;
         tools.append(newsToolButton(isHidden ? Icons.eyeClosed : Icons.eyeOpen, t(isHidden ? 'show' : 'hide'), () => toggleNewsBlockHiddenAt(ref.field, ref.index), 'overlay-btn-hide'));
         const up = newsToolButton(Icons.arrowUp, t('news_block.move_up'), () => moveNewsBlockAt(ref.field, ref.index, -1));
@@ -8054,6 +8342,7 @@
         if (ref.type === 'text') {
             const list = newsBlockList(ref.field);
             const merge = newsToolButton(NEWS_MERGE_ICON, t('news_block.merge'), () => mergeNewsBlockAt(ref.field, ref.index));
+            merge.classList.add('overlay-btn-merge');
             const next = list[ref.index + 1];
             if (!next || next.type !== 'text') merge.disabled = true;
             tools.append(merge);
@@ -8186,9 +8475,37 @@
         return buttons;
     }
 
+    // Only consecutive media need extra caption space. The toolbar can wrap when
+    // the column narrows, even when the viewport itself has not changed.
+    function reserveMediaBarSpace(block) {
+        const owner = block.closest('.editable-section') || block;
+        const previous = owner.previousElementSibling;
+        const media = previous?.matches('.editable-section') ? previous.querySelector(':scope > [data-news-block]') : previous;
+        if (!media?.matches('[data-block-type="image"], [data-block-type="gallery"]') || media.classList.contains('editor-clear-floats')) return;
+        const bar = owner.querySelector(':scope > .nibbly-editor-section-overlay, :scope > .news-block-tools');
+        if (!bar) return;
+
+        media.classList.add('editor-before-media-bar');
+        if (typeof ResizeObserver !== 'undefined') {
+            media._mediaBarObserver?.disconnect();
+            media._mediaBarObserver = new ResizeObserver(() => {
+                media.style.setProperty('--editor-media-bar-gap', (bar.offsetHeight + 6) + 'px');
+            });
+            media._mediaBarObserver.observe(bar);
+        }
+    }
+
     function enableNewsBlockEditing(postEl, sectionBars) {
         newsBlockRefs(postEl).forEach(ref => {
             ref.el.classList.add('news-block-editing');
+            // Site renderers may use their own figure classes. Use the same defaults as the block renderers.
+            if (ref.type === 'image' || ref.type === 'gallery') {
+                const block = newsBlockList(ref.field)[ref.index] || {};
+                const separate = ref.type === 'image'
+                    ? (block.width || 'full') === 'full' || block.align === 'center'
+                    : ['grid', 'natural', 'full'].includes(block.layout);
+                ref.el.classList.toggle('editor-clear-floats', separate);
+            }
             if (ref.type === 'text') {
                 ref.el.contentEditable = 'true';
                 ref.el.classList.add('news-editable');
@@ -8221,9 +8538,11 @@
             } else if (ref.type === 'gallery') {
                 enableNewsGalleryEditing(ref);
             }
-            if (sectionBars) return; // on pages the section bar and its "+" do this
-            ref.el.appendChild(newsBlockTools(ref, newsBlockList(ref.field).length));
-            ref.el.appendChild(newsAddButton(ref.field, () => ref.index + 1));
+            if (!sectionBars) { // pages already have the section bar and its "+"
+                ref.el.appendChild(newsBlockTools(ref, newsBlockList(ref.field).length));
+                ref.el.appendChild(newsAddButton(ref.field, () => ref.index + 1));
+            }
+            if (ref.el.classList.contains('editor-clear-floats')) reserveMediaBarSpace(ref.el);
         });
         if (sectionBars) return;
         postEl.querySelectorAll('[data-news-blocks]').forEach(container => {
@@ -8346,6 +8665,7 @@
             toolsWrap.className = 'news-gallery-tools editable-overlay-buttons';
             toolsWrap.contentEditable = 'false';
             toolsWrap.append(back, forward, extract, remove);
+            if (window.NbElements) toolsWrap.prepend(inlineElementButtons(()=>inlineElementHost(pageBlockPage,ref.field,j,ref.index)));
             figure.appendChild(toolsWrap);
         });
         // an emptied gallery keeps one visible "+" so images can come back
@@ -8396,7 +8716,12 @@
     function disableNewsBlockEditing(postEl) {
         postEl.querySelectorAll('.news-block-tools, .news-blocks-add, .news-block-add').forEach(node => node.remove());
         newsBlockRefs(postEl).forEach(ref => {
-            ref.el.classList.remove('news-block-editing');
+            ref.el.classList.remove('news-block-editing', 'editor-clear-floats', 'editor-before-media-bar');
+            if (ref.el._mediaBarObserver) {
+                ref.el._mediaBarObserver.disconnect();
+                delete ref.el._mediaBarObserver;
+                ref.el.style.removeProperty('--editor-media-bar-gap');
+            }
             if (ref.type === 'text') {
                 ref.el.contentEditable = 'false';
                 ref.el.classList.remove('news-editable');

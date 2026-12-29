@@ -100,7 +100,171 @@
     }
 
     function nbNewsTagLabel(slug) {
-        return newsConfig.tagNames[slug] || slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        return Object.hasOwn(newsConfig.tagNames, slug) ? newsConfig.tagNames[slug] : slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+
+    // Only confirmed tags go into the post. Undo also retains an unfinished search.
+    let newsTagEditor;
+    function bindNewsTags(tags) {
+        const input = document.getElementById('newsTags');
+        const chips = document.getElementById('newsTagChips');
+        const list = document.getElementById('newsTagSuggestions');
+        const key = value => window.NbNewsPublication?.slugFromTitle(value) ?? slugifyNewsCategory(value);
+        // A tag used only on this draft may be absent from both the published counts
+        // and the name table. Keep its saved slug across undo, redo and translation.
+        const stored = Array.isArray(editingPost?.tags) ? editingPost.tags : [];
+        const slugs = new Set([...Object.keys(newsConfig.tagNames), ...Object.keys(newsConfig.tagCounts), ...stored]);
+        const known = new Map(Array.from(slugs, slug => [slug, nbNewsTagLabel(slug)]));
+        const selected = new Map();
+        let active = -1;
+
+        function add(label) {
+            label = label.trim().normalize('NFC');
+            const slug = key(label);
+            if (slug && !selected.has(slug)) selected.set(slug, known.get(slug) || label);
+        }
+        if (Array.isArray(tags)) {
+            for (const slug of tags) selected.set(slug, known.get(slug) ?? nbNewsTagLabel(slug));
+        } else if (typeof tags === 'string') {
+            tags.split(/[,;\n]/).forEach(add);
+        } else if (Array.isArray(tags?.entries)) {
+            for (const [slug, label] of tags.entries) selected.set(slug, label);
+            input.value = tags.query;
+        }
+
+        function close() {
+            list.hidden = true;
+            active = -1;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+        }
+        function render() {
+            chips.replaceChildren();
+            for (const [slug, label] of selected) {
+                const chip = document.createElement('span');
+                chip.textContent = label;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.title = t('news.tag_remove', {tag:label});
+                remove.setAttribute('aria-label', remove.title);
+                remove.textContent = '×';
+                remove.onclick = () => {
+                    pushUndoSnapshot();
+                    selected.delete(slug);
+                    changed();
+                };
+                chip.append(remove);
+                chips.append(chip);
+            }
+        }
+        function changed() {
+            close();
+            render();
+            input.focus({preventScroll:true});
+            input.scrollIntoView({block:'nearest'});
+            // End the tag operation before keystrokes for the next search are grouped.
+            recordEditorHistory();
+            historyGroup = null;
+        }
+        function accept(value) {
+            pushUndoSnapshot();
+            value.split(/[,;\n]/).forEach(add);
+            input.value = '';
+            changed();
+        }
+        function suggest() {
+            close();
+            list.replaceChildren();
+            const typed = input.value.trim(), q = nbNewsFold(typed), slug = key(typed);
+            const matches = [...known].filter(([id, name]) => !selected.has(id) &&
+                (nbNewsFold(name).includes(q) || (slug && id.includes(slug))));
+            const rank = ([id, name]) => id === slug ? 0 : nbNewsFold(name).startsWith(q) ? 1 : 2;
+            matches.sort((a,b) => rank(a) - rank(b) || a[1].localeCompare(b[1]));
+            function option(label, value) {
+                const row = document.createElement('div');
+                row.id = 'newsTagOption' + list.children.length;
+                row.className = 'nb-combobox__option';
+                row.setAttribute('role','option');
+                row.setAttribute('aria-selected','false');
+                row.textContent = label;
+                row.onmousedown = e => e.preventDefault();
+                row.onclick = () => accept(value);
+                list.append(row);
+            }
+            for (const [id, name] of matches) option(name, id);
+            if (slug && !known.has(slug) && !selected.has(slug)) option('+ ' + t('news.tag_create', {tag:typed}), typed);
+            if (!list.children.length) return;
+            // The settings column scrolls independently of the page.
+            const bounds = input.closest('.nb-page-sidebar').getBoundingClientRect();
+            const box = input.getBoundingClientRect();
+            const below = Math.min(innerHeight, bounds.bottom) - box.bottom;
+            const above = box.top - Math.max(0, bounds.top);
+            const opensAbove = above > below && below < input.offsetHeight * 5;
+            list.classList.toggle('is-above', opensAbove);
+            list.style.setProperty('--tag-room', (opensAbove ? above : below) + 'px');
+            list.hidden = false;
+            list.scrollTop = 0;
+            input.setAttribute('aria-expanded','true');
+        }
+        input.onclick = suggest;
+        input.onblur = close;
+        input.oninput = e => {
+            if (e.isComposing) return;
+            if (/[,;]/.test(input.value)) accept(input.value);
+            else suggest();
+        };
+        input.onpaste = e => {
+            const text = e.clipboardData?.getData('text/plain');
+            if (!text || !/[,;\r\n]/.test(text)) return;
+            e.preventDefault();
+            accept(input.value.slice(0,input.selectionStart) + text.replace(/\r\n?/g,'\n') + input.value.slice(input.selectionEnd));
+        };
+        input.onkeydown = e => {
+            if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (list.hidden) suggest();
+                if (list.hidden) return;
+                const rows = list.children;
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                active = active < 0 ? (step > 0 ? 0 : rows.length - 1) : (active + step + rows.length) % rows.length;
+                for (const row of rows) {
+                    row.classList.toggle('is-active', row === rows[active]);
+                    row.setAttribute('aria-selected', String(row === rows[active]));
+                }
+                input.setAttribute('aria-activedescendant', rows[active].id);
+                rows[active].scrollIntoView({block:'nearest'});
+            } else if (['Enter', ',', ';'].includes(e.key)) {
+                e.preventDefault();
+                if (!list.hidden && active >= 0) list.children[active].click();
+                else if (input.value.trim()) accept(input.value);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (input.value) pushUndoSnapshot();
+                input.value = '';
+                close();
+                markDirty();
+            } else if (e.key === 'Backspace' && !input.value && selected.size && !e.repeat) {
+                e.preventDefault();
+                chips.lastElementChild.querySelector('button').click();
+            }
+        };
+        render();
+        return {
+            // Sending existing slugs preserves the shared display names, including acronyms.
+            values: () => Array.from(selected, ([slug, label]) => known.has(slug) ? slug : label),
+            snapshot: () => ({entries:[...selected], query:input.value}),
+            pending: () => !!input.value.trim(),
+            confirm() {
+                if (!input.value.trim()) return true;
+                if (known.has(key(input.value))) { accept(input.value); return true; }
+                input.focus();
+                suggest();
+                showToast(t('news.tag_help'), 'warning');
+                return false;
+            }
+        };
     }
 
     async function loadNews() {
@@ -584,9 +748,12 @@
                         </div>
                         <div class="editor-form-row">
                             <label for="newsTags">${t('news.post_tags')}</label>
-                            <input type="text" id="newsTags" class="editor-input" list="newsTagSuggestions" value="${escapeHtml(typeof post.tags === 'string' ? post.tags : (post.tags || []).map(nbNewsTagLabel).join(', '))}" placeholder="${escapeHtml(t('news.post_tags_hint'))}" autocomplete="off">
-                            <datalist id="newsTagSuggestions">${Object.keys(newsConfig.tagCounts || {}).map(slug => `<option value="${escapeHtml(nbNewsTagLabel(slug))}"></option>`).join('')}</datalist>
-                            <small class="form-hint">${escapeHtml(t('news.post_tags_hint'))}</small>
+                            <div id="newsTagChips" class="nb-news-tags" aria-live="polite"></div>
+                            <div class="nb-combobox nb-news-tag-field">
+                                <input type="text" id="newsTags" class="editor-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="newsTagSuggestions" aria-describedby="newsTagHelp" placeholder="${escapeHtml(t('news.tag_add'))}" autocomplete="off">
+                                <div id="newsTagSuggestions" class="nb-combobox__list" role="listbox" aria-label="${escapeHtml(t('news.post_tags'))}" hidden></div>
+                            </div>
+                            <small class="form-hint" id="newsTagHelp">${escapeHtml(t('news.tag_help'))}</small>
                         </div>
                         <div class="editor-form-row">
                             <label for="newsFlags">${t('news.post_flags')}</label>
@@ -639,6 +806,7 @@
         if (previousBackups) container.querySelector('#newsBackupsPanel').replaceWith(previousBackups);
         else if (editingPostId) loadNewsBackups();
 
+        newsTagEditor = bindNewsTags(post.tags);
         bindNewsSlug(post, keepHistory);
         updateNewsUrlPreview();
         updateNewsSavedTime();
@@ -902,17 +1070,7 @@
         }
         if (type === 'image') {
             return Object.assign({}, def, { defaults: { src: '', alt: '', caption: '', credit: '', width: 'full', align: 'right', lightbox: true }, fields: [
-                { key: 'src', type: 'image', label: t('block.image') },
-                { key: 'alt', type: 'input', label: t('field.alt_text') },
-                { key: 'caption', type: 'input', label: t('field.caption') },
-                { key: 'credit', type: 'input', label: t('field.credit') },
-                { key: 'width', type: 'select', label: t('field.width'), options: [
-                    { value: 'full', label: t('option.full_width') }, { value: 'half', label: t('option.half_width') },
-                    { value: 'medium', label: t('option.medium') }, { value: 'small', label: t('option.small') }
-                ] },
-                { key: 'align', type: 'select', label: t('field.align'), options: [
-                    { value: 'right', label: t('option.align_right') }, { value: 'left', label: t('option.align_left') }, { value: 'center', label: t('option.align_center') }
-                ] },
+                ...def.fields,
                 { key: 'lightbox', type: 'checkbox', label: t('field.lightbox') }
             ] });
         }
@@ -978,6 +1136,10 @@
                     </div>
                 </div>
                 <div class="section-fields">${fields}</div>`;
+            if (window.NbElements) {
+                item.querySelector('.section-actions').prepend(newsElementButtons(field,index));
+                item.querySelectorAll('.nb-news-gallery-actions').forEach((tools,j)=>tools.prepend(newsElementButtons(field,j,index)));
+            }
             mountSectionReferences(item, block, markDirty);
             container.appendChild(item);
         });
@@ -985,6 +1147,7 @@
         adder.innerHTML = `<span class="nb-news-blocks-add-label">${escapeHtml(t('news.add_block'))}:</span>` + NEWS_BLOCK_TYPES[field]
             .filter(type => window.BlockTypeRegistry?.[type])
             .map(type => `<button type="button" class="btn btn-secondary btn-sm" onclick="addNewsBlock('${field}', '${type}')">${window.BlockTypeRegistry[type].iconSvg || ''} <span>${escapeHtml(window.BlockTypeRegistry[type].label)}</span></button>`).join('');
+        if (window.NbElements) adder.prepend(newsElementButtons(field,null,null,blocks.length));
         const count = document.querySelector('#newsAsidePanel .nb-news-aside-count');
         if (count && field === 'aside') count.textContent = blocks.length ? `(${blocks.length})` : '';
         if (historyPresent && !historyRestoring) {
@@ -1283,7 +1446,7 @@
     const NEWS_FORM_KEYS = ['id', 'lang', 'title', 'subtitle', 'slug', 'slugFollowsTitle', 'date', 'publishTime', 'author', 'excerpt', 'image', 'imageLayout', 'imageAlt', 'imageCaption', 'imageCredit', 'photoCredit', 'sidebar', 'content', 'sections', 'aside', 'categories', 'tags', 'flags', 'hidden', 'comments', 'url', 'lastModified', 'revision',
         ...NEWS_POST_FIELDS.map(field => field.key)];
 
-    // A history snapshot also keeps unfinished input, e.g. a trailing comma in the tag field.
+    // A history snapshot also keeps unfinished input.
     function collectNewsPost(forHistory = false) {
         const text = id => {
             const value = document.getElementById(id)?.value || '';
@@ -1316,7 +1479,7 @@
             sections: JSON.parse(JSON.stringify(collectNewsBlocks('sections', forHistory))),
             aside: JSON.parse(JSON.stringify(collectNewsBlocks('aside', forHistory))),
             categories: Array.from(document.querySelectorAll('#newsCategories input[name="newsCategory"]:checked')).map(el => el.value),
-            tags: forHistory ? text('newsTags') : (document.getElementById('newsTags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
+            tags: forHistory ? newsTagEditor.snapshot() : newsTagEditor.values(),
             flags: forHistory ? text('newsFlags') : (document.getElementById('newsFlags')?.value || '').split(',').map(v => v.trim()).filter(Boolean),
             hidden: document.getElementById('newsHidden').checked,
             comments: document.getElementById('newsComments')?.checked !== false
@@ -1333,7 +1496,7 @@
         const editor = document.getElementById('newsEditorContainer');
         return !!editor && editor.style.display !== 'none'
             && !!document.getElementById('newsTitle')
-            && JSON.stringify(collectNewsPost()) !== newsSavedState;
+            && (newsTagEditor.pending() || JSON.stringify(collectNewsPost()) !== newsSavedState);
     }
 
     function resetNewsUnsavedState() {
@@ -1347,6 +1510,7 @@
     async function savePost(planPublication = false) {
         updateNewsSchedule();
         if (!document.getElementById('newsPublishTime').reportValidity()) return false;
+        if (!newsTagEditor.confirm()) return false;
         const post = collectNewsPost();
         const releaseDraft = planPublication === true && post.hidden && window.NbNewsPublication?.isFuture(post.date, post.publishTime, newsConfig.settings.timezone);
         if (releaseDraft) post.hidden = false;
@@ -1359,6 +1523,7 @@
             const formData = new FormData();
             formData.append('action', 'save-news');
             formData.append('post', JSON.stringify(post));
+            window.NbElements?.attach(formData,[...newsBlocks.sections,...newsBlocks.aside],editingPostId);
             if (editingPostId && editingPostRevision) {
                 formData.append('revision', editingPostRevision);
             }
@@ -1388,13 +1553,15 @@
                     document.getElementById('newsSlugNotice').hidden = true;
                 }
                 await loadNews(); // also refreshes the tag names the server just recorded
-                if (result.data?.tags) document.getElementById('newsTags').value = result.data.tags.map(nbNewsTagLabel).join(', ');
+                if (result.data?.tags && !newsTagEditor.pending() && JSON.stringify(post.tags) === JSON.stringify(newsTagEditor.values())) {
+                    newsTagEditor = bindNewsTags(result.data.tags);
+                }
                 if (releaseDraft) document.getElementById('newsHidden').checked = false;
                 updateNewsSchedule();
                 // Update view + trash buttons
                 updateNewsEditorButtons();
                 updateNewsUrlPreview();
-                newsSavedState = JSON.stringify(collectNewsPost());
+                newsSavedState = JSON.stringify({...collectNewsPost(), tags:result.data?.tags ?? post.tags});
                 updateNewsSavedTime();
                 historyPresent = historyState();
                 historyGroup = null;
@@ -1577,7 +1744,7 @@
             if (sections[match[1]]) sections[match[1]].content = result[key];
             delete result[key];
         });
-        const translated = Object.assign({}, editingPost || {}, before, result, { sections });
+        const translated = Object.assign({}, editingPost || {}, before, result, { sections, tags:newsTagEditor.snapshot() });
         pushUndoSnapshot();
         showPostEditor(translated, true);
         recordEditorHistory();

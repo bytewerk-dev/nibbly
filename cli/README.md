@@ -186,7 +186,7 @@ images folder. Exit codes: 0 success, 1 a move failed, 2 invalid arguments.
 
 ## backup.php — Site Backup Runner
 
-Creates full-site ZIP backups for cron jobs and ad-hoc maintenance. The dashboard writes backup policy to `content/settings.json`; the CLI reads the same settings. If a hosting plan does not allow server cron jobs, the dashboard can also generate a secret web-cron URL for external schedulers.
+Creates full-site and editorial ZIP backups for cron jobs and ad-hoc maintenance. The dashboard writes backup policy to `content/settings.json`; the CLI reads the same settings. If a hosting plan does not allow server cron jobs, the dashboard can also generate a secret web-cron URL for external schedulers.
 
 ### Usage
 
@@ -199,7 +199,7 @@ php cli/backup.php --action=run
 
 | Action | Description |
 |---|---|
-| `run` | Create one full-site ZIP, apply retention, then upload enabled remote targets |
+| `run` | Check enabled schedules, full first. Use a manual tier for an immediate protected ZIP |
 | `prune` | Apply retention and storage limits without creating a new backup |
 | `status` | Print schedule, retention, storage, and remote-target status |
 | `list` | List stored backup ZIP files |
@@ -219,6 +219,13 @@ php cli/backup.php --action=run
 # Manual protected snapshot
 php cli/backup.php --action=run --tier=manual
 
+# Protected editorial snapshot without media. Omit --include-media to include media.
+php cli/backup.php --action=run --tier=manual --profile=editorial --include-media=false
+php cli/backup.php --profile=editorial --action=list
+php cli/backup.php --profile=editorial --action=status
+php cli/backup.php --profile=editorial --action=prune
+php cli/backup.php --profile=editorial --action=upload-remote --file=EDITORIAL_FILENAME.zip
+
 # Local ZIP only, no remote upload
 php cli/backup.php --action=run --skip-remote
 
@@ -226,4 +233,6 @@ php cli/backup.php --action=run --skip-remote
 php cli/backup.php --action=upload-remote --file=example.com-backup-2026-05-02_030000-daily.zip
 ```
 
-Remote targets supported by the dashboard: Dropbox, Google Drive, Microsoft OneDrive, SFTP/SCP, S3-compatible storage, and WebDAV. Dropbox, Google Drive, and OneDrive include browser-based OAuth connect flows for refresh-token based cron uploads. Remote uploads are placed in a per-site subfolder below the configured remote path.
+The optional editorial schedule starts disabled. List, status, prune and upload default to the full pool. Manual editorial creation stays local. Select active targets separately under the editorial schedule before uploading manually or automatically. Use `--target=ID` to narrow the selection. Editorial uploads go under `editorial/<site fingerprint>` independently of a shared staging/live project ID. Pre-create this directory for WebDAV. Manage remote editorial retention directly at the provider.
+
+The dashboard supports Dropbox, Google Drive, Microsoft OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible storage and WebDAV. Dropbox, Google Drive, and OneDrive include browser-based OAuth connect flows for refresh-token based cron uploads. Remote uploads are placed in a per-site subfolder below the configured remote path.

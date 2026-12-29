@@ -12,6 +12,7 @@
  *   fal-queue        fal.ai queue API (submit, poll status, fetch result, download)
  *   gemini-generate  Gemini generateContent route (Comet API)
  *   comet-task       Comet API's asynchronous images route (Seedream)
+ *   drawthings       local Draw Things gRPC and HTTP APIs
  *
  * The first three live in ai-helper.php; they get the chat settings with the credentials of the service put in
  * (nibblyAiImageEffectiveSettings) and run unchanged. With the service "inherit" (default) everything behaves as it
@@ -23,8 +24,9 @@
 
 require_once __DIR__ . '/agent/net.php';
 require_once __DIR__ . '/kie-schema.php';
+require_once __DIR__ . '/drawthings/client.php';
 
-const NIBBLY_AI_IMAGE_SERVICE_IDS = ['openai-compatible', 'openrouter', 'kie', 'fal', 'comet', 'custom'];
+const NIBBLY_AI_IMAGE_SERVICE_IDS = ['openai-compatible', 'openrouter', 'kie', 'fal', 'comet', 'drawthings', 'custom'];
 const NIBBLY_AI_IMAGE_RESERVED_PARAMS = ['prompt', 'model', 'n', 'contents', 'messages', 'input', 'image', 'images', 'image_urls', 'num_images'];
 
 // ---------------------------------------------------------------------------
@@ -49,6 +51,10 @@ function nibblyAiImageServicesForUi(): array {
                 'references' => !empty($model['references']), 'price' => $model['price'] ?? null,
                 'maxReferences' => (int)($model['references']['max'] ?? 0),
             ];
+            if ($id === 'drawthings') {
+                $item['grpc'] = $model['grpc'] + ['required' => !empty($model['metadata'])];
+                $item['hint'] = $model['hint'];
+            }
             if (!empty($model['kie']['editModel'])) {
                 $item['textModel'] = $model['kie']['model'];
                 $item['editModel'] = $model['kie']['editModel'];
@@ -151,7 +157,7 @@ function nibblyAiImageServiceResolve(array $settings): array {
     }
     $id = $cfg['provider'];
     $entry = $registry[$id];
-    $own = trim((string)($settings['imageServices'][$id]['apiKey'] ?? ''));
+    $own = $id === 'drawthings' ? '' : trim((string)($settings['imageServices'][$id]['apiKey'] ?? ''));
     $chatKey = nibblyAiImageChatKey($settings, $id);
     $key = $own !== '' ? $own : $chatKey;
     $model = $cfg['model'] !== '' ? $cfg['model'] : nibblyAiCleanModelAllowEmpty((string)($cfg['models'][$id] ?? ''));
@@ -159,6 +165,7 @@ function nibblyAiImageServiceResolve(array $settings): array {
         $model = !empty($entry['catalogModels']) ? (string)(nibblyAiModelCatalog()[$id]['images'][0]['value'] ?? '') : (string)($entry['defaultModel'] ?? '');
     }
     $reason = '';
+    if ($id === 'drawthings' && !nibblyAiDrawThingsAllowed($settings)) $reason = 'local_provider_disabled';
     if ($id === 'custom' && nibblyAiImageServiceBaseUrl($id, $settings) === '') $reason = 'custom_base_url_missing';
     $service = [
         'id' => $id, 'inherit' => false, 'adapter' => (string)$entry['adapter'], 'baseUrl' => '', 'apiKey' => $key,
@@ -207,6 +214,7 @@ function nibblyAiImageEffectiveSettings(array $settings, array $service): array 
  * they are not looked up in DNS (this runs whenever the settings are loaded).
  */
 function nibblyAiImageServiceMayBeKeyless(array $settings, array $service): bool {
+    if ($service['id'] === 'drawthings') return nibblyAiDrawThingsAllowed($settings);
     return !empty($settings['allowLocalProvider']) && ($service['inherit'] || $service['id'] === 'custom') && nibblyAiIsLocalBaseUrl($service['baseUrl']);
 }
 
@@ -222,7 +230,7 @@ function nibblyAiImageServiceSupportsReferences(array $service): bool {
     return match ($service['adapter']) {
         'openai-images' => $service['inherit'] || $service['id'] === 'openai-compatible' || !empty($service['spec']['references']),
         'openrouter-chat' => true,
-        'kie-task', 'gemini-generate' => !empty($service['spec']['references']),
+        'kie-task', 'gemini-generate', 'drawthings' => !empty($service['spec']['references']),
         'fal-queue' => !empty($service['spec']['references']['editModel']),
         default => false,
     };
@@ -310,6 +318,10 @@ function nibblyAiImageServiceFromInput(array $input, array $existing, bool $allo
         if (!in_array($key, NIBBLY_AI_IMAGE_SERVICE_IDS, true) || !is_string($value)) unset($models[$key]);
     }
     if ($provider !== 'inherit') $models[$provider] = $model;
+    if ($provider === 'drawthings') {
+        if (!nibblyAiDrawThingsAllowed(['allowLocalProvider' => $allowLocal])) throw new RuntimeException('Draw Things requires the local AI profile.');
+        if ($model !== '' && !nibblyAiImageModelSpec($provider, $model)['known']) throw new RuntimeException('Unsupported Draw Things model.');
+    }
     $inCustom = is_array($in['custom'] ?? null) ? $in['custom'] : [];
     $custom = $before['custom'];
     if (array_key_exists('baseUrl', $inCustom)) $custom['baseUrl'] = rtrim(trim((string)$inCustom['baseUrl']), '/');
@@ -324,6 +336,7 @@ function nibblyAiImageServiceFromInput(array $input, array $existing, bool $allo
     }
     $keys = [];
     foreach (NIBBLY_AI_IMAGE_SERVICE_IDS as $id) {
+        if ($id === 'drawthings') continue;
         $typed = trim((string)($input['imageServices'][$id]['apiKey'] ?? ''));
         if ($typed !== '' && !nibblyAiIsMaskedSecret($typed)) $keys[$id] = $typed;
     }
@@ -864,6 +877,7 @@ function nibblyAiImageLiveSorted(array $models): array {
  */
 function nibblyAiImageAdapterRun(array $img, array $service, array $p): array {
     return match ($service['adapter']) {
+        'drawthings' => nibblyAiImageAdapterDrawThings($img, $service, $p),
         'openai-images' => nibblyAiImageAdapterOpenAi($img, $service, $p),
         'openrouter-chat' => nibblyAiGenerateOpenRouterImages($img, $p),
         'kie-task' => nibblyAiGenerateKieImages($img, $p),
@@ -874,8 +888,143 @@ function nibblyAiImageAdapterRun(array $img, array $service, array $p): array {
     };
 }
 
-function nibblyAiImageStore(string $binary, array $p, int $index): string {
-    return nibblyAiStoreGeneratedImage($binary, (string)($p['filenameHint'] ?? 'ai-image'), (string)($p['size'] ?? 'auto'), $index, (string)($p['outputFormat'] ?? ''), (int)($p['outputCompression'] ?? 75), (string)($p['storageDir'] ?? ''));
+function nibblyAiImageStore(string $binary, array $p, int $index, bool $modified = false): string {
+    if (!empty($p['style']) && empty($p['maskPath'])) {
+        $binary = nibblyAiStyleOutput($binary, $p['style'], $p['outputFormat'], (int)$p['outputCompression']);
+    }
+    return nibblyAiStoreGeneratedImage($binary, (string)($p['filenameHint'] ?? 'ai-image'), (string)($p['size'] ?? 'auto'), $index, (string)($p['outputFormat'] ?? ''), (int)($p['outputCompression'] ?? 75), (string)($p['storageDir'] ?? ''), $modified);
+}
+
+function nibblyAiDrawThingsAllowed(array $settings): bool {
+    return (nibblyAiLocalRequest() || nibblyAiDrawThingsWorker()) && nibblyAiUsesLocalProfile() && !empty($settings['allowLocalProvider']);
+}
+
+/** Prefer local TLS gRPC. The HTTP probe must discard the prompt and all other project data. */
+function nibblyAiDiscoverDrawThings(?array &$installed = null): ?string {
+    if (!nibblyAiLocalRequest() && !nibblyAiDrawThingsWorker()) return null;
+    if (nibblyAiGrpcAvailable($installed)) return NIBBLY_DRAW_THINGS_GRPC;
+    if (!function_exists('curl_init')) return null;
+    $base = nibblyAiImageServiceBaseUrl('drawthings', []);
+    $ch = curl_init($base . '/sdapi/v1/options');
+    $buffer = '';
+    curl_setopt_array($ch, [
+        CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT_MS => 350, CURLOPT_TIMEOUT_MS => 1400,
+        CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$buffer): int {
+            if (strlen($buffer) + strlen($chunk) > 262144) return 0;
+            $buffer .= $chunk;
+            return strlen($chunk);
+        },
+    ]);
+    if (!curl_exec($ch) || curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) return null;
+    $options = json_decode($buffer, true);
+    return isset($options['width'], $options['height'], $options['steps'], $options['guidance_scale'], $options['shift']) ? $base : null;
+}
+
+/** Draw Things requires one raw base64 image matching the exact output dimensions. */
+function nibblyAiDrawThingsReference(string $path, int $width, int $height): string {
+    require_once dirname(__DIR__) . '/media-web-version.php';
+    nibblyAiValidateReferenceImageFile($path);
+    $failure = function_exists('t') ? t('ai.drawthings_invalid_reference') : 'Cannot process the reference image.';
+    [$w, $h, $type] = getimagesize($path);
+    if (!function_exists('imagecreatefromstring') || !$w || !$h || $w > NIBBLY_MEDIA_MAX_INPUT_SIDE
+        || $h > NIBBLY_MEDIA_MAX_INPUT_SIDE || $w * $h > NIBBLY_MEDIA_MAX_INPUT_PIXELS
+        || !nibblyMediaImageFitsMemory($w, $h)) throw new RuntimeException($failure);
+    $binary = (string)file_get_contents($path);
+    $source = @imagecreatefromstring($binary);
+    if (!$source) throw new RuntimeException($failure);
+    if ($type === IMAGETYPE_JPEG) $source = nibblyMediaOrientJpeg($source, $binary);
+    unset($binary);
+    $w = imagesx($source);
+    $h = imagesy($source);
+    $scale = min($w / $width, $h / $height);
+    $cropW = max(1, (int)round($width * $scale));
+    $cropH = max(1, (int)round($height * $scale));
+    $canvas = imagecreatetruecolor($width, $height);
+    imagefill($canvas, 0, 0, 0xffffff);
+    if (!imagecopyresampled($canvas, $source, 0, 0, intdiv($w - $cropW, 2), intdiv($h - $cropH, 2),
+        $width, $height, $cropW, $cropH)) throw new RuntimeException($failure);
+    unset($source);
+    ob_start();
+    try {
+        if (!imagepng($canvas, null, 3)) throw new RuntimeException($failure);
+        $png = ob_get_contents();
+    } finally {
+        ob_end_clean();
+    }
+    if (!$png) throw new RuntimeException($failure);
+    return base64_encode($png);
+}
+
+function nibblyAiDrawThingsBody(array $spec, array $p): array {
+    if (empty($spec['drawThings'])) throw new RuntimeException('Unsupported Draw Things model.');
+    $references = (array)($p['referencePaths'] ?? []);
+    if (count($references) > 1) throw new RuntimeException(function_exists('t') ? t('ai.drawthings_reference') : 'Draw Things accepts one reference image.');
+    $ratio = nibblyAiImageRequestedRatio($p);
+    [$w, $h] = array_map('intval', explode(':', $ratio === 'auto' ? '1:1' : $ratio));
+    // Keep the area constant across ratios on Draw Things' 64-pixel grid.
+    // The HTTP API caps shift at 12 even though the FLUX.3 app preset uses 16.
+    $preview = (int)($p['imageScale'] ?? 1024) === 512 && in_array('0.5K', $spec['resolutions'], true);
+    $scale = ($preview ? 8 : 16) / sqrt(max(1, $w * $h));
+    $body = $spec['drawThings'] + [
+        'model' => $spec['id'], 'prompt' => $p['prompt'], 'negative_prompt' => '',
+        'width' => 64 * max(2, min(32, (int)round($w * $scale))),
+        'height' => 64 * max(2, min(32, (int)round($h * $scale))),
+        'batch_size' => 1, 'batch_count' => 1, 'seed' => -1, 'sampler' => 'DDIM Trailing',
+        'resolution_dependent_shift' => false, 'hires_fix' => false, 'loras' => [], 'controls' => [],
+    ];
+    if ($references) {
+        $body['init_images'] = [nibblyAiDrawThingsReference($references[0], $body['width'], $body['height'])];
+        $body['strength'] = nibblyAiClampInt($p['changeStrength'] ?? 60, 10, 100) / 100;
+    }
+    return $body;
+}
+
+/** No cloud fallback, credentials, proxy, redirects or retries on an ambiguous render. */
+function nibblyAiImageAdapterDrawThings(array $img, array $service, array $p): array {
+    if (!nibblyAiDrawThingsAllowed($img) || !nibblyAiActiveLocalProfile()) throw new RuntimeException('Draw Things requires the local AI profile.');
+    $base = nibblyAiDiscoverDrawThings();
+    $timeout = 60 * nibblyAiClampInt($img['limits']['drawThingsMinutes'] ?? 45, 1, 120);
+    if ($base === NIBBLY_DRAW_THINGS_GRPC) return nibblyAiDrawThingsGrpc($service['spec'], $p, $timeout);
+    if (!empty($service['spec']['metadata'])) {
+        throw new RuntimeException(function_exists('t') ? t('ai.drawthings_grpc') : 'This model requires gRPC.');
+    }
+    if (!empty($p['maskPath']) || count($p['referencePaths']) > 1 || !empty($p['requireGrpc'])) {
+        throw new RuntimeException(t('ai.mask_requires_grpc'));
+    }
+    $body = nibblyAiDrawThingsBody($service['spec'], $p);
+    if ($base === null) throw new RuntimeException(function_exists('t') ? t('ai.drawthings_offline') : 'Draw Things is offline.');
+    $failure = function_exists('t') ? t('ai.drawthings_failed') : 'Draw Things returned no image.';
+    $endpoint = isset($body['init_images']) ? '/sdapi/v1/img2img' : '/sdapi/v1/txt2img';
+    $paths = [];
+    for ($i = 1; $i <= $p['count']; $i++) {
+        nibblyAiExtendExecutionTime($timeout + 10);
+        $ch = curl_init($base . $endpoint);
+        $buffer = '';
+        curl_setopt_array($ch, [
+            CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$buffer): int {
+                if (strlen($buffer) + strlen($chunk) > 24 * 1024 * 1024) return 0;
+                $buffer .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        nibblyAiMarkDispatched();
+        if (!curl_exec($ch)) {
+            if (curl_errno($ch) === CURLE_OPERATION_TIMEDOUT) {
+                throw new RuntimeException(function_exists('t') ? t('ai.drawthings_timeout') : 'Draw Things timed out. Check the app before retrying.');
+            }
+            throw new RuntimeException($failure);
+        }
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($status !== 200) throw new NibblyAiProviderRejected($failure, $status);
+        $encoded = json_decode($buffer, true)['images'][0] ?? null;
+        $binary = is_string($encoded) ? base64_decode($encoded, true) : false;
+        if (!$binary) throw new RuntimeException($failure);
+        $paths[] = nibblyAiImageStore($binary, $p, $i, (bool)($p['subjectCount'] ?? isset($body['init_images'])));
+    }
+    return [$paths, []];
 }
 
 /** OpenAI and compatible services: /images/generations, or /images/edits (multipart) with reference images. */
@@ -907,6 +1056,9 @@ function nibblyAiImageAdapterOpenAi(array $img, array $service, array $p): array
         }
         $body['size'] = (string)$p['size'];
         if ($isGptImage) {
+            if (!empty($p['style']['transparent']) && preg_match('/^gpt-image-1(?:$|[.-])/', $model)) {
+                $body['background'] = 'transparent';
+            }
             $body['output_format'] = (string)$p['outputFormat'];
             $body['quality'] = (string)$p['quality'];
             $body['moderation'] = (string)$p['moderation'];

@@ -862,7 +862,7 @@
     }
 
     function contextIntro(context) {
-        if (!context.ai || !context.ai.enabled || !context.ai.hasApiKey || !context.ai.features.backendAssistant) {
+        if (!context.ai || !context.ai.enabled || !(context.ai.providerConfigured ?? context.ai.hasApiKey) || !context.ai.features.backendAssistant) {
             return '<div class="nb-copilot-status">' + escHtml(label('copilot.not_ready', 'AI is not ready yet. Check AI Settings in the dashboard.')) + '</div>';
         }
         const page = context.page || {};

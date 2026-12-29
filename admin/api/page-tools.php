@@ -66,7 +66,7 @@ if ($action === 'load-page-tools' || $isWrite) {
     }
     jsonResponse(true, ['imageLayouts'=>$isNews ? nibblyNewsPostSupports()['imageLayouts'] : [],'newsSettings'=>$newsSettings,'contentPage'=>$key,'revision'=>$revision,'title'=>$data['title'] ?? $key,'lang'=>$lang,'isNews'=>$isNews,'metadata'=>nibblyPageToolsMetadata($data),'effectiveSeo'=>array_intersect_key($seoContext,array_flip(['title','description','ogTitle','ogDescription'])),'health'=>$health,'seoNotes'=>nibblyPageToolsSeoNotes($key),'segmentCount'=>count($segments),'imageSupported'=>!isset($data['image']) || is_string($data['image']),
         'suggestImage'=>$isNews || (isset($typeDef['suggestImage']) ? (bool)$typeDef['suggestImage'] : (array_key_exists('image', $data) || $contentType !== 'section')),
-        'ai'=>dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['hasApiKey']) && !empty($ai['features']['seoTextGeneration']) && nibblyCopilotCan('suggestField'),
+        'ai'=>dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['providerConfigured']) && !empty($ai['features']['seoTextGeneration']) && nibblyCopilotCan('suggestField'),
         'canApply'=>nibblyCopilotCan('applyField'), 'canGenerateImage'=>isAdmin() && dashboardAiModuleEnabled() && !empty($ai['enabled']) && !empty($ai['features']['imageGeneration']) && !empty($ai['imageServiceStatus']['active']['usable'])]);
 }
 if (!dashboardAiModuleEnabled() || !nibblyCopilotCan('suggestField')) jsonResponse(false, null, 'Forbidden');

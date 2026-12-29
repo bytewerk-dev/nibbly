@@ -63,17 +63,17 @@ This is the canonical, tool-neutral guide for AI coding agents. `AGENTS.md` and 
 
 ## Development Server
 
-```bash
-php -S localhost:3000 router.php
-```
-
-For large image uploads raise the CLI limits (the default `upload_max_filesize` is often 2M):
+For local backup and media uploads, allow at least 256 MB per file.
+These settings apply only to the development server process.
 
 ```bash
-php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
+php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
 ```
 
 The `router.php` handles clean URLs, language routing, and news post URLs without requiring Apache.
+
+Keep [Local Dev Login](#local-dev-login) available for local demos and development.
+For a fresh copy, follow [Setup & First Run](#setup--first-run).
 
 For routing changes, login destinations, new handler directories and uploads,
 follow [Routing and deployment verification](ROUTING.md). The development server
@@ -222,6 +222,70 @@ Server-Sent Events with an automatic fallback to the buffered JSON response.
 Local/private URLs (`localhost`, private IP ranges, or self-hosted gateways)
 must only be accepted when the explicit local-provider setting is enabled.
 
+<a id="local-ai-connection"></a>
+
+On loopback requests (host and client), an admin can opt into a separate AI profile
+under `local-only/ai/`. The `active` marker selects its `ai-settings.json` and
+`ai-secrets.json` for the whole request. An overridden private secrets path uses
+the suffix `.localhost.json` for local keys. The Local AI and Provider API tabs edit
+separate settings without switching the runtime connection. The admin settings
+actions accept an explicit `editProfile` on loopback and check `activeProfile` on
+writes. Only `ai-switch-profile` changes the connection used on localhost.
+`ai-discover-local` checks the OpenAI-compatible model lists on 127.0.0.1 ports
+1234 and 11434 without credentials, redirects or proxies. A single match fills
+a new chat form. For Draw Things the optional Python bridge uses a TLS
+Echo on 127.0.0.1:7859. With no gRPC server, discovery checks HTTP on
+127.0.0.1:7860 via `GET /sdapi/v1/options`. Return only the base URL because
+the HTTP response may include the active project's prompt. No redirects,
+proxies, credentials, cloud fallback or automatic retries.
+
+To enable gRPC locally install Python 3.10+ and allow PHP `proc_open`.
+From the installation root run
+
+```bash
+python3 -m venv local-only/ai/drawthings-venv
+local-only/ai/drawthings-venv/bin/python -m pip install --only-binary=:all: -r includes/ai/drawthings/requirements.txt
+local-only/ai/drawthings-venv/bin/python -IB includes/ai/drawthings/bridge.py --probe
+local-only/ai/drawthings-venv/bin/python -IB tests/ai-drawthings-grpc.py
+```
+
+Use Draw Things' gRPC API server on localhost with TLS, no shared secret
+and no network exposure. The adapter sends one private job over stdin per
+image. The bridge uses the Draw Things CA and a wire subset from
+[Draw Things Community](https://github.com/drawthingsai/draw-things-community)
+(`Libraries/BinaryResources/Resources/root_ca.crt`,
+`Libraries/GRPC/Models/Sources/imageService/imageService.proto` and
+`Libraries/DataModels/Sources/config.fbs`). Keep the venv out of releases.
+
+The model registry defines the gRPC capabilities, required files and presets.
+Use `--inventory` to check the known files via `FilesExist` with model browsing
+disabled. FLUX.2, FLUX.3 and MiniMax H3 Image support an original and up to
+three additional shuffle references. MOSS Image SFT and Anima Turbo use one
+original. MiniMax H3 Image and Anima Turbo require the model metadata shipped
+in the registry for gRPC. No user-supplied overrides are allowed. The MiniMax
+preset uses 1K for local edits. The other models offer a 512 preview as well.
+A mask uses PNG alpha, a context crop and the original dimensions.
+Style samples follow subject references and count toward the model limit.
+For masked edits, style instructions apply but output conversion, background removal
+and trimming are disabled to preserve unselected pixels.
+The dashboard starts in whole-image mode and retains a paused selection
+without uploading it. Painting switches to flexible selection by default.
+The client sends the previewed mask, expanded by 1–15% of the shorter
+side in flexible mode (default 6%) or unchanged in exact mode. A selected
+region mode with no painted pixels must never dispatch a full-image edit.
+The server must reject masked or multiple-reference jobs if gRPC is unavailable.
+HTTP supports `POST /sdapi/v1/txt2img` and `POST /sdapi/v1/img2img` with
+one center-cropped PNG in `init_images`. A single unmasked image uses
+`changeStrength` (10–100%, API default 60%, dashboard default 100% for gRPC FLUX and MiniMax). The registry lists supported models,
+independent of installed files. HTTP caps FLUX.3 shift at 12, gRPC uses 16.
+
+Public requests and ordinary CLI jobs use the site's provider settings.
+The development server can pass `--draw-things` to the image worker for
+a saved local Draw Things job. The worker checks the local profile marker
+and the job's profile and service before generation. Keep other local work
+in the request when a worker would otherwise pick the standard provider. Usage and audit records remain site-wide. Use
+`providerConfigured` for chat availability and `hasApiKey` for the stored key state.
+
 Images come from an **image service** that is chosen apart from the chat provider
 (`imageService` in `content/ai-settings.json`, section "Images" in the AI settings). Its default
 `inherit` uses the chat provider's own image models (not available with Anthropic); the other
@@ -234,6 +298,17 @@ authentication `bearer`|`x-api-key` and optional extra parameters). Resolve it w
 `content/ai-secrets.json` (`imageServices.<id>.apiKey`); OpenAI, OpenRouter and Kie.ai fall back to
 the chat key of the same provider, only when the chat provider's base URL has the service's host
 (`nibblyAiImageChatKey()`), so a key never goes to a host it was not made for. Remove one with `ai-clear-secret` (`image:<id>`).
+
+**Image Styles** live in the per-site `imageStyles` list in the same AI settings.
+The Core starts with no styles. Administrators can add, edit and delete styles in
+Settings → AI → Image Styles. The first of up to six Media Library references is the
+thumbnail. The image generator accepts an `imageStyle` id or a standalone `@shortcut`
+in the prompt. Copilot and the agent's `generate_image` tool accept the shortcut too.
+The job stores the selected style definition. The gateway appends visual references
+after the subject images and checks the model's total reference limit before submission.
+Only the short prompt and the subject references appear in the reusable history.
+Optional transparent backgrounds, edge trimming and WebP output use PHP GD. If the
+provider supplies a white matte, check the edge and interior details before publication.
 
 Adapters live in `includes/ai/image-services.php` and share one input (`prompt`, `count`,
 `aspectRatio`, `size`, `imageScale`, `outputFormat`, `referencePaths`, ...) that
@@ -993,11 +1068,15 @@ block on a public host, but cannot tell a forgotten one from an intended one.
 SEO and social sharing metadata live in the optional top-level `seo` object.
 `includes/header.php` renders these fields as the visitor-facing meta tags,
 Open Graph tags, Twitter card tags, canonical URL, robots meta, and JSON-LD.
-Open Graph images must be JPG or PNG files under `/assets/images/`; do not use
-WebP for social previews because common sharing crawlers do not reliably render
-it. If no page-specific `seo.ogImage` is set, Nibbly falls back to
-`content/settings.json` → `seo.defaultOgImage`, then to the first JPG/PNG image
-found in the page content.
+Use JPG, PNG, GIF or WebP from `/assets/images/` for `seo.ogImage` and the site default.
+The editor keeps the source path. For WebP and GIF, Nibbly creates a separate JPEG in
+`assets/images-sizes/` on first use and shares its URL and dimensions. The preview
+keeps the aspect ratio and fits within 1200 × 1200 pixels. Animated GIFs use
+the first frame. PHP GD needs a decoder for the source format and JPEG
+encoding, and the sizes directory must be writable.
+An unsupported preview does not block saving page text. If a preview is unavailable,
+Nibbly tries `seo.defaultOgImage` from `content/settings.json` and then suitable
+images in the page. JPG and PNG previews keep their original URLs.
 
 ```json
 {
@@ -1611,7 +1690,7 @@ When Nibbly runs on the editor's own machine, the library offers three more acti
 behind their own separator after "Properties": reveal the file in Finder / Explorer / the file
 manager, open it with the default application, and copy its absolute local path.
 `includes/media-local-tools.php` decides: `nibblyLocalToolsEnabled()` requires
-`NIBBLY_LOCAL_TOOLS` not to be `false` (default `true` in `admin/config.php`) and a request from
+`NIBBLY_LOCAL_TOOLS` to be `true` or undefined and a request from
 a loopback address to a loopback host, the same check as the dev login, so the actions never
 appear on a web host. `nibblyLocalToolsInfo()` (`{platform, commands}` or null) is returned by
 `list-media` as `localTools`; `commands` is false when PHP may not run `exec()`, and then only
@@ -1982,6 +2061,12 @@ WordPress but not Nibbly. It is core behaviour; do not copy it into a site.
   disposable install with the starter content, drives
   `tests/handbook-screenshots.js` and converts to WebP with PHP's GD. Add a
   shot there by name and reference it from the chapter. Use `python3 tests/handbook-screenshots.py de directory` (and `en directory`) for the page tree, editor, content-reference and sortable-list set; neutral hierarchy examples are created only in the disposable fixture.
+  Use `python3 tests/handbook-screenshots.py de menu-guide` and repeat with
+  `en menu-guide` for the standard toolbar, menus and the optional visual
+  menu editor. The neutral menu in `tests/fixtures/handbook-menu.php` is
+  registered only in the disposable installation, after the standard shots.
+  Use `python3 tests/handbook-screenshots.py de post-tags` and repeat with
+  `en post-tags` for the tag picker in the dashboard post editor.
 - **Site chapters (hook).** A site adds its own chapters without touching core
   in the site-owned folder `includes/site-handbook/`:
 
@@ -2114,6 +2199,37 @@ Managed item format (unknown project fields such as `class` or `icon` are kept a
 
 **Footer.** Footer fields are edited where they live, in `content/pages/footer.json`. Types: `text`, `link`, `linkgroup`, `image`, `contact`. Strings and `{lang: text}` maps are edited per field; unchanged values keep their bytes, unknown keys stay, numbered-object lists (`{"0": …}`) stay numbered objects. Fields with `html` are sanitized like rich text. Other top-level keys of `footer.json` are listed as findings with their origin and template references (`file:line`, and whether the template prints the value); the administrator assigns a type or ignores them (stored in `menus.json → footer.fields`, keyed by path, so detecting again never duplicates anything).
 
+**Optional mega menus.** Register a menu in the site-owned `includes/site-menus.php`. Use a read-only callback to supply the initial layout in each language. An empty starting point is valid.
+
+```php
+nibblyRegisterMegaMenu('primary', [
+    'label' => ['en' => 'Main navigation'],
+    'headerLabel' => ['en' => 'Additional links'],
+    'maxColumns' => 3,
+    'fallback' => static fn(string $lang): array => ['version' => 1, 'areas' => [], 'groups' => []],
+]);
+```
+
+In the site template load `includes/menu-helpers.php` and loop over `nibblyMegaMenu('primary', $lang, $basePath)`. Each area contains a resolved label, URL (`href`), path and a list of panels. Each panel contains groups with an optional heading and links. Each link has an optional description (`desc`). Escape all output in HTML. Flatten the panels in order for compact layouts. The optional `headerLabel` changes the dashboard heading for the separate standard header menu.
+
+The dashboard reads the fallback until an administrator explicitly saves a change. The stored document lives under `megaMenus[menuId][language]` in `content/menus.json`. Areas own ordered panels. Each panel lists group IDs, so a group can be shared across areas. Groups own ordered links. Give each area, panel, group and link a unique stable `uid`. A page target refers to its `siteId` or the original content key for older pages. Other target types are `category`, `archive`, `link` and, for headings, `none`. Use an empty label to follow a page title. Missing and private destinations stay available for repair and are omitted from public output. Reset removes only the selected menu and language. See `tests/mega-menu-check.py` for a complete example and `--browser` for editor tests.
+
+**Visual menu editing.** An optional `preview` callback on a mega menu receives the resolved areas and the language and returns a static HTML fragment for the administrator's preview. Reuse the public navigation template, including its stylesheets, and escape all editor text and attributes. Supply stylesheet links relative to the admin directory, then `</head><body data-nb-stage>`, the menu markup and `</body></html>`. The dashboard supplies the document head and viewport. The frame loads site styles and fonts without running site scripts or following links. The callback must have no side effects.
+
+Add the following attributes in preview mode only.
+
+| Attribute | Element |
+| --- | --- |
+| `data-nb-area="…"` | Main item container with its area UID |
+| `data-nb-open="…"` | Optional CSS class to activate on the selected main item |
+| `data-nb-toggle` and `data-nb-dropdown` | Toggle button and the corresponding flyout or accordion |
+| `data-nb-align` | Optional on the flyout to provide `--nb-offset` and `--nb-arrow` in pixels |
+| `data-nb-panel` | Column wrapper around the rendered groups |
+| `data-nb-group="…"` and `data-nb-link="…"` | Group wrapper and link with their respective UIDs |
+| `data-nb-scroll` | Optional scroll container to retain its position across updates |
+
+Call `echo nibblyMegaEditorButton('primary', $basePath, $currentLang);` after the public navigation to enable editing from the page toolbar for administrators. The Edit menu icon sits between New and Page tools. It opens a separate dialog even while editing the page. Page edits remain open when the menu is saved. The default preview and list editor are available for sites without a custom renderer. Run `python3 tests/mega-menu-check.py --browser --visual` to exercise a minimal renderer.
+
 **Adapters for custom templates.** Detection never edits a template. Hard-coded `<nav>` blocks found in `includes/header.php`, `includes/footer.php`, language templates and `templates/` are listed with file and line only. To make such markup editable, render it from a menu and register the menu and fields in `includes/site-menus.php` (site-owned, loaded by `includes/menu-adapters.php`):
 
 ```php
@@ -2188,21 +2304,31 @@ only while the target section is visible.
 
 ### Local Dev Login
 
-Nibbly supports a guarded development login for local work:
+Keep `admin` / `dev` available on local development, demo and test installations.
+Disable it only at the user's explicit request or in an isolated automated
+authentication test that requires it. Keep test-specific settings confined to
+that test's disposable copy.
+
+The setup wizard enables the shortcut in `admin/config.php`.
 
 ```php
 define('NIBBLY_DEV_LOGIN', true);
 ```
 
-When enabled, existing admin users can log in with password `dev` only if both
-the request host and remote address are loopback (`localhost`, `127.0.0.1`, or
-`::1`). The bypass is ignored on non-local hosts even if the flag is accidentally
-left enabled. Set `NIBBLY_DEV_LOGIN` to `false` to disable it locally too. Older
-local configs without the constant use the same loopback-only behavior.
+The separate `admin/config.example.php` template sets the flag to `false`.
+If you use that template for a local copy, set the flag to `true` in the
+copy's `admin/config.php`. Older configurations without the constant already
+allow the local shortcut. Keep it disabled in production.
 
-`NIBBLY_LOCAL_TOOLS` (default `true`) follows the same rule for the media library's local tools
-(reveal in Finder/Explorer, open with the default application, copy the local path); see
-"Local Tools in the Media Library".
+Both the request host and the client address must be loopback addresses
+(for example `localhost`, `127.0.0.1` or `::1`). Preserve both checks. The login
+form prefills `admin` / `dev` when the shortcut is available. The regular account
+password still works. When handing over a local demo, verify that signing in
+with the shortcut reaches the dashboard.
+
+The media library's `NIBBLY_LOCAL_TOOLS` flag is independent. It uses the same
+loopback checks and defaults to `true` when absent. Setup enables it and the
+example configuration disables it.
 
 ### Breadcrumbs
 
@@ -2306,23 +2432,26 @@ See `cli/README.md` for full options (`--dry-run`, `--json-only`, `--no-css`, `-
 
 ## Setup & First Run
 
-When converting an HTML page to Nibbly or setting up a fresh installation, the setup wizard at `/admin/setup.php` creates the initial configuration. **After setup completes, report the credentials back to the user:**
+The setup wizard at `/admin/setup.php` creates the initial configuration.
+The regular admin account requires a strong password even when
+[Local Dev Login](#local-dev-login) is enabled.
 
 1. Run the setup wizard (visit `/admin/setup.php` in the browser or via the dev server)
 2. Choose a username (default: `admin`)
 3. Generate a strong, unique password using `crypto.getRandomValues()` or equivalent
-4. Complete the setup form
-5. **Always report back** the username and generated password so the user can log in:
-   ```
-   Admin login credentials:
-   URL:      http://localhost:3000/admin/
-   Username: admin
-   Password: <the generated password>
-   ```
+4. Complete the setup form. On local copies, keep the development login enabled.
+5. Report the actual login URL, username and generated password to the user.
+   For a local demo, also mention the separate `admin` / `dev` shortcut.
 
-Never use weak or predictable passwords. The setup wizard enforces: 8+ characters, uppercase, lowercase, digit, and special character.
+Never set the account password to `dev`. Setup requires at least eight characters
+including an uppercase letter, a lowercase letter, a digit and a special character.
 
 ## Publication and recovery
+
+For live and staging sites, recommend **at least 256 MB per file** for browser
+uploads. Check `upload_max_filesize` and `post_max_size` in **System status**.
+See [Hosting upload limits](ROUTING.md#hosting-upload-limits) for the PHP values,
+proxy checks and upload test.
 
 Keep working material in `local-only/` or the existing `not-for-git/`. The repository and
 release source ZIP include development tools and examples. Build a site package from the
@@ -2425,7 +2554,9 @@ The default count policy keeps the newest `MAX_BACKUPS` unprotected versions per
 
 Backup tab → "Create backup" downloads a complete site ZIP and also adds it to the server-side pool tagged `manual`. Manual backups are never auto-evicted by retention or storage limits, so they're the right choice for "snapshot before a risky change."
 
-Large backups can be restored as a single ZIP. Transfer the original pool filename by SFTP to the protected `backups/` directory on the target, then select it under **Stored Backups**. For direct browser uploads, configure PHP’s `upload_max_filesize`, a larger `post_max_size` and any proxy or web server request limit. `NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size and the maximum total size of selected files after expansion. Both default to 2048 MiB.
+For large ZIPs, follow the [hosting upload and SFTP instructions](ROUTING.md#hosting-upload-limits).
+`NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size
+and the maximum total size of selected files after expansion. Both default to 2048 MiB.
 
 ### 3. Automated scheduled backups (cron-driven)
 
@@ -2440,7 +2571,13 @@ The dashboard's "Automated backups" card is the operator surface for `cli/backup
 
 **Storage budget:** The hard `storage_limit_mb` cap evicts the oldest non-manual backups when total backup size exceeds the limit, even if they're still within their retention window. Manual backups are exempt — the admin asked for them on purpose.
 
-**Remote targets:** Scheduled backups can upload the finished ZIP to external storage after local creation/pruning. The supported target types are Dropbox, Google Drive, Microsoft OneDrive, SFTP/SCP, S3-compatible object storage, and WebDAV. Target configuration lives under `backup.remote_targets` in `content/settings.json`; the dashboard masks saved secrets, and empty secret fields keep their previous value. Remote upload is intentionally a post-create step: local backup creation remains the source of truth, and failed remote uploads are reported without deleting the local ZIP. Dropbox, Google Drive, and Microsoft OneDrive support OAuth PKCE connect flows from the dashboard: enter the provider app/client ID, save/connect, and the callback stores the refresh token for cron uploads. Google/Microsoft client secrets are optional so both public PKCE clients and confidential web apps can be configured. ZIP files use `{site-domain}-backup-YYYY-MM-DD_HHMMSS-{tier}.zip`, and remote uploads are placed in a per-site subfolder below the configured remote path.
+**Remote targets:** Scheduled backups can upload the finished ZIP to external storage after local creation/pruning. The supported target types are Dropbox, Google Drive, Microsoft OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible object storage, and WebDAV. Target configuration lives under `backup.remote_targets` in `content/settings.json`; the dashboard masks saved secrets, and empty secret fields keep their previous value. Remote upload is intentionally a post-create step: local backup creation remains the source of truth, and failed remote uploads are reported without deleting the local ZIP. ZIP files use `{site-domain}-backup-YYYY-MM-DD_HHMMSS-{tier}.zip`, and remote uploads are placed in a per-site subfolder below the configured remote path.
+
+**Cloud authorization.** The default dashboard uses `https://auth.nibbly.dev` for Dropbox, Google Drive and OneDrive. The broker participates in authorization, token exchange and refresh. ZIP uploads go directly to the provider. A reachable login screen does not prove that the provider has approved the app for all accounts. Start from the configured canonical origin so the return reaches the same admin session. The dashboard submits the start action by POST with CSRF. A cross-site GET callback can first load a same-origin page to resume the Strict session. Only a matching, unexpired state and a complete offline grant can complete the connection. Reconnecting requires fresh editorial opt-in. The dashboard's target test writes a small text file to remote storage.
+
+For a separate deployment with its own OAuth apps, explicitly set `NIBBLY_AUTH_BROKER_URL` to an empty string in `admin/config.php`. This switches all three providers. Register each exact callback URL under the installation's `admin/api.php?action=backup-{provider}-oauth-callback` using `dropbox`, `google` or `onedrive`. Supply the app key or client credentials for that application. Connect again when changing applications. Never commit credentials or send them in chat.
+
+**Remote tests.** Run `python3 tests/backup-oauth-check.py` with Playwright/Chromium. Set `REVIEW_APACHE=1` for Apache/PHP-FPM. The fixture simulates a separate origin, direct OAuth and token rotation. Run `python3 tests/backup-s3-check.py` with botocore installed for offline request comparisons. Run `python3 tests/backup-s3-local.py` with rclone, OpenSSL and PHP with curl, ZIP and DOM for a temporary HTTPS S3 server on loopback. It uses disposable credentials and a separate installation to test manual and scheduled uploads, listings, imports and restores. These checks do not contact cloud accounts. Nibbly can list and retrieve S3 backups. Manage remote deletion at the storage provider. Before relying on automatic backups, verify upload, renewal and retrieval with a small synthetic ZIP and test representative file sizes separately.
 
 **CLI usage** (also runnable directly, e.g. for ad-hoc operations):
 
@@ -2454,9 +2591,58 @@ php cli/backup.php --action=run --skip-remote  # create/prune locally only
 php cli/backup.php --action=upload-remote --file=example.com-backup-YYYY-MM-DD_HHMMSS-daily.zip
 ```
 
-Lock-file (`backups/.backup.lock`) prevents concurrent runs. Stale locks (>30 min old) are auto-cleared. Exit codes: `0` success, `1` failure, `2` invalid args, `3` lock contention — useful for cron monitoring scripts.
+Lock-file (`backups/.backup.lock`) prevents concurrent runs. The OS releases the lock on exit. Keep the lock file in place. Exit codes: `0` success, `1` failure, `2` invalid args, `3` lock contention — useful for cron monitoring scripts.
 
 **Storage helper:** `includes/backup-helper.php` is the single source of truth — both the dashboard endpoints in `admin/api.php` and the CLI runner call into it. ZIP creation, retention math, and tier picking live there only.
+
+### Editorial archives and recovery
+
+The manual default remains `full`. Send `profile=editorial` to `backup-preview`, `create-site-backup` (one-time download) or `backup-create-now` (pool only). The optional `include_media` accepts true/false or 1/0 and defaults to true for editorial. Omit it for full archives. The dashboard submits the preview's `revision` as `preview_revision`. Group sizes are uncompressed payload bytes, excluding directory entries and the report or manifest. Size on disk is available after closing the ZIP. Both manual profiles are protected from automatic pruning.
+
+| Data | Editorial v1 treatment |
+|---|---|
+| Pages and posts | Flat language keys in `content/pages/` including nested `__` paths, page identities, hierarchy, sections and SEO. Individual `content/news/` records including language and publication metadata. |
+| Shared JSON | Footer and sidebar in pages or directly under content. Also menus, people, events, FAQ, comparison, page-directory-groups, news-categories, news-tags and news-aliases. These are whole files. The default preview blocks disappearing keys or records and ambiguous changes to unkeyed lists. Exact mode identifies affected entries for explicit approval. |
+| Mixed or site-specific records | Omit entire records with access secrets, active markup, identified integration fields or site-specific blocks. Forms can mix labels with recipients, credentials and submission behavior. All form definitions stay on the target. Custom stores and extensions are outside the profile. Review custom fields before using it. Arbitrary free text can itself contain confidential data. |
+| Optional media | All supported files below `assets/images`, `images-originals`, `images-sizes`, `audio`, `videos`, `documents` and WebP `document-previews`, including template-only assets. Check project roles, upload types, size, MIME, image headers and static SVG safety. Active `content/media-meta.json` entries follow this option. The default restore retains additional target records. Exact mode removes additional active metadata. Both retain excluded records and trash namespaces. |
+| Excluded | Trash, page history, caches, locks, temporary files, archives, users, messages, newsletter/queue, comments, analytics, credentials, history and logs. No system files, styles, scripts, PHP templates, nav config, project rules, settings, content type definitions, icon sets or text styles. Use full recovery for installation data subject to the existing exclusions and private-file rules. |
+
+The protected `backups/editorial/` pool is created on first write. Copy large editorial archives there under the original filename. Full ZIPs stay in `backups/`. Version 2.18.0 ignores the new names and cannot restore these partial archives. The ZIP comment `nibbly-editorial/1` and reserved `.nibbly-editorial.json` identify v1 independently of the filename. The manifest contains the UTC timestamp, Nibbly version, profile, media flag, omitted count, groups, dependencies and per-file size and SHA-256. Checksums cannot establish provenance. Use only your own trusted archives.
+
+The target must match the Nibbly version, language set and primary language, as well as fingerprints of applicable page/news templates, header/footer, navigation, known adapters and content types. Referenced forms must have matching availability. Direct media paths, menu pages, parents, people and content references can produce missing-reference warnings. Dynamic template expressions, site-specific links and custom schemas cannot be fully resolved. The site fingerprint uses the explicit `NIBBLY_SITE_DOMAIN` (constant or environment), otherwise the configured canonical origin. Neither the request Host nor a page's `siteId` identifies an installation. Without a configured identity a local fingerprint of the installation path and directory inode restricts restore to that installation. By default no setting is created. For transfers, set the same optional, case-sensitive project ID on both sites before creating the archive. Use the editorial schedule panel even if scheduling stays off. Use 3–64 ASCII letters, digits, underscores or hyphens starting with a letter or digit. The manifest contains a fingerprint of that ID. A project-bound ZIP requires a matching ID, including during local restore. Removing or changing the ID disables restore of those archives until the ID is restored. Older unbound archives still require their original site fingerprint. The ID is a compatibility check, never proof of origin. Absolute URLs in editorial files are preserved. No domain or path migration takes place.
+
+For editorial restore, POST `backup-restore-preview` with `pool_file` or `backup_zip`. Verify changes and warnings before calling `restore-site-backup` with the same source, `restore_mode=editorial` and the single-use `confirmation` within five minutes. Browser uploads are sent twice so PHP can dispose of the uploaded file after each request. No pending ZIP is held between requests. `backup-restore-cancel` invalidates the session review. All calls require admin access and CSRF. A changed ZIP, selection, dependency or relevant target snapshot requires fresh review. Unchanged targets require no safety ZIP.
+
+The staged review checks every path, entry type, declared and streamed size, CRC, schema, dependency and digest against local policy. Limits include 50,000 payload entries, 8 MiB per JSON or SVG file and the installation's ZIP and expanded-size limits. Reserve space for staging, full safety ZIP, rollback and at least 100 MiB free. A manual full ZIP must be possible before applying changes. Avoid concurrent edits during recovery. The shared backup lock serializes backup jobs. JSON writer locks and repeated comparisons reduce races with other writers. The filesystem cannot provide a site-wide transaction against external changes or process termination.
+
+The default strategy is additive. It writes whole files and retains target-only files. To mirror the supported profile, request a fresh preview with `restore_strategy=exact`. Review `remove`, `replace_shared` and individual loss warnings. Send the same strategy with `confirm_exact=1` and the new confirmation. Exact mode can remove newer pages, posts, supported shared files and, in a media archive, active media and metadata. It is a profile-wide operation. It never uses the legacy directory clear. It derives removals from the validated target inventory, preserves protected mixed records and their omitted source paths by fingerprint, and rejects unresolved content dependencies. Review template-only images and custom references before proceeding. Missing media in text-only restores remain warnings. Locks, excluded files and empty folders can remain. Deletions use the same staged rollback as replacements. The restore invalidates the search and post indexes and, when selected, the media caches. These rebuild on demand. On write failure, replacements are undone in reverse order. If automatic recovery fails, stop writes, preserve the reported protected `.restore-*` directory and the safety ZIP, and consult `recovery.json`. Copy the referenced `old-N` files to their listed relative destinations. A null value denotes a newly created file to remove after verification. Reconcile concurrent changes before resuming. Legacy `content` restore from full ZIPs has broader scope, including users, settings and submissions, and clears missing pages and posts.
+
+### Independent editorial schedule
+
+The new `backup.editorial` settings exist only after opt-in or explicit saving. The default is disabled with media selected. The existing CLI or token-protected web cron trigger checks the full job first under one non-blocking lock. Use one trigger. When both are enabled, repeated joint triggers within 60 seconds are skipped. The editorial job uses its own last attempt, calendar-day interval, status, highest open enabled year/month/ISO week/day bucket, retention counts and MiB budget. A zero tier disables that bucket. A zero budget is unlimited. Manual files consume space but are never evicted. Failed uploads leave a local copy. Inspect the independent status before retrying.
+
+```bash
+php cli/backup.php --action=run
+php cli/backup.php --action=run --profile=full
+php cli/backup.php --action=run --profile=editorial --tier=manual --include-media=false
+php cli/backup.php --action=list --profile=editorial
+php cli/backup.php --action=status --profile=editorial
+php cli/backup.php --action=prune --profile=editorial
+php cli/backup.php --action=upload-remote --profile=editorial --file=EDITORIAL_FILENAME.zip
+```
+
+For both manual and scheduled editorial uploads select one or more active destinations separately in the editorial panel. The existing remote settings control full uploads. Supported targets are Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 and WebDAV. Use the displayed `editorial/<site fingerprint>` directory beneath the configured base, creating it first for WebDAV. The directory uses the installation identity independently of the shared project ID. Use distinct canonical origins on staging and live. Use HTTPS for WebDAV and custom S3 endpoints. Prefer encrypted transports. A changed destination or cloud authorization may require a new selection. A manual upload sends to all selected targets unless narrowed with `--target=ID`. Editorial jobs never delete remote files. Full automatic remote pruning considers only current-site scheduled files actually pruned locally in that run after successful upload. Missing local listings never authorize deletion.
+
+**Storage locations.** The dashboard scans enabled destinations only on request, separately for each authorized profile. Each scan lists the current folder without creating it. The table combines local and remote-only ZIPs by profile and filename. A check mark reflects the last listing, not a byte-for-byte verification. Failed scans, duplicate names and differing sizes do not qualify for missing-only uploads. An import checks current destination access, stages the file under the shared backup lock, checks the ZIP and its profile, and publishes it without replacing an existing file. Restore always uses the normal review and confirmation flow. Use a host that allows hard links within the backup directory for imports. WebDAV needs PROPFIND and GET, S3 needs listing and read permissions, and SFTP needs the PHP SSH2 extension. WebDAV and S3 listings require DOM XML.
+
+**Automatic uploads.** Each profile stores its own optional `delivery` object under `backup` or `backup.editorial`. Mode `all` is the compatibility default. Mode `local` skips automatic uploads. Mode `fallback` tries `primary` first and only uses `reserve` on failure. Full backups use destination IDs, editorial backups use approved destination fingerprints. A successful fallback records a warning. Failed delivery is reported in the dashboard and by cron. Explicit transfers remain available in local-only mode.
+
+Run `python3 tests/backup-storage-check.py` for the local WebDAV and browser journey, `python3 tests/backup-s3-check.py` with botocore for offline signing comparisons and `python3 tests/backup-oauth-check.py` for synthetic authorization flows.
+
+A future system/design archive needs explicit ownership for site PHP, hooks, adapters, language templates, third-party packages, fonts, licensed assets and build outputs. Record dependencies, versions, deployment order, private provisioning and how to reconcile those files with live JSON and media before offering this profile.
+
+Run `python3 tests/backup-profiles-smoke.py` from a checkout containing the 2.18.0 commit to generate a genuine baseline, `python3 tests/backup-schedule-smoke.py` for offline cron and WebDAV checks, `python3 tests/backup-destinations-smoke.py` for provider paths, upload contents and opt-in checks and `python3 tests/backup-browser-check.py` with the project's Playwright/Chromium setup. A source tree without Git history skips only the historical archive step.
+
 
 ## Adapting Nibbly to an Existing Custom Site
 
@@ -2593,6 +2779,10 @@ relative link is needed. Routing is slug-based and tolerant: a wrong date part, 
 `content/news-aliases.json` and a trailing slash all redirect (301) to the canonical URL.
 
 ### Categories, tags, flags and archive pages
+
+The dashboard post editor sends existing tags as slugs and new tags as typed
+labels. It keeps unfinished searches only in undo history. Use the existing
+`save-news` action and `nibblyNewsRememberTagNames()` to store the labels.
 
 Posts carry `categories` (slugs defined in `content/news-categories.json`, managed under
 Settings → Posts), `tags` (free slugs; display names in `content/news-tags.json`) and `flags`
@@ -2826,6 +3016,8 @@ writing checks. Browser fixtures contain neutral pages only.
 ## Portable site modules and content references
 
 Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
+
+For grouped list editing and element transfer, see the [publication example](examples/element-transfer/README.md). List settings belong in `layoutFields`. Use a unique `itemList.type` and an explicit item schema for transferable lists. A module can opt into creating a new list for a single item with `itemList.allowWrap`. Templates in `content/element-templates/` are installation data and stay out of publish and seed trees. When updating a custom footer, include the editor-only transfer assets and their options as shown in the stock footer.
 
 The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.
 

@@ -35,6 +35,13 @@ require_once $root . '/includes/analytics-helper.php';
 require_once $root . '/includes/forms.php';
 
 try {
+    if (($argv[2] ?? '') === '--draw-things') {
+        $job = nibblyAiLoadImageJob($jobId);
+        if (empty($job['localProfile']) || empty($job['drawThings'])) {
+            throw new RuntimeException('Invalid local image job.');
+        }
+        define('NIBBLY_DRAW_THINGS_WORKER', true);
+    }
     nibblyAiRunImageJobCore($jobId);
     exit(0);
 } catch (Throwable $e) {

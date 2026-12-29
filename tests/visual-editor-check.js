@@ -21,7 +21,7 @@ async function until(condition, message) {
 // Class names of a bar's controls, in order, reduced to what each one is (the label comes first)
 const barOrder = bar => bar.evaluate(el => [...el.children].map(c =>
     /nibbly-editor-bar-label/.test(c.className) ? 'label' : /overlay-btn-edit/.test(c.className) ? 'edit'
-        : /overlay-btn-hide/.test(c.className) ? 'hide' : /overlay-btn-delete/.test(c.className) ? 'delete'
+        : /nb-transfer-tools/.test(c.className) ? 'transfer' : /overlay-btn-hide/.test(c.className) ? 'hide' : /overlay-btn-delete/.test(c.className) ? 'delete'
             : /drag-handle/.test(c.className) ? 'drag' : 'tool'));
 // Type name and hint of a bar's label
 const barLabel = bar => bar.locator('.nibbly-editor-bar-label > span').allTextContents();
@@ -30,6 +30,53 @@ async function editMode(page, url) {
     await page.goto(base + url);
     await page.locator('#admin-btn-edit').click();
     await page.waitForFunction(() => document.body.classList.contains('edit-mode-active'));
+}
+
+async function checkFloatingGalleries(page) {
+    await editMode(page, '/floats/');
+    // A page theme can float gallery columns like the default post template does.
+    await page.addStyleTag({ content: `
+        @media (min-width: 40rem) {
+            .editable-section > .block-gallery--column {
+                float: left;
+                clear: left;
+                width: 33%;
+                min-height: 260px;
+                margin: 0 1rem 0 0;
+            }
+        }
+        @media (min-width: 40rem) and (max-width: 60rem) {
+            .editable-section > .block-gallery--column { float: right; clear: right; margin: 0 0 0 1rem; }
+            .editable-section > .nibbly-editor-section-overlay { max-width: 210px; flex-wrap: wrap; }
+        }` });
+    const galleries = page.locator('.editable-section > .block-gallery--column');
+    const second = page.locator('[data-section-id="g2"]');
+    const aligned = () => page.waitForFunction(() => {
+        const [first, next] = document.querySelectorAll('.editable-section > .block-gallery--column');
+        const section = next.parentElement;
+        const media = next.getBoundingClientRect();
+        const bar = section.querySelector('.nibbly-editor-section-overlay').getBoundingClientRect();
+        const add = section.querySelector('.section-add-buttons').getBoundingClientRect();
+        const edge = getComputedStyle(next).float;
+        return media.top > section.getBoundingClientRect().top + 100
+            && Math.abs(bar[edge] - media[edge]) <= 1
+            && bar.top >= first.getBoundingClientRect().bottom - 1
+            && Math.abs(bar.bottom - media.top - 2) <= 1
+            && Math.abs(add.top - media.bottom + 2) <= 1
+            && Math.abs(add.left + add.width / 2 - media.left - media.width / 2) <= 1;
+    }, null, { timeout: 5000 });
+    await aligned();
+    await galleries.nth(1).hover();
+    await second.locator('.overlay-btn-hide').click({ trial: true });
+    // Layout changes without re-entering the gallery, e.g. when an earlier image loads.
+    await galleries.first().evaluate(el => { el.style.minHeight = (el.offsetHeight + 120) + 'px'; });
+    await aligned();
+    await page.setViewportSize({ width: 800, height: 1000 });
+    await aligned();
+    await page.setViewportSize({ width: 390, height: 850 });
+    await page.waitForFunction(() => !document.querySelector('.editable-section-floated'));
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await aligned();
 }
 
 // Structural changes save and reload in edit mode; wait until the new page has come up
@@ -150,6 +197,36 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await page.waitForTimeout(300);
         assert.strictEqual(await page.locator('#topbarWebsiteView').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)', 'white on the dark top bar of Pop');
 
+        step('page and post: full-width media bars clear floated images and galleries');
+        for (const url of ['/services/floats/', '/news/floats']) {
+            await editMode(page, url);
+            // Stock pages do not float images. Simulate a theme that also floats column galleries.
+            await page.addStyleTag({ content: `
+                .editable-section > .block-image--half { float: right; width: 200px; }
+                .editable-section > .block-gallery--column { float: left; width: 200px; }
+                [data-news-block] img { height: 140px; width: 100%; }
+            ` });
+            const media = page.locator('[data-news-block^="sections."]');
+            for (const index of [0, 2]) {
+                const prev = media.nth(index);
+                const full = media.nth(index + 1);
+                await prev.locator('img').hover();
+                assert.notStrictEqual(await prev.evaluate(el => getComputedStyle(el).float), 'none');
+                await full.locator('img').hover();
+                const { top, offset } = await full.evaluate(el => {
+                    const owner = el.closest('.editable-section') || el;
+                    const bar = owner.querySelector(':scope > .nibbly-editor-section-overlay, :scope > .news-block-tools');
+                    const rect = bar.getBoundingClientRect();
+                    return { top: rect.top, offset: rect.bottom - el.querySelector('img').getBoundingClientRect().top };
+                });
+                const firstBox = await prev.boundingBox();
+                const fullBox = await full.boundingBox();
+                assert.ok(fullBox.y >= firstBox.y + firstBox.height - 1, url + ' frame below float ' + index);
+                assert.ok(top >= firstBox.y + firstBox.height - 1, url + ' caption clear of next bar ' + index);
+                assert.ok(Math.abs(offset - 2) <= 1, url + ' bar on image edge, offset ' + offset);
+            }
+        }
+
         // ---- Page sections ----
         step('page: bars of text, image and gallery sections');
         await editMode(page, '/services/test/');
@@ -157,12 +234,12 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         assert.strictEqual(await sections.count(), 5);
         const bar = i => sections.nth(i).locator(':scope > .nibbly-editor-section-overlay');
         await sections.nth(0).hover();
-        assert.deepStrictEqual(await barOrder(bar(0)), ['label', 'edit', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag']);
+        assert.deepStrictEqual(await barOrder(bar(0)), ['label', 'edit', 'transfer', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag']);
         assert.deepStrictEqual(await barLabel(bar(0)), ['Text', 'Paragraph numb…'], 'type name and the first words, cut to 15 characters');
         assert.deepStrictEqual(await barLabel(bar(1)), ['Text', 'Second'], 'a title wins over the content');
         await page.screenshot({ path: shots + '/page-text-bar.png' });
         await sections.nth(2).hover();
-        assert.deepStrictEqual(await barOrder(bar(2)), ['label', 'edit', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag'], 'image section');
+        assert.deepStrictEqual(await barOrder(bar(2)), ['label', 'edit', 'transfer', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag'], 'image section');
         assert.strictEqual(await sections.nth(2).locator(':scope > figure[data-news-block="sections.2"]').count(), 1, 'image hook');
         assert.deepStrictEqual(await barLabel(bar(2)), ['Image', 'Full Width'], 'the chosen width without the bracket note');
         assert.deepStrictEqual(await barLabel(bar(3)), ['Gallery'], 'no hint for a gallery');
@@ -260,7 +337,7 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         assert.strictEqual(pageFile().sections.length, 6, 'split adds a section');
         assert.ok(pageFile().sections[1].content.includes('number 2'), 'second part holds the rest');
         await sections.nth(0).hover();
-        await afterReload(page, () => bar(0).locator('.overlay-btn').nth(4).click());
+        await afterReload(page, () => bar(0).locator('.overlay-btn-merge').click());
         assert.strictEqual(pageFile().sections.length, 5, 'merge removes a section');
         assert.ok(pageFile().sections[0].content.includes('number 3'), 'merged text kept');
         await placeCaret(page, sections.nth(1).locator('.editable-field-html'), 0);
@@ -273,13 +350,22 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await bar(2).locator('.overlay-btn-edit').click();
         await page.locator('#editor-input-credit-input').waitFor({ state: 'visible' });
         await page.locator('#editor-input-credit-input').fill('Photographer');
-        await page.locator('#editor-input-width-select').selectOption('half');
+        const imageWidth = page.locator('#editor-input-width-select');
+        const percentages = await imageWidth.locator('option').evaluateAll(options =>
+            Object.fromEntries(options.map(option => [option.value, Number(option.textContent.match(/\d+/)?.[0])])));
+        assert.deepStrictEqual(percentages, { full: 100, half: 50, medium: 33, small: 25 });
+        await imageWidth.selectOption('half');
         await page.locator('#editor-input-align-select').selectOption('left');
         await page.waitForTimeout(400);
         await page.screenshot({ path: shots + '/page-image-dialog.png' });
         await afterReload(page, () => page.locator('#editor-modal .editor-btn-primary').last().click());
         const image = pageFile().sections[2];
         assert.deepStrictEqual([image.credit, image.width, image.align, image.src], ['Photographer', 'half', 'left', '/assets/images/one.png']);
+
+        const savedFigure = sections.nth(2).locator('figure');
+        assert.ok(await savedFigure.evaluate(figure => getComputedStyle(figure).float === 'left'
+            && Math.abs(figure.offsetWidth * 2 - figure.parentElement.clientWidth) <= 1),
+            'the saved half-width figure floats at 50% of the page column');
 
         step('page: caption typed in place reaches the save');
         const caption = sections.nth(2).locator('figcaption');
@@ -296,7 +382,7 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await until(() => pageFile().sections[2].caption.includes('more'), 'caption saved');
 
         step('page: dragging a section renumbers the hooks');
-        await dragHandle(page, sections.nth(2), bar(2).locator('.overlay-drag-handle'), sections.nth(0));
+        await dragHandle(page, savedFigure, bar(2).locator('.overlay-drag-handle'), sections.nth(0));
         await page.waitForFunction(() => document.querySelector('.editable-section[data-section-index="0"] [data-news-block="sections.0"]'), null, { timeout: 5000 });
         // Page reorders are batched until "Save", unlike the post blocks below
         await page.locator('#admin-btn-save').click();
@@ -310,7 +396,7 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         assert.strictEqual(await blocks.count(), 4);
         const tools = i => blocks.nth(i).locator(':scope > .news-block-tools');
         await blocks.nth(1).hover();
-        assert.deepStrictEqual(await barOrder(tools(1)), ['label', 'edit', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag']);
+        assert.deepStrictEqual(await barOrder(tools(1)), ['label', 'edit', 'transfer', 'hide', 'tool', 'tool', 'tool', 'delete', 'drag']);
         assert.deepStrictEqual(await barLabel(tools(1)), ['Text', 'Beta block'], 'post block label');
         const toolsBox = await tools(1).boundingBox();
         const blockBox = await blocks.nth(1).boundingBox();
@@ -361,6 +447,9 @@ const boxesOverlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y
         await page.waitForTimeout(500);
         assert.deepStrictEqual(postFile().sections.map(s => s.id), ['d', 'a', 'b', 'c'], 'dropping on the aside does nothing');
         assert.deepStrictEqual(postFile().aside.map(s => s.id), ['s']);
+
+        step('page: a second floated gallery keeps its own toolbar and add button');
+        await checkFloatingGalleries(page);
 
         assert.deepStrictEqual(errors, [], 'page errors');
         console.log('PASS visual editor check');

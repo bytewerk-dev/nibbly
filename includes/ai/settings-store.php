@@ -14,6 +14,7 @@
 
 require_once dirname(__DIR__) . '/json-store.php';
 require_once dirname(__DIR__) . '/private-files.php';
+require_once dirname(__DIR__) . '/session-helper.php';
 
 if (!defined('NIBBLY_AI_SETTINGS_PATH')) {
     define('NIBBLY_AI_SETTINGS_PATH', dirname(__DIR__, 2) . '/content/ai-settings.json');
@@ -27,6 +28,65 @@ if (!defined('NIBBLY_AI_SECRETS_PATH')) {
     define('NIBBLY_AI_SECRETS_PATH', $secretsDir . '/ai-secrets.json');
 }
 
+// Keep the site's normal paths (including any private storage overrides) independent
+// of the request. Only the gateway selects the optional development profile.
+const NIBBLY_AI_LOCAL_DIR = __DIR__ . '/../../local-only/ai';
+
+function nibblyAiLocalRequest(): bool {
+    return nibblySessionIsLoopback((string)($_SERVER['REMOTE_ADDR'] ?? ''))
+        && nibblySessionIsLoopback((string)($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? ''));
+}
+
+// Only the dedicated worker launched for a saved loopback Draw Things job may
+// continue a local render after the HTTP request ends. Ordinary CLI stays on site.
+function nibblyAiDrawThingsWorker(): bool {
+    return PHP_SAPI === 'cli' && defined('NIBBLY_DRAW_THINGS_WORKER') && NIBBLY_DRAW_THINGS_WORKER;
+}
+
+function nibblyAiActiveLocalProfile(): bool {
+    // Pin the choice for the entire request, including streaming and secret writes.
+    static $local;
+    return $local ??= (nibblyAiLocalRequest() || nibblyAiDrawThingsWorker()) && is_file(NIBBLY_AI_LOCAL_DIR . '/active');
+}
+
+// Only authenticated settings requests can target the other connection. Chat,
+// generation and background jobs always follow the active connection.
+function nibblyAiUsesLocalProfile(): bool {
+    return defined('NIBBLY_AI_EDIT_LOCAL') ? NIBBLY_AI_EDIT_LOCAL : nibblyAiActiveLocalProfile();
+}
+
+function nibblyAiSettingsPath(): string {
+    return nibblyAiUsesLocalProfile() ? NIBBLY_AI_LOCAL_DIR . '/ai-settings.json' : NIBBLY_AI_SETTINGS_PATH;
+}
+
+function nibblyAiSecretsPath(): string {
+    if (!nibblyAiUsesLocalProfile()) return NIBBLY_AI_SECRETS_PATH;
+    $path = NIBBLY_AI_SECRETS_PATH === dirname(NIBBLY_AI_SETTINGS_PATH) . '/ai-secrets.json'
+        ? NIBBLY_AI_LOCAL_DIR . '/ai-secrets.json'
+        : NIBBLY_AI_SECRETS_PATH . '.localhost.json';
+    if (is_link($path)) throw new RuntimeException('Invalid local AI secrets file.');
+    return $path;
+}
+
+/** The next request will use the selected profile. Switching never copies credentials. */
+function nibblyAiSwitchLocalProfile(bool $local): bool {
+    if (!nibblyAiLocalRequest()) return false;
+    $marker = NIBBLY_AI_LOCAL_DIR . '/active';
+    if (!$local) return !is_file($marker) || unlink($marker);
+    $path = NIBBLY_AI_LOCAL_DIR . '/ai-settings.json';
+    if (!is_file($path) && !nibblyJsonAtomicWrite($path, nibblyAiLocalDefaults())) return false;
+    return nibblyJsonAtomicWrite($marker, ['local' => true]);
+}
+
+function nibblyAiLocalDefaults(): array {
+    $settings = nibblyAiDefaults();
+    $settings['baseUrl'] = $settings['providerCredentials']['openai-compatible']['baseUrl'] = 'http://127.0.0.1:1234/v1';
+    $settings['allowLocalProvider'] = true;
+    $settings['chatModel'] = $settings['textModel'] = '';
+    $settings['features']['imageGeneration'] = false;
+    return nibblyAiStripSecrets($settings);
+}
+
 function nibblyAiReadJsonObject(string $path): array {
     if (!is_file($path)) return [];
     $data = json_decode((string)file_get_contents($path), true);
@@ -35,8 +95,10 @@ function nibblyAiReadJsonObject(string $path): array {
 
 /** The stored settings with the keys merged in (keys from a legacy settings file stay valid until they are moved). */
 function nibblyAiReadStoredSettings(): array {
-    $settings = nibblyAiReadJsonObject(NIBBLY_AI_SETTINGS_PATH);
-    $secrets = nibblyAiReadJsonObject(NIBBLY_AI_SECRETS_PATH);
+    $settings = nibblyAiReadJsonObject(nibblyAiSettingsPath());
+    // Never pair local keys with default public endpoints after a missing or damaged file.
+    if (!$settings && nibblyAiUsesLocalProfile()) return nibblyAiLocalDefaults();
+    $secrets = nibblyAiReadJsonObject(nibblyAiSecretsPath());
     return $secrets ? array_replace_recursive($settings, $secrets) : $settings;
 }
 
@@ -92,11 +154,12 @@ function nibblyAiStripSecrets(array $settings): array {
 
 /** Write the secrets file: owner-only where the system allows it, replaced atomically. */
 function nibblyAiWriteSecrets(array $secrets): bool {
-    if (!$secrets && !is_file(NIBBLY_AI_SECRETS_PATH)) return true;
+    $path = nibblyAiSecretsPath();
+    if (!$secrets && !is_file($path)) return true;
     // Host-owned private storage is provisioned separately on a recovery server.
-    if (!is_dir(dirname(NIBBLY_AI_SECRETS_PATH)) && dirname(NIBBLY_AI_SECRETS_PATH) === nibblyPrivateDirectory()) return false;
-    if (!nibblyJsonAtomicWrite(NIBBLY_AI_SECRETS_PATH, $secrets)) return false;
-    @chmod(NIBBLY_AI_SECRETS_PATH, 0600);
+    if (!is_dir(dirname($path)) && dirname($path) === nibblyPrivateDirectory()) return false;
+    if (!nibblyJsonAtomicWrite($path, $secrets)) return false;
+    @chmod($path, 0600);
     return true;
 }
 
@@ -106,10 +169,11 @@ function nibblyAiWriteSecrets(array $secrets): bool {
  */
 function nibblyAiWriteStoredSettings(array $settings): bool {
     if (!nibblyAiWriteSecrets(nibblyAiExtractSecrets($settings))) return false;
-    $dir = dirname(NIBBLY_AI_SETTINGS_PATH);
+    if (nibblyAiUsesLocalProfile()) return nibblyJsonAtomicWrite(nibblyAiSettingsPath(), nibblyAiStripSecrets($settings));
+    $dir = dirname(nibblyAiSettingsPath());
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
     $json = json_encode(nibblyAiStripSecrets($settings), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    return $json !== false && file_put_contents(NIBBLY_AI_SETTINGS_PATH, $json, LOCK_EX) !== false;
+    return $json !== false && file_put_contents(nibblyAiSettingsPath(), $json, LOCK_EX) !== false;
 }
 
 /**
@@ -117,14 +181,14 @@ function nibblyAiWriteStoredSettings(array $settings): bool {
  * are none. Safe to call often.
  */
 function nibblyAiMigrateSecrets(): bool {
-    $raw = nibblyAiReadJsonObject(NIBBLY_AI_SETTINGS_PATH);
+    $raw = nibblyAiReadJsonObject(nibblyAiSettingsPath());
     if (!$raw || nibblyAiExtractSecrets($raw) === [] && !isset($raw['apiKey'])) return false;
     $moved = false;
-    $done = nibblyJsonUpdate(NIBBLY_AI_SETTINGS_PATH, static function (array &$data) use (&$moved): bool {
+    $done = nibblyJsonUpdate(nibblyAiSettingsPath(), static function (array &$data) use (&$moved): bool {
         $secrets = nibblyAiExtractSecrets($data);
         if ($secrets === [] && !isset($data['apiKey'])) return false;
         // Keys that are already in the secrets file win; the file may have been written by a newer save.
-        $secrets = array_replace_recursive($secrets, nibblyAiReadJsonObject(NIBBLY_AI_SECRETS_PATH));
+        $secrets = array_replace_recursive($secrets, nibblyAiReadJsonObject(nibblyAiSecretsPath()));
         if (!nibblyAiWriteSecrets($secrets)) return false;
         $data = nibblyAiStripSecrets($data);
         $moved = true;
@@ -139,7 +203,7 @@ function nibblyAiMigrateSecrets(): bool {
  */
 function nibblyAiClearSecret(string $target): bool {
     nibblyAiMigrateSecrets(); // a key an older version left in the settings file must go too
-    $secrets = nibblyAiReadJsonObject(NIBBLY_AI_SECRETS_PATH);
+    $secrets = nibblyAiReadJsonObject(nibblyAiSecretsPath());
     $existed = false;
     if (str_starts_with($target, 'provider:')) {
         $provider = substr($target, 9);

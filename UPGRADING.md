@@ -3,6 +3,23 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading to 2.19.0
+
+Check **System status** on the target site before uploading a backup ZIP.
+The [recommended minimum for hosted sites](ROUTING.md#hosting-upload-limits)
+is **256 MB per file** (`upload_max_filesize = 256M`, `post_max_size = 272M`).
+Keep higher limits in place. Upgrading Nibbly leaves hosting settings unchanged.
+
+Install the complete core together, including `includes/backup-archive.php`, `includes/backup-editorial.php`, `includes/backup-schedule.php`, `includes/media-config.php`, the shared helpers, dashboard, translations, handbook and both cron entry points. Preserve all site-owned files and existing backups. No migration or cron change is required. Leave the editorial schedule off until you have tested a restore on a copy. See [Editorial archives and recovery](AI-AGENT-GUIDE.md#editorial-archives-and-recovery).
+
+Include the new dashboard scripts, image styles, menu and element transfer helpers, and the complete `includes/ai/drawthings/` folder. Keep `content/element-templates/` with the site's private editor data. For WebP or GIF sharing previews, enable PHP GD with the relevant decoder and JPEG support, and allow writes to `assets/images-sizes/`.
+
+The existing provider remains the default. On localhost, set up and activate a local connection separately. The optional Draw Things gRPC bridge requires Python 3.10+, PHP `proc_open` and the [local setup steps](AI-AGENT-GUIDE.md#local-ai-connection). Recreate the virtual environment on each machine. Keep `local-only/`, credentials and model files out of uploads. Masked edits keep the original canvas in PNG, even if a style requests trimming, transparency or WebP.
+
+Set the optional project ID on both sites before creating an archive for transfer. Use matching Nibbly versions, languages and templates. Select remote destinations separately. Exact restore removes later additions in the selected profile, including supported media only when present in the profile. Check the removal list and keep the full safety backup.
+
+For rollback, disable the editorial schedule and restore the previous core as one unit. Preserve the current site data, private files and both backup pools. Version 2.18.0 ignores the editorial schedule and ZIP names. Keep the ZIPs for a matching profile-aware installation. Review the impact on newer live data before restoring any full archive.
+
 ## Upgrading from 2.17.4 to 2.18.0
 
 1. **Back up and deploy the complete core together.** Keep a restorable copy of the current code, content, configuration and media. Preserve site-owned templates, hooks, styles, `admin/config.php`, `content/`, uploaded media and private credentials. Include the root `VERSION`, new `includes/pdf-preview.php`, updated `includes/project-files.php`, admin API and dashboard, all nine language files, handbook, core CSS, `js/image-manager.js` and `js/page-tools.js`. Refresh cached dashboard assets. Existing posts and PDFs need no manual conversion. PHP 8.1 remains the minimum.
@@ -125,7 +142,7 @@ Backwards-compatible feature and UI release. Existing content and backups remain
 Feature, editor-workflow, and security hardening release. Existing content and backups remain compatible without manual migration.
 
 1. **Deploy the complete core**, including the updated `.htaccess` and `router.php` rules blocking `local-only/` and plaintext backup extensions (`*.orig`, `*.bak`, `*.old`, `*.swp`) as well as all 9 completed language files under `admin/lang/`. Remove any leftover `*.orig` or temporary backup files from your webroot before deploying.
-2. **Configuration defaults (`admin/config.example.php`):** `NIBBLY_DEV_LOGIN` and `NIBBLY_LOCAL_TOOLS` now default to `false`. For local development machines that rely on passwordless dev login or Finder/Explorer integration, set them explicitly to `true` in your local `admin/config.php` only—never in production. Ensure `NIBBLY_SITE_URL` or `Settings → Search engines → Site URL` is configured on live sites so sitemap, feed, and OAuth callback URLs never depend on request headers.
+2. **Configuration defaults** — `admin/config.example.php` sets `NIBBLY_DEV_LOGIN` and `NIBBLY_LOCAL_TOOLS` to `false`. The setup wizard writes `true` for both. Preserve the existing `admin/config.php` during upgrades. For local development, keep [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login) enabled so `admin` / `dev` remains available alongside the regular admin password. The media library's local tools are optional. Keep both flags disabled in production. Ensure `NIBBLY_SITE_URL` or `Settings → Search engines → Site URL` is configured on live sites so sitemap, feed, and OAuth callback URLs never depend on request headers.
 3. **Click-to-activate external embeds:** Custom templates that do not include `includes/footer.php` must include `css/video-player.css` and `js/video-player.js` so deferred YouTube, Vimeo, and SoundCloud placeholders activate on click.
 4. **Admin API updates:**
    - `load-settings` and `save-settings` now omit plaintext `email.smtpPassword` and `backup.web_cron_token`, returning `email.hasSmtpPassword` and `backup.hasWebCronToken` booleans instead.
@@ -549,9 +566,8 @@ limit is a setting, and the PHP upload limit is shown and named. No manual step 
    module hosts (PHP-FPM hosts use `.user.ini` or the hosting panel). Re-encoding a 15 MB photo
    needs memory: Nibbly raises `memory_limit` for the request when the server allows it and
    otherwise stores the upload unchanged.
-5. The development server: `php -S` uses the CLI `php.ini`; start it with
-   `php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php` to test
-   large uploads.
+5. The development server uses the CLI `php.ini`. To test large uploads, run
+   `php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php`.
 
 ## Upgrading from 2.4.1 to 2.4.2
 

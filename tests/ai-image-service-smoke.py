@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from threading import Thread
 from support import Client, Site, write_json
 
@@ -47,6 +48,8 @@ class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.body()
         log.append(("POST", self.path, dict(self.headers), body))
+        if self.path in ("/sdapi/v1/txt2img", "/sdapi/v1/img2img"):
+            return reply(self, 200, {"images": [base64.b64encode(PNG).decode()]})
         port = self.server.server_port
         if self.path.startswith(("/fal-ai/", "/google/", "/openai/", "/bytedance/")) and "/requests/" not in self.path:
             state["submits"] += 1
@@ -74,6 +77,9 @@ class Mock(BaseHTTPRequestHandler):
 
     def do_GET(self):
         log.append(("GET", self.path, dict(self.headers), None))
+        if self.path == "/sdapi/v1/options":
+            return reply(self, 200, {"width": 1024, "height": 1024, "guidance_scale": 1, "steps": 16,
+                                    "shift": 12, "prompt": "private canvas content"})
         port = self.server.server_port
         if self.path == "/api/v1/models":
             rows = [
@@ -155,7 +161,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-image-service-") as folder:
     base = f"http://127.0.0.1:{mock.server_port}"
     os.environ["PHP_CLI_SERVER_WORKERS"] = "8"
     os.environ["NIBBLY_AGENT_TEST_NET"] = json.dumps({
-        "imageBases": {"fal": base, "comet": base},
+        "imageBases": {"fal": base, "comet": base, "drawthings": base},
         "imageListBases": {"fal": f"http://api.fal.test:{mock.server_port}", "comet": f"http://api.comet.test:{mock.server_port}", "kie": f"http://api.kie.test:{mock.server_port}"}, "imagePollMs": 10, "ports": [mock.server_port, internal.server_port],
         "resolve": {"cdn.fal.test": ["93.184.216.34"], "api.fal.test": ["93.184.216.34"], "api.comet.test": ["93.184.216.34"], "api.kie.test": ["93.184.216.34"]}, "connectMap": {"93.184.216.34": "127.0.0.1"}})
     site = Site(folder)
@@ -561,6 +567,73 @@ with tempfile.TemporaryDirectory(prefix="nibbly-image-service-") as folder:
             if payload["data"]["status"] not in ("running", "busy", "waiting_jobs"):
                 break
         assert "cannot use reference images" in json.dumps(chat_requests[-1]["messages"]), "an image service without references says so"
+
+        # A local image worker must never take the site profile or forward its credentials.
+        local = root / "local-only/ai"
+        local.mkdir(parents=True, exist_ok=True)
+        write_json(local / "active", {"local": True})
+        local_settings = dict(defaults, enabled=True, allowLocalProvider=True, apiKey=KEY_CHAT,
+                              baseUrl=base, imageService={"provider": "drawthings", "model": "flux_3_klein_q8p.ckpt"})
+        local_settings["features"]["imageGeneration"] = True
+        write_json(local / "ai-settings.json", local_settings)
+        log.clear()
+        job_id = api("ai-generate-image", prompt="Blue cup", model="moss_image_sft_q8p.ckpt", imageScale=512)[1]["data"]["job"]["id"]
+        started = api("ai-image-job-run", job_id=job_id)[1]
+        assert started["data"]["worker"] == "cli", started
+        for _ in range(100):
+            job = next(row for row in api("ai-image-jobs")[1]["data"]["jobs"] if row["id"] == job_id)
+            if job["status"] in ("success", "error"):
+                break
+            time.sleep(.1)
+        assert job["status"] == "success" and job["result"]["paths"], job
+        assert [row[1] for row in log] == ["/sdapi/v1/options", "/sdapi/v1/txt2img"], log
+        assert all("Authorization" not in row[2] for row in log) and KEY_CHAT not in str(log)
+        assert log[-1][3]["width"] == 512 and log[-1][3]["model"] == "moss_image_sft_q8p.ckpt"
+        assert "private canvas content" not in str(job)
+        assert "init_images" not in log[-1][3] and "strength" not in log[-1][3]
+        log.clear()
+        source = root / "assets/images/reference.png"
+        source.write_bytes(PNG)
+        refs = {"referenceMediaPath": "/assets/images/reference.png", "aspectRatio": "16:9", "imageScale": 512, "changeStrength": 35}
+        edit_job = api("ai-generate-image", prompt="Watercolor", **refs)[1]["data"]["job"]["id"]
+        assert api("ai-image-job-run", job_id=edit_job)[1]["data"]["worker"] == "cli"
+        for _ in range(100):
+            job = next(row for row in api("ai-image-jobs")[1]["data"]["jobs"] if row["id"] == edit_job)
+            if job["status"] in ("success", "error"):
+                break
+            time.sleep(.1)
+        assert job["status"] == "success" and job["result"]["paths"], job
+        assert [row[1] for row in log] == ["/sdapi/v1/options", "/sdapi/v1/img2img"], log
+        edit_body = log[-1][3]
+        assert edit_body["strength"] == .35 and len(edit_body["init_images"]) == 1
+        png = base64.b64decode(edit_body["init_images"][0], validate=True)
+        assert png[:4] == b"\x89PNG" and int.from_bytes(png[16:20], "big") == 704 and int.from_bytes(png[20:24], "big") == 384
+        assert php("echo nibblyMediaAiLabel(" + json.dumps(job["result"]["paths"][0]) + ");") == "modified"
+        assert source.read_bytes() == PNG and "init_images" not in str(job) and KEY_CHAT not in str(log)
+        assert not api("ai-generate-image", prompt="Too many", **{"referenceMediaPaths[0]": "/assets/images/reference.png",
+                                                                 "referenceMediaPaths[1]": "/assets/images/placeholder-image.webp"})[1]["success"]
+        stale = api("ai-generate-image", prompt="Local only")[1]["data"]["job"]["id"]
+        (local / "active").unlink()
+        assert not api("ai-generate-image", prompt="Stale tab", imageService="drawthings")[1]["success"]
+        result = php("require 'includes/ai/image-job-runner.php'; echo nibblyAiRunImageJobCore('" + stale + "')['status'];")
+        assert result == "error" and len(log) == 2, "stale render must not reach a different provider"
+
+        # A filename suggestion uses the configured text model, with the original prompt isolated from the instructions.
+        configure(chat="openai", extra={"textModel": "filename-text"})
+        description = "Remove the orange. Keep the espresso cup by the window."
+        fields = dict(prompt=description, task="image-filename", activeProfile="site")
+        chat_queue[:] = [say("Espresso-Cup.png\nBlue cup by window\nEspresso cup"), say("a very long reply instead of a filename")]
+        chat_requests.clear()
+        assert not api("ai-generate-text", **dict(fields, activeProfile="local"))[1]["success"]
+        assert not chat_requests, "a stale local tab cannot send its prompt to a site provider"
+        answer = api("ai-generate-text", **fields)[1]
+        assert answer["success"] and answer["data"]["text"] == "espresso-cup" and answer["data"]["limits"], answer
+        assert answer["data"]["suggestions"] == ["espresso-cup", "blue-cup-by-window"]
+        req, = chat_requests
+        assert req["model"] == "filename-text" and "reasoning_effort" not in req
+        assert req["messages"][0]["role"] == "system" and "filename" in req["messages"][0]["content"]
+        assert req["messages"][1] == {"role": "user", "content": description}
+        assert not api("ai-generate-text", **fields)[1]["success"], "never turn prose into a name"
     finally:
         mock.shutdown()
         internal.shutdown()

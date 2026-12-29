@@ -25,10 +25,72 @@ define('SITE_LANG_DEFAULT', 'en');
 $_SESSION = ['admin_role' => 'admin', 'admin_user_id' => 'u_admin', 'admin_username' => 'admin'];
 require_once $site . '/includes/ai/ai-helper.php';
 
+// ---- Site image styles: settings, shortcut parsing, reference order and local output processing ----
+imgSame([], nibblyAiDefaults()['imageStyles'], 'the core has no site style');
+mkdir($site . '/assets/images', 0755, true);
+foreach (['subject', 'style'] as $name) copy($root . '/assets/images/placeholder-image.webp', $site . '/assets/images/' . $name . '.webp');
+$ink = ['id' => 'black-ink', 'name' => 'Black Ink', 'instructions' => 'Short pen strokes.', 'references' => ['/assets/images/style.webp']];
+$styles = nibblyAiNormalizeImageStyles([$ink, array_replace($ink, ['id' => 'watercolour'])]);
+imgSame([], nibblyAiImageStyleRequest('name@black-ink.com or @other', $styles), 'email addresses and unknown shortcuts are not styles');
+$selected = nibblyAiImageStyleRequest('@Black-Ink A bicycle', $styles);
+imgSame($selected, nibblyAiImageStyleRequest('A bicycle', $styles, 'black-ink'), 'shortcut and picker agree');
+foreach ([
+    fn() => nibblyAiImageStyleRequest('A bicycle', $styles, 'missing'),
+    fn() => nibblyAiImageStyleRequest('@watercolour A bicycle', $styles, 'black-ink'),
+    fn() => nibblyAiImageStyleRequest('@black-ink', $styles),
+    fn() => nibblyAiNormalizeImageStyles([$ink, $ink]),
+    fn() => nibblyAiNormalizeImageStyles([array_replace($ink, ['references' => ['https://example.invalid/a.png']])]),
+    fn() => nibblyAiNormalizeImageStyles([array_replace($ink, ['references' => ['/assets/images/../../admin/config.php']])]),
+] as $reject) {
+    try {
+        $reject();
+        imgAssert(false, 'invalid image style request must be rejected');
+    } catch (RuntimeException $expected) {}
+}
+$opts = ['referenceMediaPath' => '/assets/images/subject.webp'];
+$body = nibblyAiApplyImageStyle($selected, ['adapter' => 'openrouter-chat'], $opts);
+imgAssert(str_starts_with($body, 'A bicycle') && substr_count($body, $ink['instructions']) === 1, 'style instructions and subject are sent once');
+imgSame(['subject.webp', 'style.webp'], array_map('basename', nibblyAiCollectReferenceImagePaths($opts)), 'subject comes first');
+// A mixed upload/library edit must keep the original first and style references last.
+$edit = ['referenceMediaPaths' => ['/assets/images/subject.webp'], 'referenceOrder' => 'mf',
+    'referenceImagePaths' => [$root . '/assets/images/placeholder-image.webp'], 'maskPath' => 'selection.png', 'outputFormat' => 'png'];
+$maskedStyle = $selected;
+$maskedStyle['style']['transparent'] = $maskedStyle['style']['webp'] = $maskedStyle['style']['trim'] = true;
+$styledPrompt = nibblyAiApplyImageStyle($maskedStyle, ['adapter' => 'drawthings', 'spec' => ['references' => ['max' => 4]]], $edit);
+imgSame(['subject.webp', 'placeholder-image.webp', 'style.webp'], array_map('basename', nibblyAiImageRequestPaths($edit, 'drawthings')), 'masked canvas, upload, style');
+imgAssert(!str_contains($styledPrompt, 'transparent background') && str_contains($styledPrompt, $ink['instructions']) && $edit['outputFormat'] === 'png', 'masked edits preserve the original canvas and style instructions');
+if (function_exists('imagewebp')) {
+    $fixture = imagecreatetruecolor(21, 21);
+    imagefill($fixture, 0, 0, 0xffffff);
+    imagerectangle($fixture, 4, 4, 15, 15, 0);
+    ob_start();
+    imagepng($fixture);
+    $bytes = ob_get_clean();
+    $rendered = nibblyAiStyleOutput($bytes, ['transparent' => true, 'trim' => false, 'webp' => true], 'webp', 95);
+    $decoded = imagecreatefromstring($rendered);
+    imgSame(127, imagecolorat($decoded, 0, 0) >> 24, 'a solid white matte is removed');
+    imgSame(0, imagecolorat($decoded, 9, 9) >> 24, 'enclosed white stays opaque');
+    $cropped = nibblyAiStyleOutput($rendered, ['transparent' => true, 'trim' => true, 'webp' => true], 'webp', 95);
+    imgSame([12, 12, IMAGETYPE_WEBP], array_slice(getimagesizefromstring($cropped), 0, 3), 'transparent edges are trimmed');
+}
+
+
 // ---- Registry --------------------------------------------------------------------------------------------------------------------
+imgSame('blaue-espressotasse', nibblyAiCleanFilenameSuggestion('`Blaue Espressotasse.webp`'), 'drop formatting and extension');
+imgSame('gruener-bergsee', nibblyAiCleanFilenameSuggestion('Grüner_Bergsee'), 'normalize umlauts');
+imgSame(['mann-coupe-wueste', 'mann-in-roter-jacke', 'wuestenstrasse-bei-daemmerung'],
+    nibblyAiFilenameSuggestions("1. Mann, Coupé, Wüste\n2. Mann in roter Jacke\n3. Wüstenstraße bei Dämmerung"),
+    'use complete German words without splitting the accented noun');
+imgSame(['espresso-cup', 'green-tea'], nibblyAiFilenameSuggestions("Espresso Cup\nespresso-cup\n../bad-path\nGreen Tea"),
+    'keep unique safe titles in order');
+imgSame([], nibblyAiFilenameSuggestions("a very long sentence that is not a title\n../invalid-path"), 'no fallback to prompt fragments');
+foreach (['', '../image', 'image.php', "coffee\nmore", 'one-two-three-four-five', str_repeat('a', 41)] as $bad) {
+    imgSame('', nibblyAiCleanFilenameSuggestion($bad), 'reject an unusable suggestion');
+}
+
 $registry = nibblyAiImageServiceRegistry();
 imgSame(NIBBLY_AI_IMAGE_SERVICE_IDS, array_keys($registry['services']), 'every service id is in the registry');
-$adapters = ['openai-images', 'openrouter-chat', 'kie-task', 'fal-queue', 'gemini-generate'];
+$adapters = ['openai-images', 'openrouter-chat', 'kie-task', 'fal-queue', 'gemini-generate', 'drawthings'];
 foreach ($registry['services'] as $id => $entry) {
     imgAssert(in_array($entry['adapter'], $adapters, true), "{$id} names an adapter that exists");
     imgAssert(str_starts_with((string)$entry['label'], 'ai.image_service_'), "{$id} label is a translation key");
@@ -42,6 +104,34 @@ foreach ($registry['services'] as $id => $entry) {
 foreach (['fal', 'comet'] as $id) imgAssert(nibblyAiImageModelSpec($id, $registry['services'][$id]['defaultModel'])['known'] === true, "{$id} default model is listed");
 imgAssert(nibblyAiImageModelSpec('fal', 'fal-ai/unheard-of')['known'] === false && nibblyAiImageModelSpec('fal', 'fal-ai/unheard-of')['verified'] === false, 'an unknown model gets the unverified defaults');
 $ui = nibblyAiImageServicesForUi();
+$draw = nibblyAiImageModelSpec('drawthings', 'flux_3_klein_q8p.ckpt');
+$params = nibblyAiDrawThingsBody($draw, ['prompt' => 'A blue cup', 'aspectRatio' => '1:1']);
+imgSame([1024, 1024, 16, 12], [$params['width'], $params['height'], $params['steps'], $params['shift']], 'FLUX uses HTTP-compatible settings');
+$moss = nibblyAiImageModelSpec('drawthings', 'moss_image_sft_q8p.ckpt');
+$params = nibblyAiDrawThingsBody($moss, ['prompt' => 'A red cup', 'aspectRatio' => '16:9', 'imageScale' => 512]);
+imgSame([704, 384, 30, 3], [$params['width'], $params['height'], $params['steps'], $params['guidance_scale']], 'MOSS landscape preview');
+$mini = nibblyAiImageModelSpec('drawthings', 'minimax_h3_image_i4x.ckpt');
+$quick = nibblyAiImageModelSpec('drawthings', 'flux_2_klein_4b_q6p.ckpt');
+$anima = nibblyAiImageModelSpec('drawthings', 'anima_turbo_1.0_q8p.ckpt');
+$params = nibblyAiDrawThingsBody($mini, ['prompt' => 'A blue cup', 'aspectRatio' => '1:1', 'imageScale' => 512]);
+imgSame([1024, 1024, 6, 3], [$params['width'], $params['height'], $params['steps'], $params['shift']], 'MiniMax uses 1K minimum');
+foreach ([$mini, $quick, $draw, $moss, $anima] as $spec) {
+    imgAssert(nibblyAiGrpcSupportsEdit($spec, 1, true), 'supports one masked canvas');
+    imgSame(in_array($spec, [$mini, $quick, $draw], true), nibblyAiGrpcSupportsEdit($spec, 4, true), 'model-specific reference limit');
+    imgAssert(!nibblyAiGrpcSupportsEdit($spec, 5, false) && !nibblyAiGrpcSupportsEdit($spec, 0, true), 'reject impossible edits');
+}
+foreach ([$draw, $moss, $quick, $anima] as $spec) {
+    imgAssert(nibblyAiImageServiceSupportsReferences(['adapter' => 'drawthings', 'spec' => $spec]), 'agent can use Draw Things references');
+    $edit = nibblyAiDrawThingsBody($spec, ['prompt' => 'Watercolor', 'aspectRatio' => '1:1', 'imageScale' => 512,
+        'referencePaths' => [$root . '/assets/images/placeholder-image.webp']]);
+    imgSame(0.6, $edit['strength'], 'default strength');
+    $full = nibblyAiDrawThingsBody($spec, ['prompt' => 'Edit', 'aspectRatio' => '1:1', 'imageScale' => 512,
+        'changeStrength' => 100, 'referencePaths' => [$root . '/assets/images/placeholder-image.webp']]);
+    imgSame(1.0, (float)$full['strength'], 'allow full strength for instruction-based editing');
+    $info = getimagesizefromstring(base64_decode($edit['init_images'][0], true));
+    imgSame([512, 512, IMAGETYPE_PNG], array_slice($info, 0, 3), 'reference matches exact canvas dimensions');
+}
+imgAssert(!nibblyAiDrawThingsAllowed(['allowLocalProvider' => true]), 'no Draw Things outside a local profile');
 imgAssert(!str_contains(json_encode($ui), 'apiKey'), 'the registry for the browser has no key field');
 
 // ---- Shape ---------------------------------------------------------------------------------------------------------------------------

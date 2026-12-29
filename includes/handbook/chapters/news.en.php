@@ -14,6 +14,16 @@
   <li><span>As long as <b>Draft</b> is ticked, visitors don't see the post. To publish, untick it and click <?php echo $hb->btn('Save post', 'primary'); ?>. Directly below it, <?php echo $hb->ui('Allow comments'); ?> controls whether readers can comment on this post.</span></li>
   <li><span>Use <b>Schedule</b> to publish at the selected date and time. <b>Save as draft</b> keeps a future draft private. The time zone is set in <b>Settings → Post settings</b>. In the Visual Editor, open <b>Page tools → Post</b> to change the date, time, slug, author, categories, tags and internal flags.</span></li>
 </ol>
+<h3>Adding and removing tags</h3>
+<div class="hb-prose">
+  <p>Under <b>Categories &amp; Tags</b>, type the first few letters of a tag. Click a suggestion or select it with the arrow keys and press <?php echo $hb->key('Enter'); ?>. To create a tag, type the full name and press <?php echo $hb->key('Enter'); ?> or a comma.</p>
+  <p>You can also paste several tags at once. Separate them with commas, semicolons or line breaks. Nibbly skips duplicates.</p>
+</div>
+<?php echo $hb->pair(
+    $hb->shot('post-tags-suggest.webp', 'Garden and Garden party suggested after typing Gar', 'Press <b>Esc</b> to clear an unfinished entry.'),
+    $hb->shot('post-tags-selected.webp', 'Summer, Garden and Flowers, each with a remove button', 'Click <b>×</b> to remove a tag from this post only. The change takes effect when you save the post.')
+); ?>
+<h3>Managing posts</h3>
 <div class="hb-prose">
   <p>In the list you can also put a post online directly with <?php echo $hb->ui('Publish'); ?> or take it down again with <?php echo $hb->ui('Unpublish'); ?>. You can also change existing posts on the website in the Visual Editor: kicker, title, short description, author and every block. There a text block gets its style from the toolbar, an image can be turned into a gallery, and blocks can be split, merged and moved.</p>
   <p>Deleted posts go to the trash and can be restored from there. Every save keeps the previous state, see <?php echo $hb->ref('backups'); ?>. The list can be filtered by category.</p>

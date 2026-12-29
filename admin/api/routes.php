@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 return [
+    'element-transfer' => 'element-transfer',
     'load-create-options' => 'visual-create',
     'create-visual-draft' => 'visual-create',
     'notifications' => 'notifications',
@@ -77,6 +78,8 @@ return [
     'ai-image-jobs' => 'ai',
     'ai-image-job-run' => 'ai',
     'clear-ai-image-history' => 'ai',
+    'ai-switch-profile' => 'ai',
+    'ai-discover-local' => 'ai',
     'save-ai-settings' => 'ai',
     'ai-clear-secret' => 'ai',
     'ai-test' => 'ai',
@@ -218,6 +221,11 @@ return [
     'total-reset' => 'settings',
     'add-site-language' => 'settings',
     'reorder-site-languages' => 'settings',
+    'backup-editorial-status' => 'backups',
+    'backup-editorial-settings' => 'backups',
+    'backup-preview' => 'backups',
+    'backup-restore-preview' => 'backups',
+    'backup-restore-cancel' => 'backups',
     'create-site-backup' => 'backups',
     'download-site-backup' => 'backups',
     'restore-site-backup' => 'backups',

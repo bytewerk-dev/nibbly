@@ -370,6 +370,7 @@
             return;
         }
 
+        if (currentTab === 'settings' && tab !== 'settings' && typeof aiRestoreRuntime === 'function') aiRestoreRuntime();
         if (typeof window.nbSidebarForSettings === 'function') window.nbSidebarForSettings(tab === 'settings');
         const systemTab = document.getElementById('systemTab');
         if (systemTab) systemTab.style.display = tab === 'system' ? 'block' : 'none';

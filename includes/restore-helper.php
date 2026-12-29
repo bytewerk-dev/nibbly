@@ -20,7 +20,7 @@ function nibblyRestoreTarget(string $root, string $entry): string {
     return $target;
 }
 
-function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool $clearContent, array $directories = [], ?NibblyProjectFiles $policy = null): int {
+function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool $clearContent, array $directories = [], ?NibblyProjectFiles $policy = null, ?callable $review = null): int {
     $stage = $root . '/backups/.restore-' . bin2hex(random_bytes(8));
     if (!mkdir($stage, 0700, true)) throw new RuntimeException('Could not stage restore.');
     $operations = [];
@@ -47,7 +47,7 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
                 throw new RuntimeException('Could not read archive entry: ' . $entry);
             }
             try {
-                $written = stream_copy_to_stream($input, $output);
+                $written = stream_copy_to_stream($input, $output, (int)$stat['size'] + 1);
             } finally {
                 fclose($input);
                 fclose($output);
@@ -59,6 +59,23 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
                 json_decode((string)file_get_contents($new), true, 512, JSON_THROW_ON_ERROR);
             }
             $operations[$target] = ['new' => $new];
+        }
+        // Review the actual staged bytes. An empty selection is a read-only preview.
+        if ($review !== null) {
+            $staged = [];
+            foreach ($operations as $target => $operation) $staged[substr($target, strlen($root)+1)] = $operation['new'];
+            $selection = $review($staged);
+            $entries = $selection['write'] ?? [];
+            $operations = [];
+            foreach ($entries as $entry) {
+                if (!isset($staged[$entry])) throw new RuntimeException('Unknown staged file.');
+                $operations[nibblyRestoreTarget($root, $entry)] = ['new'=>$staged[$entry]];
+            }
+            foreach ($selection['remove'] ?? [] as $entry) {
+                $target = nibblyRestoreTarget($root, $entry);
+                if (isset($staged[$entry]) || !is_file($target)) throw new RuntimeException(t('backup.stale'));
+                $operations[$target] = ['new'=>null];
+            }
         }
         if ($clearContent) {
             foreach (['content/pages', 'content/news'] as $directory) {
@@ -93,10 +110,18 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
             $parent = dirname($target);
             if (!is_writable($parent)) throw new RuntimeException('Restore directory is not writable: ' . $parent);
             $operation['old'] = null;
+            if ($review && (is_link($target) || (file_exists($target) && !is_file($target)))) {
+                throw new RuntimeException(t('backup.stale'));
+            }
             if (is_file($target)) {
                 $operation['old'] = $stage . '/old-' . $oldIndex++;
                 if (!copy($target, $operation['old'])) throw new RuntimeException('Could not preserve file before restore.');
-                chmod($operation['old'], fileperms($target) & 0777);
+                if (!chmod($operation['old'], fileperms($target) & 0777)) throw new RuntimeException('Could not preserve file permissions.');
+            }
+            if ($review) {
+                $entry = substr($target, strlen($root)+1);
+                $digest = $operation['old'] === null ? null : hash_file('sha256',$operation['old']);
+                if ($selection['expected'][$entry] !== $digest) throw new RuntimeException(t('backup.stale'));
             }
             if ($operation['new'] !== null) {
                 $mode = is_file($target) ? (fileperms($target) & 0777) : (0666 & ~umask());
@@ -106,19 +131,43 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
         }
         unset($operation);
         foreach ($operations as $target => $operation) {
+            if ($review) {
+                clearstatcache();
+                $entry = substr($target, strlen($root)+1);
+                nibblyRestoreTarget($root, $entry);
+                $old = $operation['old'];
+                if ($old === null ? file_exists($target) : (!is_file($target) || hash_file('sha256',$old) !== hash_file('sha256',$target))) {
+                    throw new RuntimeException(t('backup.stale'));
+                }
+            }
             $ok = $operation['new'] === null ? unlink($target) : rename($operation['new'], $target);
             if (!$ok) throw new RuntimeException('Could not restore file: ' . $target);
             $applied[] = $target;
         }
-        return count($entries);
+        return $review ? count($operations) : count($entries);
     } catch (Throwable $error) {
         foreach (array_reverse($applied) as $target) {
             $old = $operations[$target]['old'];
-            $ok = $old !== null ? @rename($old, $target) : (!file_exists($target) || @unlink($target));
-            if (!$ok) $keepRecovery = true;
+            try {
+                nibblyRestoreTarget($root, substr($target, strlen($root)+1));
+                $ok = $old !== null ? @rename($old, $target) : (!file_exists($target) || @unlink($target));
+                if (!$ok) $keepRecovery = true;
+            } catch (Throwable $rollbackError) {
+                $keepRecovery = true;
+            }
         }
         foreach (array_reverse($createdDirs) as $dir) @rmdir($dir);
-        if ($keepRecovery) throw new RuntimeException('Restore failed; some files need manual recovery from ' . $stage, 0, $error);
+        if ($keepRecovery) {
+            $map = [];
+            foreach ($applied as $target) {
+                $old = $operations[$target]['old'];
+                if (($old && is_file($old)) || (!$old && file_exists($target))) {
+                    $map[substr($target, strlen($root)+1)] = $old === null ? null : basename($old);
+                }
+            }
+            @file_put_contents($stage . '/recovery.json', json_encode($map, JSON_PRETTY_PRINT));
+            throw new RuntimeException(t('backup.recovery', ['path'=>'backups/' . basename($stage)]), 0, $error);
+        }
         throw $error;
     } finally {
         if (!$keepRecovery) {

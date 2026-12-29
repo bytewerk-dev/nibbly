@@ -10,6 +10,7 @@ and the website. Nothing from a live installation is used.
     python3 tests/handbook-screenshots.py            # de and en
     python3 tests/handbook-screenshots.py de         # one language
     python3 tests/handbook-screenshots.py de pages   # only shots whose name contains "pages"
+    python3 tests/handbook-screenshots.py en menu-guide  # toolbar, standard menus and optional mega menu
 
 Requires PHP with GD (for WebP), Node and Playwright (tests/package.json).
 """

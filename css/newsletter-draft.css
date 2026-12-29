@@ -23,7 +23,6 @@ body.nl-draft { margin: 0; background: #fff; color: #242424; font-family: var(--
 .nl-draft-form { margin: .9rem 0; padding: 1rem; border: 1px solid #9da8af; border-radius: .5rem; background: #fff; color: #182636; scroll-margin-block-start: 6rem; }
 .nl-draft-form h2 { font: 650 1.05rem/1.4 system-ui,sans-serif; margin: 0 0 .8rem; }
 .nl-draft-form .editor-field { margin: 0 0 .9rem; }
-.nl-draft-form .nb-page-rich-editor { min-height: 7em; }
 .nl-draft-form button[type=submit].nl-draft-btn { background: #203140; color: white; }
 .nl-draft-buttons { display: flex; gap: .6rem; }
 .nl-draft-form [role=alert], #draft-error { color: #952929; }

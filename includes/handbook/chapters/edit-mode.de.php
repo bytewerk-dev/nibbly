@@ -6,6 +6,17 @@
 
 <div class="hb-prose"><p>Über <b>Seitenwerkzeuge</b> in der Leiste erreichst du außerdem Korrekturlesen, SEO-Einstellungen und das Beitragsbild mit Alternativtext. Speichere offene Änderungen im Editor zuerst. Mehr dazu unter <?php echo $hb->ref('ai'); ?>.</p></div>
 
+<?php if ($hb->isAdmin && $hb->has('menus')): ?>
+<h3>Das Menü von der Seite aus bearbeiten</h3>
+<div class="hb-prose">
+  <p>Wenn deine Website den visuellen Mega-Menü-Editor in der Leiste anbietet, findest du zwischen <b>+ Neu</b> und <b>Seitenwerkzeuge</b> ein Symbol mit drei Linien und einem Stift. Wenn du mit der Maus darüberfährst, erscheint <b>Menü bearbeiten</b>.</p>
+</div>
+<?php echo $hb->shot('mega-toolbar.webp', 'Markiertes Symbol für „Menü bearbeiten“ zwischen „+ Neu“ und „Seitenwerkzeuge“'); ?>
+<div class="hb-prose">
+  <p>Der Menü-Editor öffnet sich über der Seite. Deine ungespeicherten Seitenänderungen bleiben beim Öffnen und Schließen erhalten. Speichere Menü und Seite jeweils getrennt. Lade die Seite erst danach neu, um das geänderte Menü zu sehen. Die einzelnen Schritte findest du unter <?php echo $hb->ref('menus'); ?>.</p>
+</div>
+<?php endif; ?>
+
 <h3>Einen Entwurf anlegen</h3>
 <div class="hb-prose"><p>Wähle <b>+ Neu</b> neben <b>Inhaltseditor</b>, dann den Inhaltstyp. Gib die Startdaten ein und klicke auf <b>Entwurf anlegen</b>. Seiten und Beiträge öffnen sich im visuellen Editor. Dort kannst du den ersten Block hinzufügen, als Entwurf speichern und den fertigen Inhalt mit <b>Veröffentlichen</b> freigeben.</p>
 <?php if ($hb->module('newsletter')): ?><p>Bei einem Newsletter öffnet sich nach der Eingabe des Betreffs der geschützte Kampagneneditor. Hier kannst du Blöcke einfügen und anordnen. Empfänger und Versand legst du anschließend im Dashboard fest.</p><?php endif; ?></div>

@@ -38,6 +38,11 @@ guide before publishing a release.
 
 ## Offline validation
 
+Keep [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login) enabled on local
+development and demo sites. Automated authentication tests that need to exercise
+regular credentials alone may disable it in their own disposable fixtures.
+Keep those fixture settings out of copies handed to users.
+
 Run `python3 tests/run-smoke.py` from the repository root. The runner needs PHP
 (with mbstring, DOM, cURL and ZIP), Node.js and Python 3. It creates disposable
 site copies, uses generated fixture accounts, and makes no paid AI calls or

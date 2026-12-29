@@ -26,6 +26,22 @@ with tempfile.TemporaryDirectory(prefix="nibbly-visual-editor-") as folder:
                 {"src": "/assets/images/one.png", "alt": "", "caption": "Tile"},
                 {"src": "/assets/images/two.png", "alt": "", "caption": ""}]},
             {"id": "t3", "type": "text", "title": "", "content": "<p>Last block</p>"}]})
+    write_json(site.root / "content/pages/en_floats.json", {
+        "page": "en_floats", "lang": "en", "title": "Floating galleries", "sections": [
+            {"id": "g1", "type": "gallery", "layout": "column", "images": [
+                {"src": "/assets/images/one.png", "caption": "First column", "credit": "Photo credit"}]},
+            {"id": "t1", "type": "text", "content": "<p>Short paragraph.</p>"},
+            {"id": "g2", "type": "gallery", "layout": "column", "images": [
+                {"src": "/assets/images/two.png", "caption": "Second column"}]},
+            {"id": "t2", "type": "text", "content": long_text * 4}]})
+    # Pages can float images and column galleries in a site theme. Use both explicit and default full width.
+    floated_media = [
+        {"id": "i1", "type": "image", "width": "half", "align": "right", "src": "/assets/images/one.png", "caption": "First"},
+        {"id": "i2", "type": "image", "width": "full", "src": "/assets/images/two.png", "caption": "Full"},
+        {"id": "g1", "type": "gallery", "layout": "column", "images": [{"src": "/assets/images/one.png", "caption": "Tile"}]},
+        {"id": "i3", "type": "image", "src": "/assets/images/two.png", "caption": "Default"}]
+    write_json(site.root / "content/pages/en_services__floats.json", {
+        "page": "en_services__floats", "lang": "en", "title": "Floats", "sections": floated_media})
     (site.root / "content/news").mkdir(parents=True, exist_ok=True)
     write_json(site.root / "content/news/2026-01-02-block-post.json", {
         "id": "2026-01-02-block-post", "slug": "block-post", "lang": "en", "date": "2026-01-02", "title": "Block post",
@@ -36,6 +52,9 @@ with tempfile.TemporaryDirectory(prefix="nibbly-visual-editor-") as folder:
             {"id": "c", "type": "image", "src": "/assets/images/one.png", "alt": "", "caption": "Post image"},
             {"id": "d", "type": "text", "content": "<p>Delta block</p>"}],
         "aside": [{"id": "s", "type": "text", "content": "<p>Aside block</p>"}]})
+    write_json(site.root / "content/news/2026-01-03-floats.json", {
+        "id": "2026-01-03-floats", "slug": "floats", "lang": "en", "date": "2026-01-03", "title": "Floats",
+        "hidden": False, "sections": floated_media})
     # A page with its own template and free fields, for the content editor
     write_json(site.root / "content/pages/en_custom.json", {
         "page": "en_custom", "lang": "en", "title": "Custom",

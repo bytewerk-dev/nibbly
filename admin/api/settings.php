@@ -9,7 +9,8 @@ if (!function_exists('nibblySettingsPublicView')) {
         $out['email']['hasSmtpPassword'] = !empty($out['email']['smtpPassword']);
         unset($out['email']['smtpPassword']);
         $out['backup']['hasWebCronToken'] = !empty($out['backup']['web_cron_token']);
-        unset($out['backup']['web_cron_token']);
+        // Destination settings are returned only by the dedicated, masked backup API.
+        unset($out['backup']['web_cron_token'], $out['backup']['remote_targets']);
         if (!isAdmin()) {
             unset($out['email'], $out['ai'], $out['backup']);
         }
@@ -241,7 +242,7 @@ switch ($action) {
                     if ($group === 'seo' && $key === 'defaultOgImage' && !$isStored($group, $key, $value)) {
                         $value = normalizeOgImagePath((string)$value);
                         if (!validateOgImagePath($value)) {
-                            jsonResponse(false, null, 'Default Open Graph image must be a JPG or PNG file from /assets/images/');
+                            jsonResponse(false, null, t('editor.seo_og_image_format'));
                         }
                     }
 

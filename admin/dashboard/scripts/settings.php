@@ -1659,18 +1659,23 @@
         btn.disabled = true;
         btn.textContent = t('btn.saving');
         var previous = currentAiSettings;
+        var connections = aiById('aiConnections');
+        if (connections) connections.inert = true;
         const box = document.getElementById('aiSettingsResult');
         setSettingsResult(box);
         try {
             var formData = new FormData();
             formData.append('action', 'save-ai-settings');
+            aiTargetConnection(formData);
             formData.append('settings', JSON.stringify(collectAiSettingsForm()));
             formData.append('csrf_token', CSRF_TOKEN);
             var configuredTimeout = parseInt(document.getElementById('aiRequestTimeout')?.value || '300', 10);
             var imageTimeoutMs = Math.max(300000, (Number.isFinite(configuredTimeout) ? configuredTimeout : 300) * 1000 + 30000);
             var result = await fetchJsonWithTimeout('api.php', { method: 'POST', body: formData }, imageTimeoutMs);
             if (!result.success) throw new Error(result.message);
+            if (currentAiSettings !== previous) return;
             currentAiSettings = result.data.settings;
+            delete aiSettingsForm.dataset.edited;
             aiLiveModels = {}; // the key or provider may have changed: ask the provider again
             if (aiLiveImageModels.kie?.failed) delete aiLiveImageModels.kie;
             populateAiSettings(currentAiSettings);
@@ -1678,7 +1683,7 @@
             // PHP mounts the embedded agent with its saved availability and mode switch.
             var agentAvailable = !!currentAiSettings.agentStatus?.available;
             var agentModeChanged = previous?.agent?.classicMode !== currentAiSettings.agent?.classicMode;
-            if ((previous?.provider === 'kie' || currentAiSettings.provider === 'kie') &&
+            if (!aiEditingInactive(currentAiSettings) && (previous?.provider === 'kie' || currentAiSettings.provider === 'kie') &&
                 (!!previous?.agentStatus?.available !== agentAvailable || agentModeChanged)) {
                 window.location.reload();
                 return;
@@ -1688,6 +1693,7 @@
         } catch (error) {
             setSettingsResult(box, error.message || t('toast.error'));
         } finally {
+            if (connections) connections.inert = false;
             btn.disabled = false;
             btn.textContent = t('ai.save_settings');
         }
@@ -1703,16 +1709,24 @@
     var testAiBtn = document.getElementById('testAiBtn');
     if (testAiBtn) {
         testAiBtn.addEventListener('click', async function() {
+            if (aiSettingsForm.dataset.edited && aiById('aiConnections')) {
+                setSettingsResult(aiById('aiSettingsResult'), t('ai.save_first'));
+                return;
+            }
             testAiBtn.disabled = true;
             testAiBtn.textContent = t('ai.testing');
             const box = document.getElementById('aiSettingsResult');
             setSettingsResult(box);
             try {
                 var formData = new FormData();
+                var requestedSettings = currentAiSettings;
                 formData.append('action', 'ai-test');
+                aiTargetConnection(formData);
+                formData.append('localProfile', currentAiSettings?.localProfile ? '1' : '0');
                 formData.append('csrf_token', CSRF_TOKEN);
                 var response = await fetch('api.php', { method: 'POST', body: formData });
                 var result = await response.json();
+                if (requestedSettings !== currentAiSettings) return;
                 if (!result.success) throw new Error(result.message);
                 setSettingsResult(box, t('ai.connection_ok'), true);
                 updateAiUsage(result.data.limits);
@@ -1934,6 +1948,7 @@
 	    var aiImageBusy = false;
 	    var AI_IMAGE_REFERENCE_LIMIT = 16;
 	    var aiImageReferences = [];
+	    var aiReferencePreviews = [];
 	    var aiImageHistoryOffset = 0;
 	    var AI_IMAGE_HISTORY_LIMIT = 12;
 	    var aiImageJobPollTimer = null;
@@ -1987,11 +2002,12 @@
         aiImageBusy = isBusy;
         var buttons = [
             document.querySelector('#aiImageForm button[type="submit"]'),
-            document.getElementById('aiImproveImagePrompt')
+            document.getElementById('aiImproveImagePrompt'),
+            document.getElementById('aiSuggestImageFilename')
         ];
         buttons.forEach(function(button) {
             if (!button) return;
-            button.disabled = isBusy || !dashboardAiImageUsable || (button.type === 'submit' && document.getElementById('aiImageModelPicker')?.validity.valueMissing);
+            button.disabled = isBusy || !dashboardAiImageUsable || (button.type === 'submit' && (document.getElementById('aiImageModelPicker')?.validity.valueMissing || aiMask?.needsSelection()));
             if (button === activeButton) {
                 if (isBusy) {
                     button.dataset.originalHtml = button.dataset.originalHtml || button.innerHTML;
@@ -2008,6 +2024,7 @@
                 }
             }
         });
+        updateAiFilenameButton();
     }
 
     function renderAiImageResult(result, target) {
@@ -2015,7 +2032,7 @@
         var paths = Array.isArray(result.paths) ? result.paths : [result.path];
         paths = paths.filter(Boolean);
         if (!paths.length) {
-            target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>Error</strong><span>' + escapeHtml(t('ai.image_history_error')) + '</span></div>';
+            target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>' + escapeHtml(t('notifications.error')) + '</strong><span>' + escapeHtml(t('ai.image_history_error')) + '</span></div>';
             return;
         }
         target.innerHTML = '<div class="ai-image-gallery">' + paths.map(function(path) {
@@ -2151,7 +2168,7 @@
                         showToast(job.error || t('ai.image_job_failed'), 'error');
                     }
                     if (isActiveJob && target) {
-                        target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>Error</strong><span>' + escapeHtml(job.error || t('ai.image_job_failed')) + '</span></div>';
+                        target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>' + escapeHtml(t('notifications.error')) + '</strong><span>' + escapeHtml(job.error || t('ai.image_job_failed')) + '</span></div>';
                     }
                     loadAiImageHistory(true);
                 }
@@ -2198,7 +2215,9 @@
             try {
                 var formData = new FormData();
                 formData.append('action', 'ai-generate-image');
+                formData.append('imageStyle', aiStyles.id());
                 formData.append('prompt', prompt);
+                formData.append('imageService', aiImageServiceId());
                 formData.append('model', picker?.value ?? document.getElementById('aiImageModel')?.value ?? '');
                 formData.append('size', document.getElementById('aiImageSize').value);
                 formData.append('aspectRatio', document.getElementById('aiImageRatio')?.value || 'auto');
@@ -2208,13 +2227,17 @@
                 formData.append('quality', document.getElementById('aiImageQuality').value);
                 formData.append('moderation', document.getElementById('aiImageModeration').value);
                 formData.append('outputCompression', document.getElementById('aiImageCompression').value);
-	                aiImageReferences.slice(0, AI_IMAGE_REFERENCE_LIMIT).forEach(function(reference) {
-	                    if (reference.type === 'file' && reference.file) {
-	                        formData.append('referenceImages[]', reference.file, reference.name || reference.file.name || 'reference-image');
-	                    } else if (reference.type === 'media' && reference.path) {
-	                        formData.append('referenceMediaPaths[]', reference.path);
-	                    }
-	                });
+                if (aiImageServiceId() === 'drawthings' && aiImageReferences.length) {
+                    formData.append('changeStrength', document.getElementById('aiImageChangeStrength').value);
+                }
+                aiImageReferences.forEach(function(reference) {
+                    if (reference.type === 'file' && reference.file) {
+                        formData.append('referenceImages[]', reference.file, reference.name || reference.file.name || 'reference-image');
+                    } else if (reference.type === 'media' && reference.path) {
+                        formData.append('referenceMediaPaths[]', reference.path);
+                    }
+                });
+                await aiMask?.append(formData);
                 formData.append('filenameHint', aiImageFilenameHintValue());
                 formData.append('csrf_token', CSRF_TOKEN);
                 var result = await fetchJsonWithTimeout('api.php', { method: 'POST', body: formData }, 45000);
@@ -2232,7 +2255,7 @@
                 var message = error && error.name === 'AbortError'
                     ? t('copilot.image_request_timeout')
                     : (error.message || t('toast.error'));
-                target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>Error</strong><span>' + escapeHtml(message) + '</span></div>';
+                target.innerHTML = '<div class="ai-image-message ai-image-message--error" role="alert"><strong>' + escapeHtml(t('notifications.error')) + '</strong><span>' + escapeHtml(message) + '</span></div>';
             } finally {
                 setAiImageBusy(false, btn);
             }
@@ -2357,6 +2380,8 @@
                 var promptField = document.getElementById('aiImagePrompt');
                 if (promptField) {
                     promptField.value = promptButton.dataset.aiHistoryPrompt || '';
+                    updateAiFilenameButton();
+                    aiStyles.readPrompt(true);
                     promptField.focus();
                 }
             }
@@ -2416,14 +2441,13 @@
 	    if (aiImageReferenceLibrary) {
 	        aiImageReferenceLibrary.addEventListener('click', function() {
 	            if (!window.NbImageManager) return;
+	            var selected = aiImageReferences.filter(function(item) {
+	                return item.type === 'media';
+	            }).map(function(item) { return item.path; });
 	            NbImageManager.open(function(paths) {
 	                if (aiImageReference) aiImageReference.value = '';
 	                addAiImageReferenceMedia(Array.isArray(paths) ? paths : [paths]);
-	            }, aiImageReferences.filter(function(item) {
-	                return item.type === 'media';
-	            }).map(function(item) {
-	                return item.path;
-	            }), { types: ['image'], type: 'image', multiple: true });
+	            }, aiImageReference.multiple ? selected : selected[0], { types: ['image'], type: 'image', multiple: aiImageReference.multiple });
 	        });
 	    }
 	    if (aiImageReferenceClear) {
@@ -2434,9 +2458,14 @@
 	        });
 	    }
 
+	    function aiImageReferenceLimit() {
+	        return aiImageServiceId() === 'drawthings' ? aiMask?.limit() || 1 : AI_IMAGE_REFERENCE_LIMIT;
+	    }
+
 	    function addAiImageReferenceFiles(files) {
+	        if (!aiImageReference.multiple && files.length) aiImageReferences = [];
 	        files.forEach(function(file) {
-	            if (!file || aiImageReferences.length >= AI_IMAGE_REFERENCE_LIMIT) return;
+	            if (!file || aiImageReferences.length + aiStyles.refs() >= aiImageReferenceLimit()) return;
 	            aiImageReferences.push({
 	                type: 'file',
 	                file: file,
@@ -2447,8 +2476,9 @@
 	    }
 
 	    function addAiImageReferenceMedia(paths) {
+	        if (!aiImageReference.multiple && paths[0]) aiImageReferences = [];
 	        paths.forEach(function(path) {
-	            if (!path || aiImageReferences.length >= AI_IMAGE_REFERENCE_LIMIT) return;
+	            if (!path || aiImageReferences.length + aiStyles.refs() >= aiImageReferenceLimit()) return;
 	            path = String(path);
 	            var duplicate = aiImageReferences.some(function(item) {
 	                return item.type === 'media' && item.path === path;
@@ -2473,25 +2503,32 @@
 	        var clear = document.getElementById('aiImageReferenceClear');
 	        var list = document.getElementById('aiImageReferenceList');
 	        var count = aiImageReferences.length;
+	        var drawThings = aiImageServiceId() === 'drawthings';
+	        aiMask?.setSource();
+	        var total = count + aiStyles.refs();
 	        if (currentAiSettings && (aiImageServiceId() === 'kie' || (aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie'))) {
 	            updateAiImageModelControl(currentAiSettings);
 	        }
 	        if (label) {
-	            label.textContent = count
-	                ? t('ai.image_reference_count', { count: count, max: AI_IMAGE_REFERENCE_LIMIT })
+	            label.textContent = total
+	                ? (drawThings && aiImageReferenceLimit() === 1 ? t('ai.image_reference') : t('ai.image_reference_count', { count: total, max: aiImageReferenceLimit() }))
 	                : t('ai.image_reference_none');
 	        }
 	        if (clear) clear.hidden = count === 0;
 	        if (!list) return;
+	        aiReferencePreviews.forEach(function(url) { URL.revokeObjectURL(url); });
+	        aiReferencePreviews = [];
 	        list.hidden = count === 0;
 	        list.innerHTML = aiImageReferences.map(function(reference, index) {
 	            var preview = '';
 	            if (reference.type === 'file' && reference.file) {
 	                preview = URL.createObjectURL(reference.file);
+	                aiReferencePreviews.push(preview);
 	            } else if (reference.type === 'media') {
 	                preview = reference.path;
 	            }
 	            return '<span class="ai-reference-chip">' +
+	                (aiMask?.available() && index === 0 ? '<strong>' + escapeHtml(t('ai.mask_original')) + '</strong>' : '') +
 	                (preview ? '<span class="ai-reference-chip__thumb" style="background-image:url(&quot;' + escapeHtml(preview) + '&quot;)"></span>' : '') +
 	                '<span class="ai-reference-chip__name">' + escapeHtml(reference.name || t('ai.image_reference_file')) + '</span>' +
 	                '<button type="button" class="ai-reference-chip__remove" data-reference-index="' + index + '" aria-label="' + escapeHtml(t('ai.image_reference_remove')) + '">&times;</button>' +
@@ -2518,21 +2555,20 @@
     document.getElementById('aiImageSize')?.addEventListener('change', updateAiImageRatioIcon);
     updateAiImageRatioIcon();
 
-    var aiCompressionSlider = document.getElementById('aiImageCompression');
-    var aiCompressionValue = document.getElementById('aiImageCompressionValue');
-    var aiCompressionFill = document.getElementById('aiImageCompressionFill');
-    if (aiCompressionSlider && aiCompressionValue && aiCompressionFill) {
-        var syncAiCompression = function() {
-            var pct = Math.max(0, Math.min(100, parseInt(aiCompressionSlider.value || '0', 10)));
-            aiCompressionFill.style.width = pct + '%';
-            aiCompressionValue.textContent = pct + '%';
-            // Value sits inside the filled area; below 40% the fill is too
-            // narrow, so flip the label to the empty (right) side.
-            aiCompressionValue.classList.toggle('fill-slider__value--right', pct < 40);
-        };
-        aiCompressionSlider.addEventListener('input', syncAiCompression);
-        syncAiCompression();
-    }
+    ['aiImageCompression', 'aiImageChangeStrength'].forEach(function(id) {
+        var slider = document.getElementById(id);
+        var label = document.getElementById(id + 'Value');
+        var fill = document.getElementById(id + 'Fill');
+        if (!slider || !label || !fill) return;
+        function sync() {
+            var pct = (Number(slider.value) - Number(slider.min)) * 100 / (Number(slider.max) - Number(slider.min));
+            fill.style.width = pct + '%';
+            label.textContent = slider.value + '%';
+            label.classList.toggle('fill-slider__value--right', pct < 40);
+        }
+        slider.addEventListener('input', sync);
+        sync();
+    });
 
     function initAiImageSizePicker() {
         var select = document.getElementById('aiImageSize');
@@ -2630,7 +2666,7 @@
             var sizeText = computedSize.size === 'auto'
                 ? t('ai.image_size_note_auto')
                 : t('ai.image_size_note').replace('{size}', computedSize.size.replace('x', ' × '));
-            note.textContent = sizeText + aiEstimatedImageCostSuffix();
+            note.textContent = aiMask?.masked() ? t('ai.mask_output') : sizeText + aiEstimatedImageCostSuffix();
         }
         applyAiRatioIcon(icon, computedSize.size === 'auto' ? ratioValue : computedSize.size);
     }
@@ -2664,6 +2700,7 @@
 
         // A price the admin or the registry set for this model (server side, in euro cents), by resolution or quality.
         var active = (settings.imageServiceStatus && settings.imageServiceStatus.active) || {};
+        if (active.id === 'drawthings') return { cents: 0, estimated: false };
         var table = active.priceTable;
         if (table && table.source !== 'default' && (!model || model === active.model)) {
             var scale = parseInt(document.getElementById('aiImageScale')?.value || '2048', 10) || 2048;
@@ -2738,6 +2775,11 @@
     }
 
     function computeAiImageSize(ratioValue, scaleValue) {
+        if (aiImageServiceId() === 'drawthings') {
+            var pair = (!ratioValue || ratioValue === 'auto' ? '1:1' : ratioValue).split(':').map(Number);
+            var factor = (Number(scaleValue) === 512 ? 8 : 16) / Math.sqrt(pair[0] * pair[1]);
+            return { size: pair.map(function(v) { return Math.max(2, Math.min(32, Math.round(v * factor))) * 64; }).join('x') };
+        }
         if (!ratioValue || ratioValue === 'auto') {
             return { size: 'auto' };
         }
@@ -2807,38 +2849,89 @@
         }
     }
 
-    function aiImageFilenameSlug(value) {
-        value = String(value || '').trim();
-        if (!value) return '';
-        value = value
-            .replace(/[Ä]/g, 'Ae').replace(/[Ö]/g, 'Oe').replace(/[Ü]/g, 'Ue')
-            .replace(/[ä]/g, 'ae').replace(/[ö]/g, 'oe').replace(/[ü]/g, 'ue')
-            .replace(/[ß]/g, 'ss');
-        try {
-            value = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        } catch (error) {}
-        value = value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        return (value || 'ai-image').substring(0, 72).replace(/-+$/g, '') || 'ai-image';
-    }
-
     function aiImageFilenameHintValue() {
         return String(document.getElementById('aiImageFilenameHint')?.value || '')
             .trim()
             .replace(/\.(png|jpe?g|webp)$/i, '');
     }
 
-    document.getElementById('aiSuggestImageFilename')?.addEventListener('click', function() {
-        var prompt = document.getElementById('aiImagePrompt')?.value || '';
+    var aiFilenamePrompt = '';
+    function syncAiFilenameChoices() {
+        var name = document.getElementById('aiImageFilenameHint').value;
+        document.querySelectorAll('#aiFilenameChoices button').forEach(function(choice) {
+            choice.setAttribute('aria-pressed', String(choice.textContent === name));
+        });
+    }
+    function renderAiFilenameChoices(prompt, suggestions) {
+        var choices = document.getElementById('aiFilenameChoices');
+        choices.replaceChildren();
+        aiFilenamePrompt = prompt;
+        if (suggestions.length < 2) return;
+        suggestions.forEach(function(name) {
+            var choice = document.createElement('button');
+            choice.type = 'button';
+            choice.className = 'btn btn-secondary btn-sm';
+            choice.textContent = name;
+            choice.onclick = function() {
+                document.getElementById('aiImageFilenameHint').value = name;
+                syncAiFilenameChoices();
+            };
+            choices.appendChild(choice);
+        });
+        syncAiFilenameChoices();
+    }
+    document.getElementById('aiImageFilenameHint')?.addEventListener('input', syncAiFilenameChoices);
+
+    function updateAiFilenameButton() {
+        var button = document.getElementById('aiSuggestImageFilename');
+        if (!button) return;
+        var prompt = document.getElementById('aiImagePrompt').value.trim();
+        button.hidden = !dashboardAiTextUsable;
+        button.disabled = !dashboardAiTextUsable || !dashboardAiImageUsable || !!aiImageBusy || !prompt;
+        if (aiFilenamePrompt && (button.hidden || aiFilenamePrompt !== prompt)) renderAiFilenameChoices('', []);
+    }
+    document.getElementById('aiImagePrompt')?.addEventListener('input', updateAiFilenameButton);
+    document.getElementById('aiSuggestImageFilename')?.addEventListener('click', async function() {
+        var promptEl = document.getElementById('aiImagePrompt');
         var input = document.getElementById('aiImageFilenameHint');
-        if (!input) return;
-        input.value = aiImageFilenameSlug(prompt);
-        input.focus();
-        input.select();
+        var prompt = promptEl.value.trim();
+        if (!prompt || aiImageBusy || !dashboardAiTextUsable) return;
+        var previous = input.value;
+        setAiImageBusy(true, this, 'ai.generating');
+        try {
+            var data = new FormData();
+            data.append('action', 'ai-generate-text');
+            data.append('task', 'image-filename');
+            data.append('prompt', prompt);
+            data.append('activeProfile', currentAiSettings?.activeLocalProfile ? 'local' : 'site');
+            data.append('csrf_token', CSRF_TOKEN);
+            var timeout = (Number(currentAiSettings?.limits?.requestTimeoutSeconds) || 300) * 1000 + 10000;
+            var response = await fetch('api.php', { method: 'POST', body: data, signal: AbortSignal.timeout(timeout) });
+            var result = await response.json();
+            if (result.data?.limits) updateAiUsage(result.data.limits);
+            // Keep typing possible while the model works. Never apply a stale answer.
+            if (input.value !== previous || promptEl.value.trim() !== prompt) return;
+            if (!result.success || !result.data?.text) {
+                showToast(result.message || t('ai.image_filename_failed'), 'error');
+                return;
+            }
+            input.value = result.data.text;
+            renderAiFilenameChoices(prompt, result.data.suggestions || []);
+            if (document.activeElement === document.body || document.activeElement === this) {
+                input.focus();
+                input.select();
+            }
+        } catch (error) {
+            showToast(t('ai.image_filename_failed'), 'error');
+        } finally {
+            setAiImageBusy(false, this);
+        }
     });
 
     document.getElementById('aiImproveImagePrompt')?.addEventListener('click', async function() {
         var promptEl = document.getElementById('aiImagePrompt');
-        var prompt = promptEl.value.trim();
+        var parts = aiStyles.separate(promptEl.value);
+        var prompt = parts.subject;
         if (!prompt || aiImageBusy) return;
         var btn = this;
         setAiImageBusy(true, btn, 'ai.improving_prompt');
@@ -2851,7 +2944,8 @@
             var response = await fetch('api.php', { method: 'POST', body: formData });
             var result = await response.json();
             if (!result.success) throw new Error(result.message);
-            promptEl.value = String(result.data.text || '').trim();
+            promptEl.value = (parts.id ? '@' + parts.id + ' ' : '') + String(result.data.text || '').trim();
+            aiStyles.readPrompt();
             updateAiUsage(result.data.limits);
         } catch (error) {
             showToast(error.message, 'error');

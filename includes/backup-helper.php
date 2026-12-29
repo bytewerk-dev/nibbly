@@ -22,6 +22,9 @@
  */
 
 require_once __DIR__ . '/project-files.php';
+require_once __DIR__ . '/backup-archive.php';
+require_once __DIR__ . '/backup-schedule.php';
+require_once __DIR__ . '/backup-storage.php';
 require_once dirname(__DIR__) . '/admin/lang/i18n.php';
 
 if (!defined('BACKUP_PATH')) {
@@ -50,6 +53,7 @@ function backupDefaults() {
         'cron_mode'        => 'server',
         'web_cron_token'   => '',
         'remote_targets'   => [],
+        'delivery'         => ['mode'=>'all','primary'=>'','reserve'=>''],
         'last_run'         => null,
         'last_status'      => null,  // 'success' | 'error' | null
         'last_message'     => null,
@@ -183,7 +187,7 @@ function backupNormalizeRemoteTargets($targets) {
                 $cleanSettings[$field] = is_bool($settings[$field]) ? $settings[$field] : trim((string)$settings[$field]);
             }
         }
-        foreach (['expires_at', 'account_id', 'oauth_broker'] as $field) {
+        foreach (['expires_at', 'account_id', 'oauth_broker', 'grant_id'] as $field) {
             if (array_key_exists($field, $settings)) {
                 $cleanSettings[$field] = is_bool($settings[$field]) ? $settings[$field] : trim((string)$settings[$field]);
             }
@@ -208,6 +212,8 @@ function backupRemotePublicTargets(array $targets) {
     return array_map(function($target) use ($providers) {
         $secretFields = $providers[$target['type']]['secret_fields'] ?? [];
         $public = $target;
+        $public['revision'] = backupStorageRevision($target);
+        unset($public['settings']['grant_id']);
         foreach ($secretFields as $field) {
             if (!empty($public['settings'][$field])) {
                 $public['settings'][$field] = '********';
@@ -250,10 +256,13 @@ function backupRemoteMergeSubmittedTargets(array $submitted) {
             }
             $cleanSettings[$field] = is_bool($value) ? $value : trim((string)$value);
         }
-        foreach (['expires_at', 'account_id', 'oauth_broker'] as $field) {
+        foreach (['expires_at', 'account_id', 'oauth_broker', 'grant_id'] as $field) {
             if ($previous && array_key_exists($field, $previous['settings'])) {
                 $cleanSettings[$field] = $previous['settings'][$field];
             }
+        }
+        foreach (['access_token','refresh_token'] as $field) {
+            if (($cleanSettings[$field] ?? '') !== ($previous['settings'][$field] ?? '')) unset($cleanSettings['grant_id']);
         }
         $merged[] = [
             'id' => $id,
@@ -278,6 +287,7 @@ function backupScrubSettingsForArchive($settingsPath) {
         foreach ($settings['backup']['remote_targets'] as &$target) {
             $type = $target['type'] ?? '';
             $secretFields = $providers[$type]['secret_fields'] ?? [];
+            unset($target['settings']['grant_id']);
             foreach ($secretFields as $field) {
                 if (isset($target['settings'][$field]) && $target['settings'][$field] !== '') {
                     $target['settings'][$field] = '';
@@ -320,7 +330,7 @@ function backupSiteIdentifier() {
 }
 
 function backupFilenamePattern() {
-    return '/^(?!site-backup-)([a-z0-9][a-z0-9._-]*)-backup-(\d{4}-\d{2}-\d{2})_(\d{6})-(daily|weekly|monthly|yearly|manual)\.zip$/';
+    return '/^(?!site-backup-)([a-z0-9][a-z0-9._-]*)-backup-(\d{4}-\d{2}-\d{2})_(\d{6})-(daily|weekly|monthly|yearly|manual)\.zip$/D';
 }
 
 function backupParseFilename($name) {
@@ -341,9 +351,10 @@ function backupIsPoolFilename($name) {
     return backupParseFilename($name) !== null;
 }
 
-function backupRemoteFolder($base) {
+function backupRemoteFolder($base, ?string $scope = null) {
     $base = trim((string)$base);
     if ($base === '') $base = '/nibbly Backups';
+    if ($scope !== null) return '/' . ltrim(trim($base,'/') . '/' . $scope,'/');
     $site = backupSiteIdentifier();
     $trimmed = trim($base, '/');
     if ($trimmed === '') return '/' . $site;
@@ -355,6 +366,9 @@ function backupRemoteFolder($base) {
 function backupWithLock(callable $fn) {
     if (!defined('BACKUP_PATH')) {
         throw new BackupLockException('BACKUP_PATH not defined — run setup first.');
+    }
+    if (is_link(rtrim(BACKUP_PATH, '/')) || is_link(BACKUP_PATH . '.backup.lock')) {
+        throw new BackupLockException(t('backup.invalid'));
     }
     if (!is_dir(BACKUP_PATH)) {
         @mkdir(BACKUP_PATH, 0755, true);
@@ -394,6 +408,11 @@ function backupSaveConfig(array $patch) {
     require_once __DIR__ . '/json-store.php';
     return nibblyJsonUpdate($settingsPath, static function (&$settings) use ($patch) {
         $settings['backup'] = array_replace_recursive($settings['backup'] ?? [], $patch);
+        // Lists are complete selections. A recursive merge would retain removed destinations.
+        if (isset($patch['remote_targets'])) $settings['backup']['remote_targets'] = $patch['remote_targets'];
+        if (isset($patch['editorial']['destinations'])) {
+            $settings['backup']['editorial']['destinations'] = $patch['editorial']['destinations'];
+        }
     });
 }
 
@@ -438,7 +457,7 @@ function backupListAll() {
     foreach ($files as $path) {
         $name = basename($path);
         $parsed = backupParseFilename($name);
-        if (!$parsed) continue;
+        if (!$parsed || !backupPoolPath($name)) continue;
         $out[] = [
             'file'  => $name,
             'tier'  => $parsed['tier'],
@@ -456,7 +475,7 @@ function backupMigrateShortLivedSiteBackupNames() {
     $site = backupSiteIdentifier();
     foreach ($files as $path) {
         $name = basename($path);
-        if (!preg_match('/^site-backup-(\d{4}-\d{2}-\d{2})_(\d{6})-(daily|weekly|monthly|yearly|manual)\.zip$/', $name, $m)) {
+        if (!preg_match('/^site-backup-(\d{4}-\d{2}-\d{2})_(\d{6})-(daily|weekly|monthly|yearly|manual)\.zip$/D', $name, $m)) {
             continue;
         }
         $newName = "{$site}-backup-{$m[1]}_{$m[2]}-{$m[3]}.zip";
@@ -491,8 +510,39 @@ function backupRemoteCurl($url, array $options = []) {
         CURLOPT_CUSTOMREQUEST => $options['method'] ?? 'GET',
         CURLOPT_HTTPHEADER => $headers,
     ]);
+    if (isset($options['stream'])) {
+        curl_setopt_array($ch, [CURLOPT_UPLOAD=>true, CURLOPT_INFILE=>$options['stream'], CURLOPT_INFILESIZE=>$options['bytes']]);
+    }
+    if (isset($options['prefix'])) {
+        // Google Drive requires a multipart envelope around the streamed ZIP.
+        $prefix = $options['prefix'];
+        $suffix = $options['suffix'];
+        curl_setopt($ch, CURLOPT_READFUNCTION, static function ($ch,$stream,$limit) use (&$prefix,&$suffix) {
+            if ($prefix !== '') {
+                $part = substr($prefix,0,$limit);
+                $prefix = substr($prefix,strlen($part));
+                return $part;
+            }
+            $part = fread($stream,$limit);
+            if ($part !== '') return $part;
+            $part = substr($suffix,0,$limit);
+            $suffix = substr($suffix,strlen($part));
+            return $part;
+        });
+    }
     if (array_key_exists('body', $options)) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, $options['body']);
+    }
+    $sink = $options['sink'] ?? null;
+    if ($sink !== null) {
+        $limit = nibblyRestoreMaxBytes();
+        curl_setopt($ch, CURLOPT_HEADER, false);
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, $chunk) use ($sink, &$limit) {
+            $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            if ($status < 200 || $status >= 300) return strlen($chunk);
+            $limit -= strlen($chunk);
+            return $limit < 0 ? 0 : fwrite($sink, $chunk);
+        });
     }
     $raw = curl_exec($ch);
     if ($raw === false) {
@@ -501,43 +551,64 @@ function backupRemoteCurl($url, array $options = []) {
         throw new RuntimeException($error);
     }
     $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    // Graph returns a short-lived, preauthenticated URL for file downloads.
+    // Use one new HTTPS request without forwarding the Graph bearer token.
+    if ($status === 302 && !empty($options['onedrive_download'])
+        && str_starts_with($url, 'https://graph.microsoft.com/')) {
+        $download = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        if (!is_string($download) || !str_starts_with($download, 'https://')
+            || !parse_url($download, PHP_URL_HOST) || parse_url($download, PHP_URL_USER) !== null) {
+            throw new RuntimeException('Invalid OneDrive download redirect.');
+        }
+        return backupRemoteCurl($download, ['sink'=>$sink]);
+    }
     $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
-    $body = substr($raw, $headerSize);
+    $body = $sink === null ? substr($raw, $headerSize) : '';
     unset($ch);
     if ($status < 200 || $status >= 300) {
         $message = trim($body);
         if (strlen($message) > 240) $message = substr($message, 0, 240) . '...';
-        throw new RuntimeException("Remote returned HTTP $status" . ($message !== '' ? ": $message" : '.'));
+        throw new RuntimeException("Remote returned HTTP $status" . ($message !== '' ? ": $message" : '.'), $status);
     }
     return ['status' => $status, 'body' => $body];
 }
 
-function backupRemoteUpload($filePath, array $target) {
+function backupRemoteSendFile(string $filePath, string $url, array $options): void {
+    $stream = fopen($filePath,'rb');
+    if (!$stream) throw new RuntimeException('Backup file not found.');
+    try {
+        $size = filesize($filePath) + strlen($options['prefix'] ?? '') + strlen($options['suffix'] ?? '');
+        backupRemoteCurl($url, $options + ['stream'=>$stream, 'bytes'=>$size]);
+    } finally { fclose($stream); }
+}
+
+function backupRemoteUpload($filePath, array $target, bool $editorial = false) {
+    $scope = $editorial ? editorialFolder() : null;
     if (!is_file($filePath)) {
         return ['ok' => false, 'message' => 'Backup file not found.'];
     }
     try {
         switch ($target['type']) {
             case 'dropbox':
-                backupRemoteUploadDropbox($filePath, $target);
+                backupRemoteUploadDropbox($filePath, $target, $scope);
                 break;
             case 'google_drive':
-                backupRemoteUploadGoogleDrive($filePath, $target);
+                backupRemoteUploadGoogleDrive($filePath, $target, $scope);
                 break;
             case 'onedrive':
-                backupRemoteUploadOneDrive($filePath, $target);
+                backupRemoteUploadOneDrive($filePath, $target, $scope);
                 break;
             case 'sftp':
-                backupRemoteUploadSftp($filePath, $target);
+                backupRemoteUploadSftp($filePath, $target, $scope);
                 break;
             case 'ftp':
-                backupRemoteUploadFtp($filePath, $target);
+                backupRemoteUploadFtp($filePath, $target, $scope);
                 break;
             case 's3':
-                backupRemoteUploadS3($filePath, $target);
+                backupRemoteUploadS3($filePath, $target, $scope);
                 break;
             case 'webdav':
-                backupRemoteUploadWebDav($filePath, $target);
+                backupRemoteUploadWebDav($filePath, $target, $scope);
                 break;
             default:
                 throw new RuntimeException('Unsupported remote target type.');
@@ -548,45 +619,47 @@ function backupRemoteUpload($filePath, array $target) {
     }
 }
 
-function backupRemoteList(array $target) {
+function backupRemoteList(array $target, bool $editorial = false) {
+    $scope = $editorial ? editorialFolder() : null;
     try {
         switch ($target['type']) {
             case 'dropbox':
-                return backupRemoteListDropbox($target);
+                return backupRemoteListDropbox($target, $scope);
             case 'google_drive':
-                return backupRemoteListGoogleDrive($target);
+                return backupRemoteListGoogleDrive($target, $scope);
             case 'onedrive':
-                return backupRemoteListOneDrive($target);
+                return backupRemoteListOneDrive($target, $scope);
             case 'ftp':
-                return backupRemoteListFtp($target);
+                return backupRemoteListFtp($target, $scope);
             default:
-                throw new RuntimeException('Remote listing is not supported for this target type yet.');
+                return backupStorageList($target, $scope);
         }
     } catch (Throwable $e) {
         return ['ok' => false, 'message' => $e->getMessage(), 'files' => []];
     }
 }
 
-function backupRemoteDownload($file, array $target, $destinationPath) {
-    if (!backupIsPoolFilename($file)) {
+function backupRemoteDownload($file, array $target, $destinationPath, bool $editorial = false) {
+    $scope = $editorial ? editorialFolder() : null;
+    if (!backupRemoteParse($file, $scope)) {
         return ['ok' => false, 'message' => 'Invalid backup filename.'];
     }
     try {
         switch ($target['type']) {
             case 'dropbox':
-                backupRemoteDownloadDropbox($file, $target, $destinationPath);
+                backupRemoteDownloadDropbox($file, $target, $destinationPath, $scope);
                 break;
             case 'google_drive':
-                backupRemoteDownloadGoogleDrive($file, $target, $destinationPath);
+                backupRemoteDownloadGoogleDrive($file, $target, $destinationPath, $scope);
                 break;
             case 'onedrive':
-                backupRemoteDownloadOneDrive($file, $target, $destinationPath);
+                backupRemoteDownloadOneDrive($file, $target, $destinationPath, $scope);
                 break;
             case 'ftp':
-                backupRemoteDownloadFtp($file, $target, $destinationPath);
+                backupRemoteDownloadFtp($file, $target, $destinationPath, $scope);
                 break;
             default:
-                throw new RuntimeException('Remote download is not supported for this target type yet.');
+                backupStorageDownload($target, $scope, $file, $destinationPath);
         }
         return ['ok' => true, 'message' => 'Downloaded.'];
     } catch (Throwable $e) {
@@ -622,6 +695,13 @@ function backupRemoteDelete($file, array $target) {
 }
 
 function backupRemoteRefreshTarget(array &$target) {
+    $before = $target['settings'];
+    backupRemoteRefreshCredentials($target);
+    // Keep consent through provider token rotation, never through an account reconnect.
+    if ($before !== $target['settings']) $target['settings']['grant_id'] = editorialGrant($before);
+}
+
+function backupRemoteRefreshCredentials(array &$target) {
     $settings = $target['settings'];
     $refreshToken = $settings['refresh_token'] ?? '';
     $expiresAt = (int)($settings['expires_at'] ?? 0);
@@ -708,7 +788,7 @@ function backupRemoteRefreshTarget(array &$target) {
             'refresh_token' => $refreshToken,
             'client_id' => $clientId,
         ];
-        $clientSecret = $settings['client_secret'] ?? backupRemoteGlobalOAuthValue('google_drive', 'client_secret');
+        $clientSecret = ($settings['client_secret'] ?? '') ?: backupRemoteGlobalOAuthValue('google_drive', 'client_secret');
         if ($clientSecret !== '') $body['client_secret'] = $clientSecret;
     } elseif ($target['type'] === 'onedrive') {
         $clientId = $settings['client_id'] ?? '';
@@ -751,7 +831,7 @@ function backupRemoteRefreshTarget(array &$target) {
             'client_id' => $clientId,
             'scope' => 'offline_access Files.ReadWrite.AppFolder',
         ];
-        $clientSecret = $settings['client_secret'] ?? backupRemoteGlobalOAuthValue('onedrive', 'client_secret');
+        $clientSecret = ($settings['client_secret'] ?? '') ?: backupRemoteGlobalOAuthValue('onedrive', 'client_secret');
         if ($clientSecret !== '') $body['client_secret'] = $clientSecret;
     } else {
         return;
@@ -777,14 +857,14 @@ function backupRemoteRefreshTarget(array &$target) {
     }
 }
 
-function backupRemoteUploadDropbox($filePath, array $target) {
+function backupRemoteUploadDropbox($filePath, array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $token = $settings['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Dropbox access token is missing.');
-    $folder = backupRemoteFolder($settings['path'] ?? '/nibbly Backups');
+    $folder = backupRemoteFolder($settings['path'] ?? '/nibbly Backups', $scope);
     backupRemoteEnsureDropboxFolder($token, $folder);
     $remotePath = ($folder === '/' ? '' : $folder) . '/' . basename($filePath);
-    backupRemoteCurl('https://content.dropboxapi.com/2/files/upload', [
+    backupRemoteSendFile($filePath, 'https://content.dropboxapi.com/2/files/upload', [
         'method' => 'POST',
         'headers' => [
             'Authorization: Bearer ' . $token,
@@ -797,7 +877,6 @@ function backupRemoteUploadDropbox($filePath, array $target) {
                 'strict_conflict' => false,
             ], JSON_UNESCAPED_SLASHES),
         ],
-        'body' => file_get_contents($filePath),
     ]);
 }
 
@@ -825,19 +904,24 @@ function backupRemoteEnsureDropboxFolder($token, $folder) {
     }
 }
 
-function backupRemoteDropboxPath(array $target, $file = '') {
+function backupRemoteDropboxPath(array $target, $file = '', ?string $scope = null) {
     $settings = $target['settings'];
-    $folder = backupRemoteFolder($settings['path'] ?? '/nibbly Backups');
+    $folder = backupRemoteFolder($settings['path'] ?? '/nibbly Backups', $scope);
     return ($folder === '/' ? '' : $folder) . ($file !== '' ? '/' . basename($file) : '');
 }
 
-function backupRemoteListDropbox(array $target) {
+function backupRemoteListDropbox(array $target, ?string $scope = null) {
     $token = $target['settings']['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Dropbox access token is missing.');
-    $folder = backupRemoteDropboxPath($target);
+    $folder = backupRemoteDropboxPath($target, '', $scope);
     $files = [];
     $cursor = null;
+    $seen = [];
     do {
+        if ($cursor !== null) {
+            editorialCheck(is_string($cursor) && !isset($seen[$cursor]));
+            $seen[$cursor] = true;
+        }
         $url = $cursor === null
             ? 'https://api.dropboxapi.com/2/files/list_folder'
             : 'https://api.dropboxapi.com/2/files/list_folder/continue';
@@ -854,17 +938,19 @@ function backupRemoteListDropbox(array $target) {
                 'body' => json_encode($body, JSON_UNESCAPED_SLASHES),
             ]);
         } catch (RuntimeException $e) {
-            if (stripos($e->getMessage(), 'path/not_found') !== false) {
+            if ($cursor === null && stripos($e->getMessage(), 'path/not_found') !== false) {
                 return ['ok' => true, 'message' => 'No remote backups found.', 'files' => []];
             }
             throw $e;
         }
         $json = json_decode($result['body'] ?? '', true);
+        if (!empty($json['has_more']) && empty($json['cursor'])) throw new RuntimeException('Invalid Dropbox cursor.');
+        if (!is_array($json['entries'] ?? null)) throw new RuntimeException('Invalid file list.');
         foreach (($json['entries'] ?? []) as $entry) {
             if (($entry['.tag'] ?? '') !== 'file') continue;
             $name = $entry['name'] ?? '';
-            if (!backupIsPoolFilename($name)) continue;
-            $parsed = backupParseFilename($name);
+            $parsed = backupRemoteParse($name, $scope);
+            if (!$parsed) continue;
             $files[] = [
                 'file' => $name,
                 'tier' => $parsed['tier'],
@@ -878,20 +964,17 @@ function backupRemoteListDropbox(array $target) {
     return ['ok' => true, 'message' => count($files) . ' remote backup(s).', 'files' => $files];
 }
 
-function backupRemoteDownloadDropbox($file, array $target, $destinationPath) {
+function backupRemoteDownloadDropbox($file, array $target, $destinationPath, ?string $scope = null) {
     $token = $target['settings']['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Dropbox access token is missing.');
-    $remotePath = backupRemoteDropboxPath($target, $file);
-    $result = backupRemoteCurl('https://content.dropboxapi.com/2/files/download', [
+    $remotePath = backupRemoteDropboxPath($target, $file, $scope);
+    backupRemoteReceive($destinationPath, 'https://content.dropboxapi.com/2/files/download', [
         'method' => 'POST',
         'headers' => [
             'Authorization: Bearer ' . $token,
             'Dropbox-API-Arg: ' . json_encode(['path' => $remotePath], JSON_UNESCAPED_SLASHES),
         ],
     ]);
-    if (file_put_contents($destinationPath, $result['body']) === false) {
-        throw new RuntimeException('Could not write downloaded backup.');
-    }
 }
 
 function backupRemoteDeleteDropbox($file, array $target) {
@@ -908,42 +991,43 @@ function backupRemoteDeleteDropbox($file, array $target) {
     ]);
 }
 
-function backupRemoteUploadGoogleDrive($filePath, array $target) {
+function backupRemoteUploadGoogleDrive($filePath, array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $token = $settings['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Google Drive access token is missing.');
     $metadata = ['name' => basename($filePath)];
-    $siteFolderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups');
+    $siteFolderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups', $scope);
     if ($siteFolderId !== '') $metadata['parents'] = [$siteFolderId];
     $boundary = 'nibbly-' . bin2hex(random_bytes(8));
-    $body = "--$boundary\r\n"
+    $prefix = "--$boundary\r\n"
         . "Content-Type: application/json; charset=UTF-8\r\n\r\n"
         . json_encode($metadata, JSON_UNESCAPED_SLASHES) . "\r\n"
         . "--$boundary\r\n"
-        . "Content-Type: application/zip\r\n\r\n"
-        . file_get_contents($filePath) . "\r\n"
-        . "--$boundary--";
-    backupRemoteCurl('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', [
+        . "Content-Type: application/zip\r\n\r\n";
+    $suffix = "\r\n--$boundary--";
+    backupRemoteSendFile($filePath, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', [
         'method' => 'POST',
         'headers' => [
             'Authorization: Bearer ' . $token,
             'Content-Type: multipart/related; boundary=' . $boundary,
         ],
-        'body' => $body,
+        'prefix'=>$prefix, 'suffix'=>$suffix,
     ]);
 }
 
-function backupRemoteGoogleFolderPathId($token, $parentId = '', $basePath = '/nibbly Backups') {
-    $folder = trim(backupRemoteFolder($basePath), '/');
+function backupRemoteGoogleFolderPathId($token, $parentId = '', $basePath = '/nibbly Backups', ?string $scope = null, bool $create = true) {
+    $folder = trim(backupRemoteFolder($basePath, $scope), '/');
     if ($folder === '') return '';
     $currentParent = trim((string)$parentId);
     foreach (array_values(array_filter(explode('/', $folder))) as $part) {
-        $currentParent = backupRemoteGoogleFolderId($token, $part, $currentParent);
+        $currentParent = backupRemoteGoogleFolderId($token, $part, $currentParent, $create);
+        if (!$create && $currentParent === '') return '';
+        if ($scope !== null && $currentParent === '') throw new RuntimeException('Missing Drive folder.');
     }
     return $currentParent;
 }
 
-function backupRemoteGoogleFolderId($token, $name, $parentId = '') {
+function backupRemoteGoogleFolderId($token, $name, $parentId = '', bool $create = true) {
     $safeName = str_replace(["\\", "'"], ["\\\\", "\\'"], (string)$name);
     $parentId = trim((string)$parentId);
     $parentClause = $parentId !== ''
@@ -953,11 +1037,16 @@ function backupRemoteGoogleFolderId($token, $name, $parentId = '') {
     $list = backupRemoteCurl('https://www.googleapis.com/drive/v3/files?' . http_build_query([
         'q' => $query,
         'fields' => 'files(id,name)',
-        'pageSize' => 1,
+        'pageSize' => $create ? 1 : 2,
     ]), [
         'headers' => ['Authorization: Bearer ' . $token],
     ]);
     $json = json_decode($list['body'] ?? '', true);
+    if (!is_array($json['files'] ?? null)) throw new RuntimeException('Invalid Drive listing.');
+    if (!$create && !$json['files']) return '';
+    if (!$create && (count($json['files']) !== 1 || empty($json['files'][0]['id']))) {
+        throw new RuntimeException('Ambiguous Drive folder.');
+    }
     if (!empty($json['files'][0]['id'])) return $json['files'][0]['id'];
 
     $metadata = [
@@ -1012,11 +1101,12 @@ function backupRemoteGoogleSiteFolderId($token, $parentId = '') {
     return $createdJson['id'] ?? '';
 }
 
-function backupRemoteGoogleFileId($file, array $target) {
+function backupRemoteGoogleFileId($file, array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $token = $settings['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Google Drive access token is missing.');
-    $folderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups');
+    $folderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups', $scope, false);
+    if ($folderId === '') return null;
     $safeName = str_replace(["\\", "'"], ["\\\\", "\\'"], basename($file));
     $query = "mimeType!='application/vnd.google-apps.folder' and name='{$safeName}' and trashed=false";
     if ($folderId !== '') {
@@ -1025,24 +1115,29 @@ function backupRemoteGoogleFileId($file, array $target) {
     $result = backupRemoteCurl('https://www.googleapis.com/drive/v3/files?' . http_build_query([
         'q' => $query,
         'fields' => 'files(id,name,size,modifiedTime)',
-        'pageSize' => 1,
+        'pageSize' => 2,
     ]), [
         'headers' => ['Authorization: Bearer ' . $token],
     ]);
     $json = json_decode($result['body'] ?? '', true);
-    return $json['files'][0] ?? null;
+    return count($json['files'] ?? []) === 1 ? $json['files'][0] : null;
 }
 
-function backupRemoteListGoogleDrive(array $target) {
+function backupRemoteListGoogleDrive(array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $token = $settings['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Google Drive access token is missing.');
-    $folderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups');
+    $folderId = backupRemoteGoogleFolderPathId($token, $settings['folder_id'] ?? '', $settings['folder_path'] ?? '/nibbly Backups', $scope, false);
     if ($folderId === '') return ['ok' => true, 'message' => 'No remote backups found.', 'files' => []];
 
     $files = [];
     $pageToken = null;
+    $seen = [];
     do {
+        if ($pageToken !== null) {
+            editorialCheck(is_string($pageToken) && !isset($seen[$pageToken]));
+            $seen[$pageToken] = true;
+        }
         $params = [
             'q' => "'" . str_replace("'", "\\'", $folderId) . "' in parents and trashed=false",
             'fields' => 'nextPageToken,files(id,name,size,modifiedTime)',
@@ -1054,10 +1149,11 @@ function backupRemoteListGoogleDrive(array $target) {
             'headers' => ['Authorization: Bearer ' . $token],
         ]);
         $json = json_decode($result['body'] ?? '', true);
+        if (!is_array($json['files'] ?? null)) throw new RuntimeException('Invalid file list.');
         foreach (($json['files'] ?? []) as $entry) {
             $name = $entry['name'] ?? '';
-            if (!backupIsPoolFilename($name)) continue;
-            $parsed = backupParseFilename($name);
+            $parsed = backupRemoteParse($name, $scope);
+            if (!$parsed) continue;
             $files[] = [
                 'file' => $name,
                 'tier' => $parsed['tier'],
@@ -1071,17 +1167,14 @@ function backupRemoteListGoogleDrive(array $target) {
     return ['ok' => true, 'message' => count($files) . ' remote backup(s).', 'files' => $files];
 }
 
-function backupRemoteDownloadGoogleDrive($file, array $target, $destinationPath) {
+function backupRemoteDownloadGoogleDrive($file, array $target, $destinationPath, ?string $scope = null) {
     $token = $target['settings']['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('Google Drive access token is missing.');
-    $entry = backupRemoteGoogleFileId($file, $target);
+    $entry = backupRemoteGoogleFileId($file, $target, $scope);
     if (!$entry || empty($entry['id'])) throw new RuntimeException('Google Drive backup file not found.');
-    $result = backupRemoteCurl('https://www.googleapis.com/drive/v3/files/' . rawurlencode($entry['id']) . '?alt=media', [
+    backupRemoteReceive($destinationPath, 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($entry['id']) . '?alt=media', [
         'headers' => ['Authorization: Bearer ' . $token],
     ]);
-    if (file_put_contents($destinationPath, $result['body']) === false) {
-        throw new RuntimeException('Could not write downloaded backup.');
-    }
 }
 
 function backupRemoteDeleteGoogleDrive($file, array $target) {
@@ -1095,21 +1188,18 @@ function backupRemoteDeleteGoogleDrive($file, array $target) {
     ]);
 }
 
-function backupRemoteUploadOneDrive($filePath, array $target) {
+function backupRemoteUploadOneDrive($filePath, array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $token = $settings['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('OneDrive access token is missing.');
-    $folder = trim(backupRemoteFolder($settings['folder_path'] ?? '/nibbly Backups'), '/');
-    backupRemoteEnsureOneDriveFolder($token, $folder);
-    $remotePath = rawurlencode(($folder !== '' ? $folder . '/' : '') . basename($filePath));
-    $remotePath = str_replace('%2F', '/', $remotePath);
-    backupRemoteCurl('https://graph.microsoft.com/v1.0/me/drive/special/approot:/' . $remotePath . ':/content', [
+    $folder = backupRemoteOneDriveFolderPath($target, $scope);
+    $parent = backupRemoteEnsureOneDriveFolder($token, $folder);
+    backupRemoteSendFile($filePath, $parent . ':/' . rawurlencode(basename($filePath)) . ':/content', [
         'method' => 'PUT',
         'headers' => [
             'Authorization: Bearer ' . $token,
             'Content-Type: application/zip',
         ],
-        'body' => file_get_contents($filePath),
     ]);
 }
 
@@ -1122,58 +1212,90 @@ function backupRemoteOneDriveItemUrl($path = '') {
     return 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/' . $encoded . ':';
 }
 
-function backupRemoteEnsureOneDriveFolder($token, $folder) {
-    $parts = array_values(array_filter(explode('/', trim((string)$folder, '/'))));
-    $path = '';
+function backupRemoteOneDriveFolderUrl(array $response): string {
+    $item = json_decode($response['body'], true);
+    $id = $item['id'] ?? '';
+    if (!is_string($id) || in_array($id, ['', '.', '..'], true)
+        || !is_array($item['folder'] ?? null) || isset($item['remoteItem'])) {
+        throw new RuntimeException('Invalid OneDrive folder.');
+    }
+    return 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($id);
+}
+
+/** Resolve from the app root. Creating an existing folder can return HTTP 400, not a conflict. */
+function backupRemoteEnsureOneDriveFolder(string $token, string $folder): string {
+    $headers = ['Authorization: Bearer ' . $token];
+    $parts = explode('/', trim($folder, '/'));
     foreach ($parts as $part) {
-        $endpoint = $path === ''
-            ? 'https://graph.microsoft.com/v1.0/me/drive/special/approot/children'
-            : backupRemoteOneDriveItemUrl($path) . '/children';
+        if ($part === '.' || $part === '..' || str_contains($part, '\\')) {
+            throw new RuntimeException('Invalid OneDrive folder path.');
+        }
+    }
+    $parent = backupRemoteOneDriveFolderUrl(backupRemoteCurl(backupRemoteOneDriveItemUrl(), ['headers'=>$headers]));
+    foreach ($parts as $part) {
+        if ($part === '') continue;
+        $url = $parent . ':/' . rawurlencode($part);
         try {
-            backupRemoteCurl($endpoint, [
-                'method' => 'POST',
-                'headers' => [
-                    'Authorization: Bearer ' . $token,
-                    'Content-Type: application/json',
-                ],
-                'body' => json_encode([
-                    'name' => $part,
-                    'folder' => new stdClass(),
-                    '@microsoft.graph.conflictBehavior' => 'fail',
-                ], JSON_UNESCAPED_SLASHES),
-            ]);
-        } catch (RuntimeException $e) {
-            $message = $e->getMessage();
-            if (stripos($message, 'nameAlreadyExists') === false && stripos($message, 'conflict') === false) {
-                throw $e;
+            $response = backupRemoteCurl($url, ['headers'=>$headers]);
+        } catch (RuntimeException $error) {
+            if ($error->getCode() !== 404) throw $error;
+            try {
+                $response = backupRemoteCurl($parent . '/children', [
+                    'method'=>'POST',
+                    'headers'=>[...$headers, 'Content-Type: application/json'],
+                    'body'=>json_encode([
+                        'name'=>$part,
+                        'folder'=>new stdClass(),
+                        '@microsoft.graph.conflictBehavior'=>'fail',
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                ]);
+            } catch (RuntimeException $createError) {
+                // A concurrent creator may have won. Only continue with a verified folder.
+                if (!in_array($createError->getCode(), [400, 409], true)) throw $createError;
+                try {
+                    $response = backupRemoteCurl($url, ['headers'=>$headers]);
+                } catch (RuntimeException) {
+                    throw $createError;
+                }
             }
         }
-        $path = $path === '' ? $part : $path . '/' . $part;
+        $parent = backupRemoteOneDriveFolderUrl($response);
     }
+    return $parent;
 }
 
-function backupRemoteOneDriveFolderPath(array $target) {
+function backupRemoteOneDriveFolderPath(array $target, ?string $scope = null) {
     $settings = $target['settings'];
-    return trim(backupRemoteFolder($settings['folder_path'] ?? '/nibbly Backups'), '/');
+    return trim(backupRemoteFolder($settings['folder_path'] ?? '/nibbly Backups', $scope), '/');
 }
 
-function backupRemoteListOneDrive(array $target) {
+function backupRemoteListOneDrive(array $target, ?string $scope = null) {
     $token = $target['settings']['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('OneDrive access token is missing.');
-    $folder = backupRemoteOneDriveFolderPath($target);
-    backupRemoteEnsureOneDriveFolder($token, $folder);
+    $folder = backupRemoteOneDriveFolderPath($target, $scope);
     $url = backupRemoteOneDriveItemUrl($folder) . '/children?$select=name,size,lastModifiedDateTime,file&$top=200';
     $files = [];
+    $first = true;
+    $seen = [];
     do {
-        $result = backupRemoteCurl($url, [
-            'headers' => ['Authorization: Bearer ' . $token],
-        ]);
+        if ($url !== null) {
+            editorialCheck(is_string($url) && !isset($seen[$url]));
+            $seen[$url] = true;
+        }
+        if (!str_starts_with($url, 'https://graph.microsoft.com/')) throw new RuntimeException('Invalid Graph URL.');
+        try {
+            $result = backupRemoteCurl($url, ['headers' => ['Authorization: Bearer ' . $token]]);
+        } catch (RuntimeException $error) {
+            if ($first && $error->getCode() === 404) break;
+            throw $error;
+        }
         $json = json_decode($result['body'] ?? '', true);
+        if (!is_array($json['value'] ?? null)) throw new RuntimeException('Invalid file list.');
         foreach (($json['value'] ?? []) as $entry) {
             if (empty($entry['file'])) continue;
             $name = $entry['name'] ?? '';
-            if (!backupIsPoolFilename($name)) continue;
-            $parsed = backupParseFilename($name);
+            $parsed = backupRemoteParse($name, $scope);
+            if (!$parsed) continue;
             $files[] = [
                 'file' => $name,
                 'tier' => $parsed['tier'],
@@ -1181,23 +1303,22 @@ function backupRemoteListOneDrive(array $target) {
                 'size' => (int)($entry['size'] ?? 0),
             ];
         }
+        $first = false;
         $url = $json['@odata.nextLink'] ?? '';
     } while ($url !== '');
     usort($files, fn($a, $b) => $b['mtime'] - $a['mtime']);
     return ['ok' => true, 'message' => count($files) . ' remote backup(s).', 'files' => $files];
 }
 
-function backupRemoteDownloadOneDrive($file, array $target, $destinationPath) {
+function backupRemoteDownloadOneDrive($file, array $target, $destinationPath, ?string $scope = null) {
     $token = $target['settings']['access_token'] ?? '';
     if ($token === '') throw new RuntimeException('OneDrive access token is missing.');
-    $folder = backupRemoteOneDriveFolderPath($target);
+    $folder = backupRemoteOneDriveFolderPath($target, $scope);
     $remotePath = ($folder !== '' ? $folder . '/' : '') . basename($file);
-    $result = backupRemoteCurl(backupRemoteOneDriveItemUrl($remotePath) . '/content', [
+    backupRemoteReceive($destinationPath, backupRemoteOneDriveItemUrl($remotePath) . '/content', [
+        'onedrive_download' => true,
         'headers' => ['Authorization: Bearer ' . $token],
     ]);
-    if (file_put_contents($destinationPath, $result['body']) === false) {
-        throw new RuntimeException('Could not write downloaded backup.');
-    }
 }
 
 function backupRemoteDeleteOneDrive($file, array $target) {
@@ -1211,7 +1332,7 @@ function backupRemoteDeleteOneDrive($file, array $target) {
     ]);
 }
 
-function backupRemoteUploadSftp($filePath, array $target) {
+function backupRemoteSftpConnection(array $target, ?string $scope) {
     if (!function_exists('ssh2_connect')) {
         throw new RuntimeException('PHP ssh2 extension is required for SFTP/SCP uploads.');
     }
@@ -1224,13 +1345,18 @@ function backupRemoteUploadSftp($filePath, array $target) {
     if ($host === '' || $user === '' || $remoteDir === '') {
         throw new RuntimeException('SFTP host, username, and remote path are required.');
     }
-    $remoteDir .= '/' . backupSiteIdentifier();
+    $remoteDir .= '/' . ($scope ?? backupSiteIdentifier());
     $conn = @ssh2_connect($host, $port);
     if (!$conn) throw new RuntimeException('Could not connect to SFTP server.');
     if (!@ssh2_auth_password($conn, $user, $pass)) {
         throw new RuntimeException('SFTP authentication failed.');
     }
     $sftp = @ssh2_sftp($conn);
+    return [$conn, $sftp, $remoteDir];
+}
+
+function backupRemoteUploadSftp($filePath, array $target, ?string $scope = null) {
+    [$conn, $sftp, $remoteDir] = backupRemoteSftpConnection($target, $scope);
     if ($sftp) {
         @ssh2_sftp_mkdir($sftp, $remoteDir, 0755, true);
     }
@@ -1269,10 +1395,10 @@ function backupRemoteFtpConnect(array $target) {
     return $conn;
 }
 
-function backupRemoteFtpDir(array $target) {
+function backupRemoteFtpDir(array $target, ?string $scope = null) {
     $settings = $target['settings'];
     $base = rtrim(trim((string)($settings['remote_path'] ?? '')), '/');
-    $site = backupSiteIdentifier();
+    $site = $scope ?? backupSiteIdentifier();
     if ($base === '') return $site;
     if ($base === '/') return '/' . $site;
     return $base . '/' . $site;
@@ -1294,22 +1420,27 @@ function backupRemoteFtpEnsureDir($conn, $dir) {
     }
 }
 
-function backupRemoteFtpOpenDir(array $target, $create = false) {
+function backupRemoteFtpOpenDir(array $target, $create = false, ?string $scope = null) {
     $conn = backupRemoteFtpConnect($target);
-    $dir = backupRemoteFtpDir($target);
+    $dir = backupRemoteFtpDir($target, $scope);
     if ($create) {
         backupRemoteFtpEnsureDir($conn, $dir);
         return $conn;
     }
     if (!@ftp_chdir($conn, $dir)) {
+        // CWD failure alone could mean permission denied. Confirm absence in the parent.
+        $siblings = @ftp_nlist($conn, dirname($dir));
         @ftp_close($conn);
+        if (!is_array($siblings) || in_array(basename($dir),array_map('basename',$siblings),true)) {
+            throw new RuntimeException('FTP directory unavailable.');
+        }
         return null;
     }
     return $conn;
 }
 
-function backupRemoteUploadFtp($filePath, array $target) {
-    $conn = backupRemoteFtpOpenDir($target, true);
+function backupRemoteUploadFtp($filePath, array $target, ?string $scope = null) {
+    $conn = backupRemoteFtpOpenDir($target, true, $scope);
     $remoteFile = basename($filePath);
     if (!@ftp_put($conn, $remoteFile, $filePath, FTP_BINARY)) {
         @ftp_close($conn);
@@ -1318,17 +1449,21 @@ function backupRemoteUploadFtp($filePath, array $target) {
     @ftp_close($conn);
 }
 
-function backupRemoteListFtp(array $target) {
-    $conn = backupRemoteFtpOpenDir($target, false);
+function backupRemoteListFtp(array $target, ?string $scope = null) {
+    $conn = backupRemoteFtpOpenDir($target, false, $scope);
     if (!$conn) {
         return ['ok' => true, 'message' => 'No remote backups found.', 'files' => []];
     }
-    $names = @ftp_nlist($conn, '.') ?: [];
+    $names = @ftp_nlist($conn, '.');
+    if ($names === false) {
+        @ftp_close($conn);
+        throw new RuntimeException('FTP listing failed.');
+    }
     $files = [];
     foreach ($names as $name) {
         $base = basename($name);
-        if (!backupIsPoolFilename($base)) continue;
-        $parsed = backupParseFilename($base);
+        $parsed = backupRemoteParse($base, $scope);
+        if (!$parsed) continue;
         $mtime = @ftp_mdtm($conn, $base);
         $size = @ftp_size($conn, $base);
         $files[] = [
@@ -1343,14 +1478,23 @@ function backupRemoteListFtp(array $target) {
     return ['ok' => true, 'message' => count($files) . ' remote backup(s).', 'files' => $files];
 }
 
-function backupRemoteDownloadFtp($file, array $target, $destinationPath) {
-    $conn = backupRemoteFtpOpenDir($target, false);
+function backupRemoteDownloadFtp($file, array $target, $destinationPath, ?string $scope = null) {
+    $conn = backupRemoteFtpOpenDir($target, false, $scope);
     if (!$conn) throw new RuntimeException('FTP remote directory not found.');
-    if (!@ftp_get($conn, $destinationPath, basename($file), FTP_BINARY)) {
+    $stream = @fopen($destinationPath,'wb');
+    try {
+        editorialCheck((bool)$stream);
+        $limit = nibblyRestoreMaxBytes();
+        $status = @ftp_nb_fget($conn,$stream,basename($file),FTP_BINARY);
+        while ($status === FTP_MOREDATA) {
+            editorialCheck(ftell($stream) <= $limit);
+            $status = @ftp_nb_continue($conn);
+        }
+        editorialCheck($status === FTP_FINISHED && ftell($stream) <= $limit);
+    } finally {
         @ftp_close($conn);
-        throw new RuntimeException('FTP download failed.');
+        if ($stream) fclose($stream);
     }
-    @ftp_close($conn);
 }
 
 function backupRemoteDeleteFtp($file, array $target) {
@@ -1363,30 +1507,40 @@ function backupRemoteDeleteFtp($file, array $target) {
     @ftp_close($conn);
 }
 
-function backupRemoteUploadWebDav($filePath, array $target) {
+function backupRemoteDavLocation(array $target, ?string $folder) {
     $settings = $target['settings'];
     $baseUrl = rtrim($settings['url'] ?? '', '/');
     if ($baseUrl === '') throw new RuntimeException('WebDAV URL is missing.');
-    $baseUrl .= '/' . rawurlencode(backupSiteIdentifier());
-    $headers = ['Content-Type: application/zip'];
+    $baseUrl .= '/' . implode('/',array_map('rawurlencode',explode('/', $folder ?? backupSiteIdentifier())));
+    $headers = [];
     if (!empty($settings['bearer_token'])) {
         $headers[] = 'Authorization: Bearer ' . $settings['bearer_token'];
     } elseif (!empty($settings['username']) || !empty($settings['password'])) {
         $headers[] = 'Authorization: Basic ' . base64_encode(($settings['username'] ?? '') . ':' . ($settings['password'] ?? ''));
     }
-    backupRemoteCurl($baseUrl . '/' . rawurlencode(basename($filePath)), [
-        'method' => 'PUT',
-        'headers' => $headers,
-        'body' => file_get_contents($filePath),
+    return [$baseUrl, $headers];
+}
+
+function backupRemoteUploadWebDav($filePath, array $target, ?string $folder = null) {
+    [$baseUrl, $headers] = backupRemoteDavLocation($target, $folder);
+    $headers[] = 'Content-Type: application/zip';
+    backupRemoteSendFile($filePath, $baseUrl . '/' . rawurlencode(basename($filePath)), [
+        'method'=>'PUT', 'headers'=>$headers,
     ]);
 }
 
-function backupRemoteUploadS3($filePath, array $target) {
+function backupRemoteUploadS3($filePath, array $target, ?string $scope = null) {
+    [$url, $options] = backupS3Request($target, $scope, basename($filePath), $filePath);
+    $options['headers'][] = 'Content-Type: application/zip';
+    backupRemoteSendFile($filePath, $url, $options);
+}
+
+function backupS3Request(array $target, ?string $scope, string $file, ?string $filePath = null, string $cursor = ''): array {
     $settings = $target['settings'];
     $accessKey = $settings['access_key'] ?? '';
     $secretKey = $settings['secret_key'] ?? '';
     $bucket = $settings['bucket'] ?? '';
-    $region = $settings['region'] ?? 'us-east-1';
+    $region = trim($settings['region'] ?? '') ?: 'us-east-1';
     $endpoint = rtrim($settings['endpoint'] ?? '', '/');
     $prefix = trim($settings['prefix'] ?? '', '/');
     if ($accessKey === '' || $secretKey === '' || $bucket === '') {
@@ -1394,11 +1548,23 @@ function backupRemoteUploadS3($filePath, array $target) {
     }
     if ($endpoint === '') $endpoint = 'https://s3.' . $region . '.amazonaws.com';
     $pathStyle = !empty($settings['path_style']);
-    $sitePrefix = ($prefix !== '' ? $prefix . '/' : '') . backupSiteIdentifier();
-    $key = $sitePrefix . '/' . basename($filePath);
+    $sitePrefix = ($prefix !== '' ? $prefix . '/' : '') . ($scope ?? backupSiteIdentifier());
+    $method = $filePath === null ? 'GET' : 'PUT';
+    $query = [];
+    if ($file === '') {
+        $query = ['delimiter'=>'/', 'list-type'=>'2', 'prefix'=>$sitePrefix . '/'];
+        if ($cursor !== '') $query['continuation-token'] = $cursor;
+        ksort($query);
+    }
+    $canonicalQuery = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $key = $file === '' ? '' : $sitePrefix . '/' . $file;
     $host = parse_url($endpoint, PHP_URL_HOST);
     if (!$host) throw new RuntimeException('Invalid S3 endpoint.');
     $scheme = parse_url($endpoint, PHP_URL_SCHEME) ?: 'https';
+    $port = parse_url($endpoint, PHP_URL_PORT);
+    if ($port !== null && $port !== ($scheme === 'https' ? 443 : 80)) {
+        $host .= ':' . $port;
+    }
     $basePath = rtrim(parse_url($endpoint, PHP_URL_PATH) ?: '', '/');
     if ($pathStyle) {
         $uri = $basePath . '/' . rawurlencode($bucket) . '/' . str_replace('%2F', '/', rawurlencode($key));
@@ -1409,8 +1575,8 @@ function backupRemoteUploadS3($filePath, array $target) {
         $host = $bucket . '.' . $host;
     }
 
-    $body = file_get_contents($filePath);
-    $payloadHash = hash('sha256', $body);
+    if ($canonicalQuery !== '') $url .= '?' . $canonicalQuery;
+    $payloadHash = $filePath === null ? hash('sha256', '') : hash_file('sha256', $filePath);
     $now = gmdate('Ymd\THis\Z');
     $date = substr($now, 0, 8);
     $scope = "$date/$region/s3/aws4_request";
@@ -1423,7 +1589,7 @@ function backupRemoteUploadS3($filePath, array $target) {
     $canonicalHeaders = '';
     foreach ($headers as $k => $v) $canonicalHeaders .= strtolower($k) . ':' . trim($v) . "\n";
     $signedHeaders = implode(';', array_keys($headers));
-    $canonicalRequest = "PUT\n$uri\n\n$canonicalHeaders\n$signedHeaders\n$payloadHash";
+    $canonicalRequest = "$method\n$uri\n$canonicalQuery\n$canonicalHeaders\n$signedHeaders\n$payloadHash";
     $stringToSign = "AWS4-HMAC-SHA256\n$now\n$scope\n" . hash('sha256', $canonicalRequest);
     $kDate = hash_hmac('sha256', $date, 'AWS4' . $secretKey, true);
     $kRegion = hash_hmac('sha256', $region, $kDate, true);
@@ -1432,22 +1598,16 @@ function backupRemoteUploadS3($filePath, array $target) {
     $signature = hash_hmac('sha256', $stringToSign, $kSigning);
     $auth = "AWS4-HMAC-SHA256 Credential=$accessKey/$scope, SignedHeaders=$signedHeaders, Signature=$signature";
 
-    backupRemoteCurl($url, [
-        'method' => 'PUT',
-        'headers' => [
-            'Host: ' . $host,
-            'Authorization: ' . $auth,
-            'x-amz-content-sha256: ' . $payloadHash,
-            'x-amz-date: ' . $now,
-            'Content-Type: application/zip',
-        ],
-        'body' => $body,
-    ]);
+    return [$url, ['method'=>$method, 'headers'=>[
+        'Host: ' . $host, 'Authorization: ' . $auth,
+        'x-amz-content-sha256: ' . $payloadHash, 'x-amz-date: ' . $now,
+    ]], $sitePrefix . '/'];
 }
 
-function backupUploadRemoteTargets($file, $targetId = null) {
+function backupUploadRemoteTargets($file, $targetId = null, array $prunedFiles = [], bool $automatic = false) {
     $config = backupConfig();
-    $path = BACKUP_PATH . $file;
+    $path = backupPoolPath($file);
+    if (!$path || !backupIsPoolFilename($file)) $path = '';
     $targets = array_filter($config['remote_targets'], function($target) use ($targetId) {
         if ($targetId !== null && $target['id'] !== $targetId) return false;
         return $targetId !== null || !empty($target['enabled']);
@@ -1462,23 +1622,35 @@ function backupUploadRemoteTargets($file, $targetId = null) {
         ]];
     }
     $results = [];
-    foreach ($targets as $target) {
+    $byId = array_column($targets,null,'id');
+    $order = array_keys($byId);
+    if ($automatic) $order = backupDeliveryOrder($config['delivery'],$order);
+    if (!$order) return [];
+    foreach ($order as $id) {
+        if (!isset($byId[$id]) || count($targets) !== count($byId)) {
+            $results[] = ['id'=>$id,'name'=>$id,'type'=>'unknown','ok'=>false,'message'=>'Unavailable destination.'];
+            continue;
+        }
+        $target = $byId[$id];
         try {
+            editorialCheck($path !== '');
             backupRemoteRefreshTarget($target);
             $result = backupRemoteUpload($path, $target);
             if (!empty($result['ok'])) {
                 try {
-                    $pruned = backupPruneRemoteTarget($target);
+                    $pruned = backupPruneRemoteTarget($target, $prunedFiles);
                     if ($pruned > 0) {
                         $result['message'] .= " Pruned {$pruned} remote backup(s).";
                     }
                 } catch (Throwable $e) {
-                    $result['message'] .= " Remote pruning skipped: " . $e->getMessage();
+                    $result['message'] .= " Remote pruning skipped.";
                 }
             }
         } catch (Throwable $e) {
             $result = ['ok' => false, 'message' => $e->getMessage()];
         }
+        // Provider error bodies may include credentials or internal paths.
+        if (!$result['ok']) $result['message'] = t('backup.remote_failed');
         $target['last_upload'] = date('c');
         $target['last_status'] = $result['ok'] ? 'success' : 'error';
         $target['last_message'] = $result['message'];
@@ -1496,22 +1668,31 @@ function backupUploadRemoteTargets($file, $targetId = null) {
                 break;
             }
         }
+        if ($automatic && $config['delivery']['mode'] === 'fallback' && $result['ok']) break;
     }
     backupSaveConfig(['remote_targets' => $config['remote_targets']]);
     return $results;
 }
 
-function backupPruneRemoteTarget(array $target) {
+/** Absence from a local scan is not evidence that a remote object may be deleted. */
+function backupRemotePruneCandidates(array $local, array $remote, array $pruned): array {
+    $present = array_column($local, 'file');
+    if (!$present || !$pruned) return [];
+    $result = [];
+    foreach (array_intersect(array_column($remote, 'file'), $pruned) as $name) {
+        $parsed = backupParseFilename($name);
+        if ($parsed && $parsed['site'] === backupSiteIdentifier() && $parsed['tier'] !== 'manual'
+            && !in_array($name, $present, true)) $result[] = $name;
+    }
+    return $result;
+}
+
+function backupPruneRemoteTarget(array $target, array $pruned = []) {
+    if (!$pruned || !in_array($target['type'],['dropbox','google_drive','onedrive','ftp'],true)) return 0;
     $listed = backupRemoteList($target);
     if (empty($listed['ok'])) return 0;
-    $localFiles = [];
-    foreach (backupListAll() as $backup) {
-        $localFiles[$backup['file']] = true;
-    }
     $deleted = 0;
-    foreach ($listed['files'] as $remoteFile) {
-        $file = $remoteFile['file'] ?? '';
-        if ($file === '' || isset($localFiles[$file])) continue;
+    foreach (backupRemotePruneCandidates(backupListAll(), $listed['files'], $pruned) as $file) {
         $result = backupRemoteDelete($file, $target);
         if (!empty($result['ok'])) $deleted++;
     }
@@ -1531,8 +1712,7 @@ function backupSaveRemoteTarget(array $target) {
     foreach ($config['remote_targets'] as $idx => $existing) {
         if ($existing['id'] === $target['id']) {
             $config['remote_targets'][$idx] = $target;
-            backupSaveConfig(['remote_targets' => $config['remote_targets']]);
-            return true;
+            return backupSaveConfig(['remote_targets' => $config['remote_targets']]);
         }
     }
     return false;
@@ -1609,6 +1789,11 @@ function backupRestoreDisposition(string $entry, NibblyProjectFiles $policy): st
         $allowed = $policy->isProjectPath($entry) ? $policy->allowsPhp($entry) : backupRestorePhpEntryAllowed($entry);
         if (!$allowed) return 'reject-php';
     }
+    // Only the bundled Draw Things bridge needs these file types during full recovery.
+    if (in_array($entry, [
+        'includes/ai/drawthings/bridge.py', 'includes/ai/drawthings/bridge_pb2.py',
+        'includes/ai/drawthings/bridge.proto', 'includes/ai/drawthings/root_ca.crt',
+    ], true)) return 'restore';
     if ($ext !== '' && !in_array($ext, backupRestoreAllowedExtensions(), true)) return 'skip-type';
     return 'restore';
 }
@@ -1661,7 +1846,7 @@ function backupRestoreContentEntryAllowed(string $entry): bool {
  * Build a fresh full-site ZIP and write it to BACKUP_PATH.
  * Returns ['ok' => bool, 'file' => ..., 'size' => ..., 'message' => ...].
  */
-function backupCreate($tier = null, $now = null) {
+function backupCreate($tier = null, $now = null, ?array $checked = null) {
     if (!class_exists('ZipArchive')) {
         return ['ok' => false, 'message' => 'PHP ZIP extension not available.'];
     }
@@ -1697,6 +1882,8 @@ function backupCreate($tier = null, $now = null) {
     }
 
     @set_time_limit(300);
+    $destination = $zipPath;
+    if ($checked !== null) $zipPath = BACKUP_PATH . '.restore-' . bin2hex(random_bytes(12)) . '.zip';
 
     $zip = new ZipArchive();
     $opened = $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
@@ -1750,6 +1937,18 @@ function backupCreate($tier = null, $now = null) {
         return ['ok' => false, 'message' => 'ZIP file was not written to disk.'];
     }
 
+    if ($checked !== null) {
+        try {
+            backupVerifyPayload($zipPath, $checked['files'], NibblyProjectFiles::REPORT);
+            backupCheckRevision(backupFullSnapshot(), backupRevision($checked));
+            editorialCheck(rename($zipPath, $destination));
+            $zipPath = $destination;
+        } catch (Throwable $error) {
+            @unlink($zipPath);
+            return ['ok'=>false, 'message'=>$error->getMessage()];
+        }
+    }
+
     return [
         'ok'   => true,
         'file' => $filename,
@@ -1768,9 +1967,11 @@ function backupCreate($tier = null, $now = null) {
  *   3. If total size still exceeds storage_limit_mb, delete oldest
  *      backups (excluding manual) until under budget.
  */
-function backupPrune() {
-    $config = backupConfig();
-    $all = backupListAll();
+function backupPrune(string $profile = 'full') {
+    editorialCheck(in_array($profile,['editorial','full'],true));
+    $dir = BACKUP_PATH . ($profile === 'editorial' ? 'editorial/' : '');
+    $config = $profile === 'editorial' ? editorialConfig() : backupConfig();
+    $all = $profile === 'editorial' ? editorialList() : backupListAll();
     $deleted = [];
 
     // Tier-based pruning.
@@ -1783,7 +1984,7 @@ function backupPrune() {
         if (count($list) <= $keep) continue;
         // $list is newest-first (backupListAll sorts that way)
         foreach (array_slice($list, $keep) as $old) {
-            $path = BACKUP_PATH . $old['file'];
+            $path = $dir . $old['file'];
             if (@unlink($path)) {
                 $deleted[] = $old['file'];
             }
@@ -1793,7 +1994,7 @@ function backupPrune() {
     // Storage budget enforcement (re-list since tier prune ran).
     $budgetBytes = (int)$config['storage_limit_mb'] * 1024 * 1024;
     if ($budgetBytes > 0) {
-        $remaining = backupListAll();
+        $remaining = $profile === 'editorial' ? editorialList() : backupListAll();
         // Sort oldest first for eviction; protect manual backups.
         $evictable = array_filter($remaining, fn($b) => $b['tier'] !== 'manual');
         usort($evictable, fn($a, $b) => $a['mtime'] - $b['mtime']);
@@ -1801,7 +2002,7 @@ function backupPrune() {
         foreach ($remaining as $b) $total += $b['size'];
         foreach ($evictable as $b) {
             if ($total <= $budgetBytes) break;
-            $path = BACKUP_PATH . $b['file'];
+            $path = $dir . $b['file'];
             if (@unlink($path)) {
                 $deleted[] = $b['file'];
                 $total -= $b['size'];
@@ -1820,18 +2021,19 @@ function backupRun($now = null, $tier = null, $uploadRemote = true) {
     $now = $now ?: time();
     $created = backupCreate($tier, $now);
     $deleted = $created['ok'] ? backupPrune() : [];
-    $remoteResults = ($created['ok'] && $uploadRemote) ? backupUploadRemoteTargets($created['file']) : [];
+    $remoteResults = ($created['ok'] && $uploadRemote) ? backupUploadRemoteTargets($created['file'], null, $deleted, true) : [];
     $remoteErrors = array_filter($remoteResults, fn($result) => empty($result['ok']));
+    $recovered = backupConfig()['delivery']['mode'] === 'fallback' && !empty($remoteResults[1]['ok']);
 
     backupSaveConfig([
         'last_run'     => date('c', $now),
-        'last_status'  => ($created['ok'] && empty($remoteErrors)) ? ($created['warnings'] ? 'warning' : 'success') : 'error',
+        'last_status'  => ($created['ok'] && (!$remoteErrors || $recovered)) ? ($created['warnings'] || $recovered ? 'warning' : 'success') : 'error',
         'last_message' => $created['ok']
-            ? "Created {$created['file']} (" . number_format($created['size'] / 1024 / 1024, 1) . " MB), pruned " . count($deleted) . ", uploaded " . (count($remoteResults) - count($remoteErrors)) . "/" . count($remoteResults) . " remote target(s)." . ($created['warnings'] ? "\n" . implode("\n", $created['warnings']) : '')
+            ? "Created {$created['file']} (" . number_format($created['size'] / 1024 / 1024, 1) . " MB), pruned " . count($deleted) . ", uploaded " . (count($remoteResults) - count($remoteErrors)) . "/" . count($remoteResults) . " remote target(s)." . ($recovered ? ' Reserve: ' . $remoteResults[1]['name'] . '.' : '') . ($created['warnings'] ? "\n" . implode("\n", $created['warnings']) : '')
             : ($created['message'] ?? 'Unknown error'),
     ]);
 
-    return ['created' => $created, 'deleted' => $deleted, 'remote' => $remoteResults];
+    return ['created'=>$created, 'deleted'=>$deleted, 'remote'=>$remoteResults, 'delivery_ok'=>!$remoteErrors || $recovered];
 }
 
 /** Quick status snapshot — used by both the dashboard and `cli/backup.php --action=status`. */
@@ -1855,6 +2057,7 @@ function backupStatus() {
         'total_bytes'      => $totalBytes,
         'newest'           => $list[0]['mtime'] ?? null,
         'oldest'           => $oldest,
+        'delivery'         => $config['delivery'],
         'remote_providers' => backupRemoteProviders(),
         'remote_targets'   => backupRemotePublicTargets($config['remote_targets']),
     ];

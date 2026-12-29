@@ -68,6 +68,37 @@ the site's explicit detail rules when merging updated core rewrite rules.
   subdirectory hosting works based on a root installation test; verify rewrite
   targets, cookies, assets and redirects under the actual deployment prefix.
 
+## Hosting upload limits
+
+For production and staging, we recommend allowing browser uploads of **at least
+256 MB per file**. Choose higher limits if you regularly upload larger backup ZIPs.
+Keep existing higher limits when upgrading.
+
+Set the following values in the domain's PHP settings or, where supported by
+the host, in `.user.ini` for PHP-FPM.
+
+```ini
+upload_max_filesize = 256M
+post_max_size = 272M
+```
+
+`upload_max_filesize` applies to one file. `post_max_size` covers the entire
+request, including form data. Increase both together, keeping the POST limit
+above the file limit. The web server and every proxy in front of it should
+accept at least the same request size as `post_max_size`.
+
+After setup or a hosting change, check the effective PHP values in **System
+status**. To verify the whole upload path, select a trusted backup ZIP of the
+intended size on the **Backup** screen and cancel after the preview or mode
+selection appears. If the server returns HTTP 413, check the web server and
+proxy limits as well as PHP.
+
+Nibbly applies separate limits for media types and for restoring archives.
+If a backup exceeds the host's browser upload limit, transfer the ZIP by SFTP
+under its original filename to `backups/` for full backups or `backups/editorial/`
+for editorial backups. Select it under **Stored Backups**. The restore limits
+still apply.
+
 ## Hosting proxies and internal folders
 
 `.htaccess` protects `content/`, `backups/`, `cli/`, `tests/` and the media

@@ -25,7 +25,7 @@ function nibblySvgIsSafeHref(string $value): bool {
  * (inline DTD/entities — XXE and entity-expansion risk); the caller then
  * discards the upload.
  */
-function nibblySanitizeSvgFile(string $path): bool {
+function nibblySanitizeSvgFile(string $path, bool $checkOnly = false): bool {
     if (!class_exists('DOMDocument')) return false; // cannot sanitise → refuse the upload
     $raw = @file_get_contents($path);
     if ($raw === false || trim($raw) === '') return false;
@@ -40,6 +40,15 @@ function nibblySanitizeSvgFile(string $path): bool {
     if (!$loaded || !$document->documentElement
         || strtolower($document->documentElement->localName) !== 'svg') {
         return false;
+    }
+
+    if ($checkOnly) {
+        // Ignore formatting whitespace around a stylesheet (e.g. the shipped favicon).
+        foreach ($document->getElementsByTagName('style') as $style) {
+            if ($style->childElementCount) return false;
+            $style->textContent = trim($style->textContent);
+        }
+        $original = $document->saveXML();
     }
 
     // Elements that run code or embed foreign/remote content have no place in a static image.
@@ -146,5 +155,6 @@ function nibblySanitizeSvgFile(string $path): bool {
 
     $output = $document->saveXML();
     if ($output === false) return false;
+    if ($checkOnly) return $original === $output;
     return @file_put_contents($path, $output) !== false;
 }

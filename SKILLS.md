@@ -2,6 +2,9 @@
 
 Machine-readable instructions for common tasks. Each skill describes what to do, which files to touch, and how to verify the result.
 
+For local development, demos and test copies, follow [Local Dev Login](AI-AGENT-GUIDE.md#local-dev-login).
+Keep `admin` / `dev` available independently of the strong password generated during setup.
+
 **What Nibbly does:** Nibbly turns any HTML or PHP page into an editable website — no database required. You take an existing page (hand-crafted, designed in Figma, or vibe-coded with AI), replace hardcoded text, images, and links with PHP helper functions (`editableText()`, `editableImage()`, `editableLink()`), and get a fully functional CMS with inline editing. The helpers inject `data-*` attributes that the inline editor JavaScript discovers. Admins click to edit directly on the page. Content is stored as JSON files. Visitors see clean HTML. See `AI-AGENT-GUIDE.md` → "How Inline Editing Works" for the full attribute reference.
 
 **Existing-site rule:** When converting an existing website, preserve the visual system first and only add editability around it. Keep the original CSS, JS, assets, fonts, class names, markup hierarchy, animation hooks, dimensions, spacing, colors, and responsive behavior unless the user explicitly requests a redesign. A visually different converted site is a migration bug, even when all fields are technically editable.

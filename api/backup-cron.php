@@ -39,7 +39,7 @@ if ($expectedToken === '' || $submittedToken === '' || !hash_equals($expectedTok
     webCronResponse(false, 'Invalid web cron token.', null, 403);
 }
 
-if (empty($config['enabled'])) {
+if (empty($config['enabled']) && !editorialConfig()['enabled']) {
     webCronResponse(true, 'Backups are disabled in settings.', ['status' => backupStatus()]);
 }
 
@@ -49,7 +49,7 @@ if (($config['cron_mode'] ?? 'server') !== 'web') {
 
 try {
     $result = backupWithLock(function() {
-        return backupRun(time(), null, true);
+        return backupScheduledRun(time());
     });
 } catch (BackupLockException $e) {
     webCronResponse(false, $e->getMessage(), null, 423);
@@ -58,10 +58,11 @@ try {
 }
 
 $created = $result['created'] ?? [];
-$ok = !empty($created['ok']);
+$ok = ($created['ok'] ?? true) && ($result['delivery_ok'] ?? true) && ($result['editorial']['ok'] ?? true);
 $message = $ok
     ? 'Backup run complete.'
-    : ($created['message'] ?? 'Backup failed.');
+    : (!($result['delivery_ok'] ?? true) ? t('backup.remote_failed')
+        : ($created['message'] ?? $result['editorial']['message'] ?? 'Backup failed.'));
 
 webCronResponse($ok, $message, [
     'result' => $result,
