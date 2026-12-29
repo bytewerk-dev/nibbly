@@ -239,9 +239,18 @@ const assert = require('node:assert/strict');
         await page.evaluate(() => aiDiscoverLocal());
         assert(await page.evaluate(() => aiMask.masked()), 'keep mask on disconnect');
         await id('aiImagePrompt').fill('Replace the selected object with a vase.');
+        // A style sample uses one reference slot but must never become the canvas or change the mask.
+        await page.evaluate(() => aiStyles.load([{
+            id: 'ink', name: 'Ink', instructions: 'Ink outlines', references: ['/assets/images/sample-style.webp'],
+            trim: true, webp: true, transparent: true
+        }]));
+        await page.locator('#aiStyleChoices [data-style-id="ink"]').click();
+        assert(await page.evaluate(() => aiMask.masked()));
+        assert.match(await id('aiImageReferenceName').textContent(), /3.*4/);
         await id('aiGenerateImageButton').click();
         await page.waitForFunction(() => !aiImageBusy);
         assert(submitted.includes('name="model"\r\n\r\n' + mini));
+        assert(submitted.includes('name="imageStyle"\r\n\r\nink'));
         assert(submitted.includes('name="imageMask"; filename="mask.png"'));
         assert(submitted.includes('name="requireGrpc"\r\n\r\n1'));
         assert(submitted.includes('name="referenceOrder"\r\n\r\nmf'));
@@ -250,7 +259,7 @@ const assert = require('node:assert/strict');
         await id('aiImageReferenceClear').click();
         assert(await id('aiMaskPanel').isHidden());
         assert.deepEqual(errors, []);
-        console.log('PASS local discovery, profile activation, Draw Things model switches, masks and references');
+        console.log('PASS local discovery, profile activation, Draw Things model switches, masks, styles and references');
     } finally {
         await browser.close();
     }
