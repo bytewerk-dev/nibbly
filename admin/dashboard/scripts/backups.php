@@ -3,6 +3,19 @@
     // SITE BACKUP
     // ============================================================
 
+    function restoreUploadHelp() {
+        return t('backup.restore_upload_help', { list: t('settings.backup_list_title') });
+    }
+
+    async function readRestoreResponse(response, uploaded) {
+        if (uploaded && response.status === 413) throw new Error(restoreUploadHelp());
+        try {
+            return await response.json();
+        } catch {
+            throw new Error(t('backup.restore_response_error', { status: response.status }));
+        }
+    }
+
     function showRestoreResult(message, result) {
         var warnings = result.warnings || [];
         var archiveNotes = result.archiveNotes || [];
@@ -92,6 +105,7 @@
     (function() {
         var fileInput = document.getElementById('restoreFileInput');
         var selectBtn = document.getElementById('restoreSelectBtn');
+        var limitHint = document.getElementById('restoreLimitHint');
         var filenameEl = document.getElementById('restoreFilename');
         var modeSelector = document.getElementById('restoreModeSelector');
         var actionsEl = document.getElementById('restoreActions');
@@ -105,12 +119,18 @@
 
         fileInput.addEventListener('change', function() {
             var file = fileInput.files[0];
+            var limit = Number(fileInput.dataset.uploadLimit);
+            var tooLarge = file && file.size > limit;
+            limitHint.hidden = !tooLarge;
+            limitHint.textContent = tooLarge
+                ? t('media.server_limit', { max: limit / 1048576 }) + '. ' + restoreUploadHelp()
+                : '';
             if (file) {
                 filenameEl.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)';
                 filenameEl.style.display = '';
                 selectBtn.querySelector('span').textContent = t('settings.restore_change_file');
-                modeSelector.style.display = '';
-                actionsEl.style.display = '';
+                modeSelector.style.display = tooLarge ? 'none' : '';
+                actionsEl.style.display = tooLarge ? 'none' : '';
             } else {
                 filenameEl.style.display = 'none';
                 selectBtn.querySelector('span').textContent = t('settings.restore_select_file');
@@ -140,7 +160,7 @@
                     formData.append('backup_zip', file);
 
                     var response = await fetch('api.php', { method: 'POST', body: formData });
-                    var result = await response.json();
+                    var result = await readRestoreResponse(response, true);
 
                     if (result.success) {
                         var toastKey = mode === 'full' ? 'toast.restore_success_full' : 'toast.restore_success_content';
@@ -914,7 +934,7 @@
                             fd.append('restore_mode', mode);
                             fd.append('pool_file', file);
                             var res = await fetch('api.php', { method: 'POST', body: fd });
-                            var json = await res.json();
+                            var json = await readRestoreResponse(res, false);
                             if (json.success) {
                                 var toastKey = mode === 'full' ? 'toast.restore_success_full' : 'toast.restore_success_content';
                                 showRestoreResult(t(toastKey, { extracted: json.data.extracted }), json.data);

@@ -3039,13 +3039,16 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                 </div>
                 <div class="backup-site-card__action backup-site-card__action--restore">
                     <div class="restore-upload-area" id="restoreUploadArea">
-                        <input type="file" id="restoreFileInput" accept=".zip" style="display: none;">
+                        <?php require_once __DIR__ . '/../includes/media-web-version.php'; ?>
+                        <input type="file" id="restoreFileInput" data-upload-limit="<?php echo nibblyUploadServerLimit(); ?>" accept=".zip" style="display: none;">
                         <button type="button" class="btn btn-secondary" id="restoreSelectBtn">
                             <?php echo nbIcon('upload', 16); ?>
                             <span><?php echo t('settings.restore_select_file'); ?></span>
                         </button>
                         <span class="restore-filename" id="restoreFilename" style="display: none;"></span>
                     </div>
+
+                    <p class="restore-filename" id="restoreLimitHint" role="status" hidden></p>
 
                     <div class="restore-mode-block" id="restoreModeSelector" style="display: none;">
                         <p class="restore-mode-heading"><?php echo t('settings.restore_mode_prompt'); ?></p>

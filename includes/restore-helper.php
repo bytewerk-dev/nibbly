@@ -3,6 +3,13 @@
 
 require_once __DIR__ . '/project-files.php';
 
+/** Ceiling for both the ZIP and the total size of files selected for restoration. */
+function nibblyRestoreMaxBytes(): int {
+    $mib = defined('NIBBLY_RESTORE_MAX_MIB') ? NIBBLY_RESTORE_MAX_MIB : 2048;
+    if (!is_int($mib) || $mib < 1) throw new RuntimeException('NIBBLY_RESTORE_MAX_MIB must be a positive integer.');
+    return (int)min(PHP_INT_MAX, $mib * 1048576);
+}
+
 function nibblyRestoreTarget(string $root, string $entry): string {
     if (!NibblyProjectFiles::validPath($entry)) throw new RuntimeException('Unsafe restore path.');
     $target = $root;
@@ -21,6 +28,7 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
     $keepRecovery = false;
     $createdDirs = [];
     try {
+        $maxBytes = nibblyRestoreMaxBytes();
         $totalSize = 0;
         foreach ($entries as $entry) {
             $target = nibblyRestoreTarget($root, $entry);
@@ -29,7 +37,7 @@ function nibblyRestoreFiles(ZipArchive $zip, array $entries, string $root, bool 
             $stat = $zip->statName($entry);
             if (!$stat) throw new RuntimeException('Missing archive entry: ' . $entry);
             $totalSize += (int)$stat['size'];
-            if ($totalSize > 2 * 1024 * 1024 * 1024) throw new RuntimeException('Expanded backup exceeds 2 GB.');
+            if ($totalSize > $maxBytes) throw new RuntimeException(sprintf('Expanded backup exceeds the restore limit of %d MiB.', intdiv($maxBytes, 1048576)));
             $new = $stage . '/new-' . count($operations);
             $input = $zip->getStream($entry);
             $output = fopen($new, 'wb');

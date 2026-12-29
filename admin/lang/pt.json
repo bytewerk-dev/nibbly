@@ -693,6 +693,8 @@
     "settings.restore_full_desc": "Substitui tudo — arquivos do CMS, conteúdo, imagens e configuração. Um backup do estado atual é criado automaticamente antes da restauração.",
     "settings.restore_content": "Somente Conteúdo",
     "settings.restore_content_desc": "Substitui apenas seu conteúdo, imagens, fontes e templates de páginas. Os arquivos principais do CMS e as credenciais de administrador permanecem inalterados.",
+    "backup.restore_upload_help": "O ZIP excede o limite de carregamento do servidor. Transfira-o por SFTP para backups/ com o nome original e selecione-o em «{list}».",
+    "backup.restore_response_error": "O servidor devolveu uma resposta de restauro inválida (HTTP {status}). Consulte o registo do servidor.",
     "settings.restore_select_file": "Selecionar arquivo ZIP",
     "settings.restore_change_file": "Alterar arquivo",
     "settings.restore_btn": "Restaurar",

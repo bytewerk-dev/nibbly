@@ -175,10 +175,12 @@ switch ($action) {
         }
         require_once NIBBLY_ADMIN_DIR . '/../includes/backup-helper.php';
 
+        require_once NIBBLY_ADMIN_DIR . '/../includes/restore-helper.php';
+
         // Source can be either an uploaded ZIP for off-server restore
         // or a pool file (the dashboard list
         // lets the admin restore an existing backup without uploading
-        // it first). Normalise both to $uploadedFile + $maxSize.
+        // it first). Both use the same archive checks.
         $poolFile = $_POST['pool_file'] ?? '';
         if ($poolFile !== '') {
             if (!backupIsPoolFilename($poolFile)) {
@@ -209,9 +211,9 @@ switch ($action) {
         if (!in_array($mode, ['full', 'content'])) {
             jsonResponse(false, null, 'Invalid restore mode.');
         }
-        $maxSize = 500 * 1024 * 1024; // 500 MB
+        $maxSize = nibblyRestoreMaxBytes();
         if (filesize($uploadedFile) > $maxSize) {
-            jsonResponse(false, null, 'File too large (max 500 MB).');
+            jsonResponse(false, null, sprintf('Backup exceeds the restore limit of %d MiB.', intdiv($maxSize, 1048576)));
         }
 
         // Open and validate ZIP
@@ -259,7 +261,6 @@ switch ($action) {
         }
 
         $siteRoot = realpath(NIBBLY_ADMIN_DIR . '/..');
-        require_once NIBBLY_ADMIN_DIR . '/../includes/restore-helper.php';
         $selected = [];
         $directories = [];
         $skipped = 0;

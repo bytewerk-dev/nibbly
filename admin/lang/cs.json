@@ -693,6 +693,8 @@
     "settings.restore_full_desc": "Nahradí vše — soubory CMS, obsah, obrázky a konfiguraci. Záloha aktuálního stavu se vytvoří automaticky před obnovením.",
     "settings.restore_content": "Pouze obsah",
     "settings.restore_content_desc": "Nahradí pouze obsah, obrázky, fonty a šablony stránek. Základní soubory CMS a přihlašovací údaje zůstanou beze změny.",
+    "backup.restore_upload_help": "ZIP překračuje limit serveru pro nahrávání. Přeneste jej přes SFTP pod původním názvem do složky backups/ a vyberte jej v části „{list}“.",
+    "backup.restore_response_error": "Server vrátil neplatnou odpověď na požadavek o obnovení (HTTP {status}). Zkontrolujte protokol serveru.",
     "settings.restore_select_file": "Vyber ZIP soubor",
     "settings.restore_change_file": "Změnit soubor",
     "settings.restore_btn": "Obnovit",

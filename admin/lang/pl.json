@@ -693,6 +693,8 @@
     "settings.restore_full_desc": "Zastępuje wszystko — pliki CMS, treść, obrazy i konfigurację. Backup obecnego stanu jest tworzony automatycznie przed przywróceniem.",
     "settings.restore_content": "Tylko treść",
     "settings.restore_content_desc": "Zastępuje tylko treść, obrazy, czcionki i szablony stron. Pliki rdzenia CMS i dane logowania pozostają bez zmian.",
+    "backup.restore_upload_help": "Plik ZIP przekracza limit przesyłania na serwer. Prześlij go przez SFTP pod oryginalną nazwą do katalogu backups/ i wybierz w sekcji „{list}”.",
+    "backup.restore_response_error": "Serwer zwrócił nieprawidłową odpowiedź na żądanie przywrócenia (HTTP {status}). Sprawdź dziennik serwera.",
     "settings.restore_select_file": "Wybierz plik ZIP",
     "settings.restore_change_file": "Zmień plik",
     "settings.restore_btn": "Przywróć",

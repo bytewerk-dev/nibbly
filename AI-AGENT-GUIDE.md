@@ -2412,6 +2412,8 @@ The default count policy keeps the newest `MAX_BACKUPS` unprotected versions per
 
 Backup tab → "Create backup" downloads a complete site ZIP and also adds it to the server-side pool tagged `manual`. Manual backups are never auto-evicted by retention or storage limits, so they're the right choice for "snapshot before a risky change."
 
+Large backups can be restored as a single ZIP. Transfer the original pool filename by SFTP to the protected `backups/` directory on the target, then select it under **Stored Backups**. For direct browser uploads, configure PHP’s `upload_max_filesize`, a larger `post_max_size` and any proxy or web server request limit. `NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size and the maximum total size of selected files after expansion. Both default to 2048 MiB.
+
 ### 3. Automated scheduled backups (cron-driven)
 
 The dashboard's "Automated backups" card is the operator surface for `cli/backup.php`. The CLI runner is meant to live in a system cron job; the dashboard reflects what cron has produced and lets you tune the policy.
