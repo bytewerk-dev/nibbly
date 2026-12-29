@@ -65,7 +65,7 @@ $aiDashboardVisible = $aiFeaturesEnabled;
 $_aiDashboardPublicSettings = $aiFeaturesEnabled && function_exists('nibblyAiLoadSettings') ? nibblyAiLoadSettings(true) : [];
 $_aiDashboardCopilotAvailable = $aiFeaturesEnabled
     && !empty($_aiDashboardPublicSettings['enabled'])
-    && !empty($_aiDashboardPublicSettings['hasApiKey'])
+    && !empty($_aiDashboardPublicSettings['providerConfigured'])
     && !empty($_aiDashboardPublicSettings['features']['backendAssistant'])
     && (!isset($_aiDashboardPublicSettings['assistantSurfaces']['dashboard']) || !empty($_aiDashboardPublicSettings['assistantSurfaces']['dashboard']));
 $validDashboardTabs = ['home', 'content', 'settings'];
@@ -1105,13 +1105,54 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                         <button type="button" class="btn btn-secondary btn-sm" id="aiImproveImagePrompt" disabled><?php echo t('ai.improve_prompt'); ?></button>
                                     </div>
                                     <div class="ai-reference-list" id="aiImageReferenceList" hidden></div>
+                                    <div id="aiMaskPanel" class="ai-mask" hidden>
+                                        <div class="segmented ai-mask-modes" role="radiogroup" aria-label="<?php echo t('ai.mask_scope'); ?>" aria-describedby="aiMaskHint">
+                                            <label><input type="radio" name="aiMaskMode" value="auto" checked><?php echo t('ai.mask_auto'); ?></label>
+                                            <label><input type="radio" name="aiMaskMode" value="flex"><?php echo t('ai.mask_flex'); ?></label>
+                                            <label><input type="radio" name="aiMaskMode" value="exact"><?php echo t('ai.mask_exact'); ?></label>
+                                        </div>
+                                        <small id="aiMaskHint" class="form-hint" aria-live="polite"></small>
+                                        <div class="ai-mask-stage">
+                                            <img id="aiMaskPhoto" alt="" draggable="false">
+                                            <canvas id="aiMaskMargin" aria-hidden="true"></canvas>
+                                            <canvas id="aiMaskCanvas" tabindex="0" aria-describedby="aiMaskHint" aria-label="<?php echo t('ai.mask_brush'); ?>"></canvas>
+                                            <span id="aiMaskCursor" hidden></span>
+                                        </div>
+                                        <div class="ai-mask-tools">
+                                            <button type="button" class="btn btn-secondary btn-sm" id="aiMaskBrush" aria-keyshortcuts="B" title="<?php echo t('ai.mask_brush'); ?> (B)" aria-pressed="true"><?php echo t('ai.mask_brush'); ?></button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="aiMaskErase" aria-keyshortcuts="E" title="<?php echo t('ai.mask_eraser'); ?> (E)" aria-pressed="false"><?php echo t('ai.mask_eraser'); ?></button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="aiMaskUndo" title="<?php echo t('undo'); ?>" aria-label="<?php echo t('undo'); ?>" disabled><?php echo nbIcon('undo'); ?></button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="aiMaskRedo" title="<?php echo t('redo'); ?>" aria-label="<?php echo t('redo'); ?>" disabled><?php echo nbIcon('redo'); ?></button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="aiMaskReset" disabled><?php echo t('ai.mask_clear'); ?></button>
+                                        </div>
+                                        <div class="ai-mask-size">
+                                            <label for="aiMaskDiameter"><?php echo t('ai.mask_diameter'); ?></label>
+                                            <input id="aiMaskDiameter" type="range" min="6" max="160" step="2" value="48">
+                                            <output for="aiMaskDiameter" id="aiMaskDiameterValue">48 px</output>
+                                        </div>
+                                        <div class="ai-mask-size" id="aiMaskPaddingGroup" hidden>
+                                            <label for="aiMaskPadding"><?php echo t('ai.mask_padding'); ?></label>
+                                            <input id="aiMaskPadding" type="range" min="1" max="15" step="1" value="6">
+                                            <output for="aiMaskPadding" id="aiMaskPaddingValue">6 %</output>
+                                        </div>
+                                    </div>
+                                    <div class="form-group" id="aiImageChangeGroup" hidden>
+                                        <label for="aiImageChangeStrength"><?php echo t('ai.change_strength'); ?></label>
+                                        <div class="fill-slider">
+                                            <div class="fill-slider__fill" id="aiImageChangeStrengthFill"></div>
+                                            <span class="fill-slider__value" id="aiImageChangeStrengthValue">60%</span>
+                                            <input type="range" id="aiImageChangeStrength" min="10" max="100" step="5" value="60" class="fill-slider__input" aria-describedby="aiImageChangeHint" disabled>
+                                        </div>
+                                        <small class="form-hint" id="aiImageChangeHint"><?php echo t('ai.change_strength_hint'); ?></small>
+                                    </div>
                                     <div class="ai-image-model-row ai-image-filename-group">
                                         <div class="form-group">
                                             <label for="aiImageFilenameHint"><?php echo t('ai.image_filename'); ?></label>
                                             <div class="ai-image-filename-row">
                                                 <input type="text" id="aiImageFilenameHint" class="topbar-select" maxlength="90" placeholder="<?php echo htmlspecialchars(t('ai.image_filename_placeholder'), ENT_QUOTES, 'UTF-8'); ?>" disabled>
-                                                <button type="button" class="btn btn-secondary btn-sm" id="aiSuggestImageFilename" disabled><?php echo t('ai.image_filename_suggest'); ?></button>
+                                                <button type="button" class="btn btn-secondary btn-sm" id="aiSuggestImageFilename" hidden disabled><?php echo t('ai.image_filename_suggest'); ?></button>
                                             </div>
+                                            <div id="aiFilenameChoices" class="ai-filename-choices" role="group" aria-labelledby="aiSuggestImageFilename"></div>
                                             <small class="form-hint"><?php echo t('ai.image_filename_hint'); ?></small>
                                         </div>
                                     </div>
@@ -1143,6 +1184,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                         <div class="form-group">
                                             <label for="aiImageModelPicker"><?php echo t('ai.image_model'); ?></label>
                                             <select id="aiImageModelPicker" class="topbar-select" disabled></select>
+                                            <small class="form-hint" id="aiDrawThingsHint" aria-live="polite" hidden></small>
                                         </div>
                                         <div id="aiImageCatalogTools" hidden>
                                             <?php if ($isAdminUser): ?><button type="button" class="btn btn-secondary btn-sm" id="aiRefreshImageCatalog"><?php echo t('ai.refresh_model_list'); ?></button><?php endif; ?>
@@ -2464,7 +2506,20 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             <?php if ($aiFeaturesEnabled): ?>
             <div class="settings-panel" id="settingsPanel-ai">
                 <h2><?php echo t('ai.settings'); ?></h2>
-                <p class="settings-description"><?php echo t('ai.settings_desc'); ?></p>
+                <p class="settings-description"><?php echo t(nibblyAiLocalRequest() && $isAdminUser ? 'ai.connections_hint' : 'ai.settings_desc'); ?></p>
+                <?php if (nibblyAiLocalRequest() && $isAdminUser): ?>
+                <div class="ai-profile-row" id="aiConnections">
+                    <div>
+                        <div class="segmented" role="radiogroup" aria-label="<?php echo t('ai.edit_connection'); ?>">
+                            <?php foreach (['local', 'site'] as $type): ?>
+                            <label><input type="radio" name="aiEditProfile" value="<?php echo $type; ?>" <?php echo ($type === 'local') === nibblyAiActiveLocalProfile() ? 'checked' : ''; ?>><?php echo t('ai.profile_' . $type); ?></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <small class="form-hint" id="aiProfileHint" aria-live="polite"></small>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="aiSwitchProfile" hidden><?php echo t('ai.use_here'); ?></button>
+                </div>
+                <?php endif; ?>
                 <form id="aiSettingsForm" class="settings-form">
                     <div class="ai-status-box" id="aiProviderStatus"></div>
 
@@ -2480,7 +2535,19 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 </div>
                             </label>
                         </div>
-                            <div class="form-group">
+                            <?php if (nibblyAiLocalRequest() && $isAdminUser): ?>
+                            <div class="form-group" id="aiLocalServerGroup" hidden>
+                                <label for="aiLocalServer"><?php echo t('ai.local_server'); ?></label>
+                                <select id="aiLocalServer" data-native-select>
+                                    <option value=""><?php echo t('ai.manual_url'); ?></option>
+                                </select>
+                                <div class="ai-discovery">
+                                    <small class="form-hint" id="aiDiscoveryStatus" role="status"></small>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="aiDiscoverLocal"><?php echo t('ai.discover'); ?></button>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+                            <div class="form-group" id="aiProviderGroup">
                                 <label for="aiProvider"><?php echo t('ai.provider'); ?></label>
                                 <select id="aiProvider" class="topbar-select">
                                     <option value="openai-compatible"><?php echo t('ai.openai_compatible'); ?></option>
@@ -2507,7 +2574,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 <small class="form-hint"><?php echo t('ai.organization_hint'); ?></small>
                             </div>
                         </div>
-                        <div class="form-group ai-local-toggle">
+                        <div class="form-group ai-local-toggle" id="aiAllowLocalGroup">
                             <label class="toggle-label">
                                 <span><?php echo t('ai.allow_local_provider'); ?></span>
                                 <div class="toggle-switch">
@@ -2519,15 +2586,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </div>
                     </fieldset>
 
-                    <fieldset class="settings-section" id="aiUsagePanel" hidden>
-                        <legend><?php echo t('ai.usage_panel'); ?></legend>
-                        <div class="ai-usage-stats" id="aiUsagePanelBody"></div>
-                    </fieldset>
-
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.models'); ?></legend>
                         <div class="ai-model-toolbar" id="aiModelToolbar" hidden>
-                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="loadAiModelCatalog(aiCurrentProvider(), true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="aiRefreshModelsBtn" onclick="aiHasModelCatalog(aiCurrentProvider()) ? loadAiModelCatalog(aiCurrentProvider(), true) : loadProviderModels(true)" hidden><?php echo t('ai.refresh_model_list'); ?></button>
                             <label class="checkbox-label" title="Anthropic, OpenAI, Google, Mistral">
                                 <input type="checkbox" id="aiImportantVendorsOnly" checked onchange="aiModelFilterChanged()">
                                 <span><?php echo t('ai.important_vendors_only'); ?></span>
@@ -2576,6 +2638,11 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         <p class="form-hint ai-section-hint"><?php echo t('ai.reasoning_hint'); ?></p>
                     </fieldset>
 
+                    <fieldset class="settings-section" id="aiUsagePanel" hidden>
+                        <legend><?php echo t('ai.usage_panel'); ?></legend>
+                        <div class="ai-usage-stats" id="aiUsagePanelBody"></div>
+                    </fieldset>
+
                     <fieldset class="settings-section" id="aiImageServiceSection">
                         <legend><?php echo t('ai.images_section'); ?></legend>
                         <p class="form-hint ai-section-hint"><?php echo t('ai.images_section_hint'); ?></p>
@@ -2594,6 +2661,16 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                 </select>
                                 <small class="form-hint" id="aiImageServiceHint"></small>
                             </div>
+                            <?php if (nibblyAiLocalRequest() && $isAdminUser): ?>
+                            <div class="form-group" id="aiDrawThingsGroup" hidden>
+                                <label for="aiDrawThingsModel"><?php echo t('ai.image_model'); ?></label>
+                                <select id="aiDrawThingsModel" class="topbar-select"></select>
+                                <div class="ai-discovery">
+                                    <small class="form-hint" id="aiDrawThingsStatus" role="status"></small>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="aiDiscoverDrawThings"><?php echo t('ai.discover'); ?></button>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                             <div class="form-group" id="aiImageServiceModelGroup" hidden>
                                 <label for="aiImageServiceModel"><?php echo t('ai.image_model'); ?></label>
                                 <div class="nb-combobox" data-model-combobox data-image-combobox>
@@ -2665,6 +2742,12 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             <div class="form-group"><label for="aiDailyRequests"><?php echo t('ai.daily_requests'); ?></label><input type="number" id="aiDailyRequests" min="0" value="300"></div>
                             <div class="form-group"><label for="aiDailyTextRequests"><?php echo t('ai.daily_text_requests'); ?></label><input type="number" id="aiDailyTextRequests" min="0" value="250"></div>
                             <div class="form-group"><label for="aiDailyImageRequests"><?php echo t('ai.daily_image_requests'); ?></label><input type="number" id="aiDailyImageRequests" min="0" value="10"></div>
+                            <?php if (nibblyAiLocalRequest() && $isAdminUser): ?>
+                            <div class="form-group" id="aiDrawThingsLimitGroup" hidden>
+                                <label for="aiDrawThingsMinutes"><?php echo t('ai.drawthings_minutes'); ?></label>
+                                <input type="number" id="aiDrawThingsMinutes" min="1" max="120" value="45" disabled>
+                            </div>
+                            <?php endif; ?>
                         </div>
                         <div class="form-row-inline">
                             <div class="form-group"><label for="aiMaxInputTokens"><?php echo t('ai.max_input_tokens'); ?></label><input type="number" id="aiMaxInputTokens" min="100" value="64000"><small class="form-hint"><?php echo t('ai.max_input_tokens_hint'); ?></small></div>
@@ -3135,49 +3218,98 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                     <div id="editorialStorage"></div>
                 </div>
             </div>
+            <div class="backup-locations-bar" id="backupLocationBar" hidden>
+                <button type="button" class="btn btn-secondary btn-sm" id="backupLocationRefresh"><?php echo t('backup.scan'); ?></button>
+                <span role="status" id="backupLocationStatus"></span>
+            </div>
             <table class="scheduled-list__table" id="scheduledList">
                 <thead>
                     <tr>
                         <th><?php echo t('settings.backup_list_col_date'); ?></th>
                         <th><?php echo t('settings.backup_list_col_tier'); ?></th>
                         <th><?php echo t('settings.backup_list_col_size'); ?></th>
+                        <th><?php echo t('backup.locations'); ?></th>
                         <th><?php echo t('settings.backup_list_col_actions'); ?></th>
                     </tr>
                 </thead>
                 <tbody id="scheduledListBody">
-                    <tr><td colspan="4" class="scheduled-list__empty"><?php echo t('settings.backup_list_empty'); ?></td></tr>
+                    <tr><td colspan="5" class="scheduled-list__empty"><?php echo t('settings.backup_list_empty'); ?></td></tr>
                 </tbody>
             </table>
         </div>
 
         <?php if ($isAdminUser): ?>
-        <details class="backup-site-card backup-scheduled" id="pageHistoryPolicy">
-            <summary><strong><?php echo t('history.retention_title'); ?></strong></summary>
+        <details class="scheduled-details" id="pageHistoryPolicy">
+            <summary><?php echo t('history.retention_title'); ?></summary>
             <form id="pageHistoryForm">
-                <select id="historyMode" aria-label="<?php echo htmlspecialchars(t('history.retention_title')); ?>" disabled>
-                    <option value="count"></option>
-                    <option value="tiered"><?php echo t('history.tiered'); ?></option>
-                </select>
-                <p class="scheduled-form__hint"><?php echo t('history.rules'); ?></p>
-                <label for="historyPage"><?php echo t('history.preview'); ?></label>
-                <select id="historyPage" disabled></select>
-                <p class="scheduled-form__hint"><?php echo t('history.hint'); ?></p>
-                <p id="historyStatus" role="status"></p>
-                <ul id="historyPreview" class="backup-list"></ul>
-                <button type="submit" class="btn btn-primary" disabled><?php echo t('btn.save'); ?></button>
+                <div class="history-column">
+                    <label for="historyMode"><?php echo t('history.rule'); ?></label>
+                    <select id="historyMode" disabled>
+                        <option value="count"></option>
+                        <option value="tiered"><?php echo t('history.tiered'); ?></option>
+                    </select>
+                    <p class="scheduled-form__hint" id="historyRuleHint"></p>
+                    <p class="scheduled-form__hint"><?php echo t('history.hint'); ?></p>
+                    <button type="submit" class="btn btn-primary" disabled><?php echo t('history.save'); ?></button>
+                </div>
+                <div class="history-column">
+                    <label for="historyPage"><?php echo t('history.preview'); ?></label>
+                    <select id="historyPage" disabled></select>
+                    <p id="historyStatus" role="status"></p>
+                    <ul id="historyPreview" class="backup-list"></ul>
+                </div>
             </form>
         </details>
         <?php endif; ?>
 
-        <details class="backup-site-card backup-scheduled" id="editorialSchedule">
-            <summary><strong><?php echo t('backup.editorial') . ' · ' . t('settings.scheduled_backups'); ?></strong></summary>
-            <p class="scheduled-form__hint"><?php echo t('backup.schedule'); ?></p>
+        <?php $renderDelivery = static function () { ?>
+            <fieldset class="scheduled-form__fieldset backup-delivery">
+                <legend><?php echo t('backup.delivery'); ?></legend>
+                <div>
+                    <select data-native-select data-delivery="mode" aria-label="<?php echo t('backup.delivery'); ?>">
+                        <?php foreach (['all','fallback','local'] as $mode) { ?>
+                            <option value="<?php echo $mode; ?>"><?php echo t('backup.delivery_' . $mode); ?></option>
+                        <?php } ?>
+                    </select>
+                    <?php foreach (['primary','reserve'] as $key) { ?>
+                        <label hidden><?php echo t('backup.' . $key); ?><select data-native-select data-delivery="<?php echo $key; ?>"></select></label>
+                    <?php } ?>
+                </div>
+                <p class="form-hint" hidden><?php echo t('backup.delivery_hint'); ?></p>
+            </fieldset>
+        <?php }; ?>
+        <?php $renderRunStatus = static function (string $id, string $prefix) { ?>
+            <div class="scheduled-status" id="<?php echo $id; ?>" data-state="loading" role="status">
+                <div class="scheduled-status__row">
+                    <span class="scheduled-status__icon" aria-hidden="true"><?php echo nbIcon('clock', 16); ?></span>
+                    <strong><?php echo t('settings.last_run'); ?>:</strong>
+                    <span class="scheduled-status__value" id="<?php echo $prefix; ?>LastRun">—</span>
+                </div>
+                <div class="scheduled-status__message" id="<?php echo $prefix; ?>StatusMessage"></div>
+            </div>
+        <?php }; ?>
+        <details class="scheduled-details" id="editorialSchedule">
+            <summary><?php echo t('backup.editorial') . ' · ' . t('settings.scheduled_backups'); ?></summary>
             <form class="scheduled-form" id="editorialScheduleForm">
-                <label class="scheduled-form__toggle">
-                    <input type="checkbox" name="enabled"> <?php echo t('settings.scheduled_enabled'); ?>
-                </label>
-                <label><input type="checkbox" name="include_media" checked> <?php echo t('backup.include'); ?></label>
-                <fieldset class="scheduled-form__fieldset">
+                <div class="scheduled-form__activation">
+                    <p class="scheduled-form__hint"><?php echo t('backup.schedule'); ?></p>
+                    <label class="toggle-label scheduled-form__toggle">
+                        <span class="toggle-switch">
+                            <input type="checkbox" name="enabled">
+                            <span class="toggle-slider"></span>
+                        </span>
+                        <?php echo t('settings.scheduled_enabled'); ?>
+                    </label>
+                    <label class="toggle-label scheduled-form__toggle">
+                        <span class="toggle-switch">
+                            <input type="checkbox" name="include_media" checked>
+                            <span class="toggle-slider"></span>
+                        </span>
+                        <?php echo t('backup.include'); ?>
+                    </label>
+                </div>
+                <?php $renderRunStatus('editorialRunStatus', 'editorial'); ?>
+                <fieldset class="scheduled-form__fieldset editorial-retention">
                     <legend><?php echo t('settings.retention_title'); ?></legend>
                     <div class="scheduled-form__grid">
                         <label><?php echo t('backup.interval'); ?><input type="number" required name="interval_days" min="1" max="365"></label>
@@ -3189,16 +3321,19 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         <label><?php echo t('settings.storage_limit'); ?><input type="number" required name="storage_limit_mb" min="0"></label>
                     </div>
                 </fieldset>
-                <label class="backup-profile"><?php echo t('backup.project'); ?>
-                    <input type="text" name="project_id" minlength="3" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,63}" autocomplete="off">
-                </label>
-                <p class="scheduled-form__hint"><?php echo t('backup.project_hint'); ?></p>
+                <fieldset class="scheduled-form__fieldset">
+                    <legend><label for="editorialProjectId"><?php echo t('backup.project'); ?></label></legend>
+                    <div class="form-group">
+                        <input type="text" id="editorialProjectId" name="project_id" aria-describedby="editorialProjectHint" minlength="3" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,63}" autocomplete="off">
+                        <p id="editorialProjectHint" class="form-hint"><?php echo t('backup.project_hint'); ?></p>
+                    </div>
+                </fieldset>
                 <fieldset class="scheduled-form__fieldset">
                     <legend><?php echo t('settings.remote_backups'); ?></legend>
-                    <div id="editorialTargets" class="scheduled-form__grid"></div>
+                    <div id="editorialTargets"></div>
+                    <p id="editorialRemoteFolder" class="form-hint"></p>
                 </fieldset>
-                <p id="editorialRemoteFolder" class="scheduled-form__hint"></p>
-                <div class="scheduled-status" id="editorialRunStatus" role="status"></div>
+                <?php $renderDelivery(); ?>
                 <div class="scheduled-form__actions">
                     <button class="btn btn-primary" type="submit" disabled><?php echo t('settings.backup_settings_save'); ?></button>
                 </div>
@@ -3210,22 +3345,24 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
         <div class="backup-site-card backup-scheduled">
             <div class="backup-site-card__info">
                 <h3><?php echo t('backup.full') . ' · ' . t('settings.scheduled_backups'); ?></h3>
-                <p><?php echo t('settings.scheduled_backups_desc'); ?></p>
             </div>
 
             <!-- Settings form -->
             <form id="scheduledBackupForm" class="scheduled-form">
-                <label class="toggle-label scheduled-form__toggle">
-                    <span><?php echo t('settings.scheduled_enabled'); ?></span>
-                    <div class="toggle-switch">
-                        <input type="checkbox" id="scheduledEnabled" name="enabled">
-                        <span class="toggle-slider"></span>
-                    </div>
-                </label>
-                <p class="scheduled-form__hint"><?php echo t('settings.scheduled_enabled_hint'); ?></p>
+                <div class="scheduled-form__activation">
+                    <p class="scheduled-form__hint"><?php echo t('settings.scheduled_backups_desc'); ?></p>
+                    <label class="toggle-label scheduled-form__toggle">
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="scheduledEnabled" name="enabled" aria-describedby="scheduledEnabledHint">
+                            <span class="toggle-slider"></span>
+                        </span>
+                        <?php echo t('settings.scheduled_enabled'); ?>
+                    </label>
+                    <p class="scheduled-form__hint" id="scheduledEnabledHint"><?php echo t('settings.scheduled_enabled_hint'); ?></p>
+                </div>
 
                 <div class="scheduled-form__mode">
-                    <label id="scheduledCronModeLabel"><?php echo t('settings.cron_mode'); ?></label>
+                    <strong id="scheduledCronModeLabel"><?php echo t('settings.cron_mode'); ?></strong>
                     <div class="segmented" role="radiogroup" aria-labelledby="scheduledCronModeLabel">
                         <label>
                             <input type="radio" name="scheduledCronMode" value="server" checked><span><?php echo t('settings.cron_mode_server'); ?></span>
@@ -3235,9 +3372,10 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </label>
                     </div>
                     <p class="scheduled-form__hint"><?php echo t('settings.cron_mode_hint'); ?></p>
+                    <?php $renderRunStatus('scheduledStatus', 'scheduled'); ?>
                 </div>
 
-                <fieldset class="scheduled-form__fieldset">
+                <fieldset class="scheduled-form__fieldset full-retention">
                     <legend><?php echo t('settings.retention_title'); ?></legend>
                     <p class="scheduled-form__hint"><?php echo t('settings.retention_hint'); ?></p>
                     <div class="scheduled-form__grid">
@@ -3257,26 +3395,15 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                             <span><?php echo t('settings.retention_yearly'); ?></span>
                             <input type="number" id="retentionYearly" name="retention_yearly" min="0" max="20" step="1">
                         </label>
+                        <label>
+                            <span><?php echo t('settings.storage_limit'); ?></span>
+                            <input type="number" id="storageLimitMb" name="storage_limit_mb" min="0" step="1" aria-describedby="storageLimitHint">
+                        </label>
                     </div>
+                    <p class="scheduled-form__hint" id="storageLimitHint"><?php echo t('settings.storage_limit_hint'); ?></p>
                 </fieldset>
 
-                <!-- Status banner: last run + warning if cron stalled -->
-                <div class="scheduled-status" id="scheduledStatus" data-state="loading">
-                    <div class="scheduled-status__row">
-                        <strong><?php echo t('settings.last_run'); ?>:</strong>
-                        <span id="scheduledLastRun">—</span>
-                    </div>
-                    <div class="scheduled-status__message" id="scheduledStatusMessage"></div>
-                </div>
-
-                <div class="scheduled-form__side">
-                    <label class="scheduled-form__limit">
-                        <span><strong><?php echo t('settings.storage_limit'); ?></strong></span>
-                        <input type="number" id="storageLimitMb" name="storage_limit_mb" min="0" step="1">
-                    </label>
-                    <p class="scheduled-form__hint"><?php echo t('settings.storage_limit_hint'); ?></p>
-                </div>
-
+                <?php $renderDelivery(); ?>
                 <div class="scheduled-form__actions">
                     <button type="submit" class="btn btn-primary" id="scheduledSaveBtn">
                         <?php echo t('settings.backup_settings_save'); ?>
@@ -3286,8 +3413,8 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
             <div class="backup-remote">
                 <div class="backup-remote__header">
+                    <h4><?php echo t('settings.remote_backups'); ?></h4>
                     <div>
-                        <h4><?php echo t('settings.remote_backups'); ?></h4>
                         <p><?php echo t('settings.remote_backups_hint'); ?></p>
                         <p class="backup-remote__beta-note"><?php echo t('settings.remote_oauth_beta_note'); ?></p>
                     </div>
@@ -3310,58 +3437,48 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </div>
 
             <!-- Cron setup help -->
-            <details class="scheduled-cron">
+            <details class="scheduled-details scheduled-cron">
                 <summary><?php echo t('settings.cron_setup'); ?></summary>
-                <p><?php echo t('settings.cron_setup_hint'); ?></p>
                 <?php
-                    $sitePath = realpath(__DIR__ . '/..') ?: dirname(__DIR__);
-                    $backupScriptPath = $sitePath . '/cli/backup.php';
-                ?>
-                <div class="scheduled-cron__line">
-                    <span><?php echo t('settings.cron_script_path'); ?></span>
-                    <code id="cronScriptPath"><?php echo htmlspecialchars($backupScriptPath); ?></code>
-                    <button type="button" class="btn btn-secondary btn-sm" data-copy-code="cronScriptPath">
-                        <?php echo t('settings.cron_copy'); ?>
-                    </button>
+                    $backupScriptPath = (realpath(__DIR__ . '/..') ?: dirname(__DIR__)) . '/cli/backup.php';
+                    $renderCronLine = static function (string $id, string $label, string $value) { ?>
+                        <div class="scheduled-cron__line">
+                            <span><?php echo t($label); ?></span>
+                            <code id="<?php echo $id; ?>"><?php echo htmlspecialchars($value); ?></code>
+                            <button type="button" class="btn btn-secondary btn-sm" data-copy-code="<?php echo $id; ?>"
+                                    aria-label="<?php echo htmlspecialchars(t('settings.cron_copy') . ' · ' . t($label)); ?>"<?php if ($value === '') echo ' disabled'; ?>>
+                                <?php echo t('settings.cron_copy'); ?>
+                            </button>
+                        </div>
+                <?php }; ?>
+                <div id="serverCronSetup">
+                    <p><strong><?php echo t('settings.cron_php'); ?></strong> <?php echo t('settings.cron_setup_hint'); ?></p>
+                    <?php $renderCronLine('cronScriptPath', 'settings.cron_script_path', $backupScriptPath); ?>
+                    <?php $renderCronLine('cronArguments', 'settings.cron_arguments', '--action=run'); ?>
+                    <details class="scheduled-cron__alternative">
+                        <summary><?php echo t('settings.cron_alternative'); ?></summary>
+                        <p><?php echo t('settings.cron_shell_hint'); ?></p>
+                        <?php $renderCronLine('cronShellCommand', 'settings.cron_shell_command', '/absolute/path/to/php ' . escapeshellarg($backupScriptPath) . ' --action=run'); ?>
+                    </details>
                 </div>
-                <div class="scheduled-cron__line">
-                    <span><?php echo t('settings.cron_arguments'); ?></span>
-                    <code id="cronArguments">--action=run</code>
-                    <button type="button" class="btn btn-secondary btn-sm" data-copy-code="cronArguments">
-                        <?php echo t('settings.cron_copy'); ?>
-                    </button>
+                <div id="webCronSetup" hidden>
+                    <p><?php echo t('settings.web_cron_hint'); ?></p>
+                    <?php $renderCronLine('webCronUrl', 'settings.web_cron_url', ''); ?>
                 </div>
-                <div class="scheduled-cron__line scheduled-cron__line--fallback">
-                    <span><?php echo t('settings.cron_shell_command'); ?></span>
-                    <code id="cronShellCommand"><?php echo htmlspecialchars('/absolute/path/to/php ' . escapeshellarg($backupScriptPath) . ' --action=run'); ?></code>
-                </div>
-                <div class="scheduled-cron__line">
-                    <span><?php echo t('settings.web_cron_url'); ?></span>
-                    <code id="webCronUrl">—</code>
-                    <button type="button" class="btn btn-secondary btn-sm" data-copy-code="webCronUrl">
-                        <?php echo t('settings.cron_copy'); ?>
-                    </button>
-                </div>
-                <p class="scheduled-cron__hint"><?php echo t('settings.web_cron_hint'); ?></p>
             </details>
         </div>
-        <!-- Total reset: a rare, irreversible action, folded away at the end of the backup page -->
         <?php if ($isAdminUser): ?>
-        <details class="danger-zone" id="dangerZone">
+        <details class="scheduled-details" id="dangerZone">
             <summary><?php echo t('settings.danger_zone'); ?></summary>
-            <div class="danger-zone-card">
-                <div class="danger-zone-card__header">
-                    <h3><?php echo t('settings.total_reset'); ?></h3>
-                    <p><?php echo t('settings.total_reset_desc'); ?></p>
-                </div>
-                <div class="danger-zone-card__warning">
-                    <strong>⚠ <?php echo t('settings.total_reset_warning'); ?></strong>
-                </div>
-                <div class="danger-zone-card__action">
-                    <label for="totalResetConfirm"><?php echo t('settings.total_reset_confirm_label'); ?></label>
-                    <input type="text" id="totalResetConfirm" placeholder="<?php echo t('settings.total_reset_confirm_placeholder'); ?>" autocomplete="off" spellcheck="false">
-                    <button type="button" class="btn btn-danger" id="totalResetBtn" disabled><?php echo t('settings.total_reset_btn'); ?></button>
-                </div>
+            <p><?php echo t('settings.total_reset_desc'); ?></p>
+            <div class="danger-zone-card__warning">
+                <?php echo nbIcon('alert', 16); ?>
+                <strong><?php echo t('settings.total_reset_warning'); ?></strong>
+            </div>
+            <div class="danger-zone-card__action">
+                <label for="totalResetConfirm"><?php echo t('settings.total_reset_confirm_label'); ?></label>
+                <input type="text" id="totalResetConfirm" placeholder="<?php echo t('settings.total_reset_confirm_placeholder'); ?>" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn btn-danger" id="totalResetBtn" disabled><?php echo t('settings.total_reset_btn'); ?></button>
             </div>
         </details>
         <?php endif; ?>
@@ -3647,6 +3764,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php require __DIR__ . '/dashboard/scripts/overview-ai.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/forms.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/languages.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/ai-mask.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/settings.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/password.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/backups.php'; ?>
@@ -3689,7 +3807,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php endif; ?>
     <link rel="stylesheet" href="../css/page-tools.css?v=<?php echo filemtime(__DIR__ . '/../css/page-tools.css'); ?>">
     <script>
-    window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($aiFeaturesEnabled && !empty($_aiDashboardPublicSettings['enabled']) && !empty($_aiDashboardPublicSettings['hasApiKey']) && !empty($_aiDashboardPublicSettings['features']['seoTextGeneration'])); ?>;
+    window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($aiFeaturesEnabled && !empty($_aiDashboardPublicSettings['enabled']) && !empty($_aiDashboardPublicSettings['providerConfigured']) && !empty($_aiDashboardPublicSettings['features']['seoTextGeneration'])); ?>;
     window.NB_PAGE_TOOLS_HOST = {
         csrf: CSRF_TOKEN, api: 'api.php',
         updateHealth(key, health) {

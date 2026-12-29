@@ -9,6 +9,10 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+- OneDrive uploads now reuse existing backup folders and create only missing folders. This fixes HTTP 400 errors during connection tests and uploads.
+- Stored backups now show local and remote locations together. Refresh on demand, upload missing copies and retrieve checked ZIPs before downloading or restoring. Editorial destinations still require separate approval.
+- Scheduled uploads support all enabled destinations, a primary with a fallback, or local storage only. Settings are independent for full and editorial backups. Cron reports unsuccessful delivery.
+
 ## [2.19.0] – 2026-12-28
 
 ### Added

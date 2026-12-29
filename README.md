@@ -41,6 +41,13 @@ contents of `webroot/` into your document root, including hidden files. Add miss
 files from `seed/` to that same root, then open `/admin/setup.php`. For an existing
 site, follow the [upgrade guide](UPGRADING.md) to preserve your customizations.
 
+For live sites and staging, we recommend a **minimum upload limit of 256 MB
+per file** for browser uploads of backup ZIPs and media. In the domain's PHP
+settings, use `upload_max_filesize = 256M` and `post_max_size = 272M` or higher.
+Keep the POST limit above the file limit to allow for form data. Check both
+values under **System status** and review the [hosting upload limits](ROUTING.md#hosting-upload-limits)
+for the web server and any proxy.
+
 For local development, use the full repository:
 
 ```bash
@@ -49,17 +56,11 @@ git clone https://github.com/bytewerk-dev/nibbly.git
 cd nibbly
 
 # 2. Start the development server
-php -S localhost:3000 router.php
+php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
 
 # 3. Open the setup wizard
 # Visit http://localhost:3000/admin/setup.php
 # Set your site name, language, and admin password
-```
-
-For large image uploads raise the CLI limits (the default `upload_max_filesize` is often 2M):
-
-```bash
-php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
 ```
 
 For local development, open [the admin login](http://localhost:3000/admin/).

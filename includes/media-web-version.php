@@ -154,6 +154,19 @@ function nibblyMediaJpegOrientation(string $binary): int {
     return 1;
 }
 
+/** Apply EXIF orientation before resampling uploaded photos. */
+function nibblyMediaOrientJpeg(GdImage $image, string $binary): GdImage {
+    $orientation = nibblyMediaJpegOrientation($binary);
+    $rotate = [3 => 180, 5 => -90, 6 => -90, 7 => 90, 8 => 90][$orientation] ?? 0;
+    if ($rotate !== 0) {
+        $rotated = imagerotate($image, $rotate, 0);
+        if ($rotated instanceof GdImage) $image = $rotated;
+    }
+    if (in_array($orientation, [2, 5, 7], true)) imageflip($image, IMG_FLIP_HORIZONTAL);
+    if ($orientation === 4) imageflip($image, IMG_FLIP_VERTICAL);
+    return $image;
+}
+
 /**
  * Write the web version of $sourceFile as $targetFile (WebP). Returns
  * [width, height, bytes] or null when encoding failed; the caller keeps the
@@ -165,16 +178,7 @@ function nibblyMediaWriteWebVersion(string $sourceFile, string $targetFile, stri
     $image = @imagecreatefromstring($binary);
     if (!$image instanceof GdImage) return null;
     try {
-        if ($mime === 'image/jpeg') {
-            $orientation = nibblyMediaJpegOrientation($binary);
-            $rotate = [3 => 180, 5 => -90, 6 => -90, 7 => 90, 8 => 90][$orientation] ?? 0;
-            if ($rotate !== 0) {
-                $rotated = imagerotate($image, $rotate, 0);
-                if ($rotated instanceof GdImage) $image = $rotated;
-            }
-            if (in_array($orientation, [2, 5, 7], true)) imageflip($image, IMG_FLIP_HORIZONTAL);
-            if ($orientation === 4) imageflip($image, IMG_FLIP_VERTICAL);
-        }
+        if ($mime === 'image/jpeg') $image = nibblyMediaOrientJpeg($image, $binary);
         $width = imagesx($image);
         $height = imagesy($image);
         $longest = max($width, $height);

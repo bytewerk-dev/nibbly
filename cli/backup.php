@@ -163,7 +163,8 @@ switch ($action) {
             exit(3);
         }
 
-        $exit = 0;
+        $exit = ($result['delivery_ok'] ?? true) ? 0 : 1;
+        if ($exit) fwrite(STDERR, t('backup.remote_failed') . "\n");
         if (isset($result['editorial'])) {
             echo "Editorial: " . $result['editorial']['message'] . "\n";
             if (!$result['editorial']['ok']) $exit = 1;

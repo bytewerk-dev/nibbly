@@ -42,6 +42,9 @@ When adapting a customer/site project that runs on Nibbly:
   Record customer modules, downloads and runtime data when you add them.
 - Run `php cli/package.php preview` before deployment. Publish the generated package.
   Use the separate seed tree only to add missing initial content and media.
+- For live and staging sites, recommend [hosting upload limits](ROUTING.md#hosting-upload-limits)
+  of at least 256 MB per file. Check the effective PHP values in **System status**
+  and account for web server and proxy limits.
 - Keep host credentials in private storage outside the webroot. Record required
   private filenames in the project rules and preserve their separate backup.
 - Follow [Publication and recovery](AI-AGENT-GUIDE.md#publication-and-recovery) for
@@ -79,8 +82,12 @@ See `AI-AGENT-GUIDE.md` for examples and exact helper APIs.
 
 ## Development Server
 
+For local development, demos and tests, we recommend **at least 256 MB per upload**
+for backup ZIPs and media. Set `post_max_size` to 272 MB to allow room for
+multipart form data. These flags apply only to this server process.
+
 ```bash
-php -S localhost:3000 router.php
+php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
 ```
 
 Keep `NIBBLY_DEV_LOGIN` enabled on local development, demo and test installations

@@ -231,6 +231,7 @@
             panel.hidden = panel.dataset.aiToolPanel !== activeTool;
             panel.classList.toggle('active', panel.dataset.aiToolPanel === activeTool);
         });
+        if (activeTool === 'image' && aiImageServiceId() === 'drawthings') aiDiscoverLocal();
         // Opening the image tool under OpenRouter loads live image prices so
         // the estimated per-image cost can be shown.
         if (activeTool === 'image' && aiSavedProviderKey() === 'openrouter') {
@@ -248,6 +249,7 @@
         var prompt = document.getElementById('aiImagePrompt');
         if (prompt && promptText) {
             prompt.value = promptText;
+            updateAiFilenameButton();
         }
         if (aspectRatio) {
             setAiImageRatio(aspectRatio);
@@ -442,7 +444,9 @@
             renderDashboardHourlyChart(analytics.hourlyToday || []);
 
             if (AI_FEATURES_ENABLED) {
-                currentAiSettings = (data.ai && data.ai.settings) || {};
+                aiRuntimeSettings = (data.ai && data.ai.settings) || {};
+                if (currentTab === 'settings' && aiById('settingsPanel-ai')?.classList.contains('active')) return;
+                currentAiSettings = aiRuntimeSettings;
                 populateAiSettings(currentAiSettings);
                 updateAiUsage(data.ai ? data.ai.usage : null);
                 updateDashboardAiPanel(currentAiSettings);
@@ -744,10 +748,168 @@
     }
     window.addEventListener('nibbly:copilot-ready', syncAssistantEmbed);
 
+    // Editing another connection must not redirect normal dashboard requests.
+    var aiRuntimeSettings = null;
+    var aiSettingsRequest = 0;
+    var aiDetectedServers = [];
+    var aiDiscoveryRequest = 0;
+
+    function aiEditingInactive(settings) {
+        return !!settings?.localProfile !== !!settings?.activeLocalProfile;
+    }
+
+    function aiTargetConnection(data) {
+        if (!aiById('aiConnections') || !currentAiSettings) return;
+        data.append('editProfile', currentAiSettings.localProfile ? 'local' : 'site');
+        data.append('activeProfile', currentAiSettings.activeLocalProfile ? 'local' : 'site');
+    }
+
+    function aiResetConnectionLists() {
+        aiLiveModels = {};
+        aiDetectedServers = [];
+        aiDiscoveryRequest++;
+        if (aiById('aiDrawThingsStatus')) aiById('aiDrawThingsStatus').textContent = '';
+        aiModelCatalogs = {};
+        aiCatalogLoading = {};
+        aiLiveImageModels = {};
+        aiLiveImageLoading = {};
+    }
+
+    function aiRestoreRuntime() {
+        aiSettingsRequest++;
+        if (aiById('aiConnections')) {
+            aiById('aiSettingsForm').inert = false;
+            aiById('aiSettingsForm').removeAttribute('aria-busy');
+            aiById('aiConnections').inert = false;
+        }
+        if (!aiRuntimeSettings || !aiEditingInactive(currentAiSettings)) return;
+        aiResetConnectionLists();
+        currentAiSettings = aiRuntimeSettings;
+        populateAiSettings(currentAiSettings);
+    }
+
+    function aiRenderConnection(settings) {
+        if (!aiById('aiConnections')) return;
+        var local = !!settings.localProfile;
+        var type = local ? 'local' : 'site';
+        document.querySelector('input[name="aiEditProfile"][value="' + type + '"]').checked = true;
+        aiById('aiProfileHint').textContent = t(settings.activeLocalProfile ? 'ai.using_local' : 'ai.using_site');
+        var activate = aiById('aiSwitchProfile');
+        activate.hidden = !aiEditingInactive(settings);
+        activate.dataset.profile = type;
+        activate.disabled = !settings.enabled || !settings.providerConfigured || !settings.chatModel;
+        var localServer = local && settings.provider === 'openai-compatible';
+        aiById('aiLocalServerGroup').hidden = !localServer;
+        aiById('aiProviderGroup').hidden = localServer;
+        aiById('aiAllowLocalGroup').hidden = localServer && settings.allowLocalProvider;
+        aiById('aiLocalServer').value = aiDetectedServer()?.baseUrl || '';
+        aiById('aiBaseUrl').required = localServer;
+        aiById('aiBaseUrl').placeholder = localServer ? 'http://127.0.0.1:1234/v1' : 'https://api.openai.com/v1';
+    }
+
+    aiById('aiConnections')?.addEventListener('change', function(event) {
+        if (event.target.name !== 'aiEditProfile') return;
+        if (aiById('aiSettingsForm').dataset.edited && !window.confirm(t('ai.profile_discard'))) {
+            aiRenderConnection(currentAiSettings);
+            return;
+        }
+        loadAiSettings(event.target.value);
+    });
+
+    aiById('aiSwitchProfile')?.addEventListener('click', async function() {
+        this.disabled = true;
+        try {
+            var data = new FormData();
+            data.append('action', 'ai-switch-profile');
+            data.append('profile', this.dataset.profile);
+            data.append('csrf_token', CSRF_TOKEN);
+            var response = await fetch('api.php', { method: 'POST', body: data });
+            if (!(await response.json()).success) throw new Error();
+            window.location.reload();
+        } catch (error) {
+            this.disabled = false;
+            showToast(t('ai.profile_failed'), 'error');
+        }
+    });
+    ['input', 'change'].forEach(function(type) {
+        aiById('aiSettingsForm')?.addEventListener(type, function(event) {
+            if (event.target.id === 'aiImportantVendorsOnly') return;
+            this.dataset.edited = '1';
+            if (aiById('aiSwitchProfile')) aiById('aiSwitchProfile').disabled = true;
+        });
+    });
+
+    function aiDetectedServer() {
+        if (!currentAiSettings?.localProfile || aiCurrentProvider() !== 'openai-compatible') return null;
+        return aiDetectedServers.find(function(server) { return server.baseUrl === aiById('aiBaseUrl').value.trim().replace(/\/+$/, ''); });
+    }
+
+    function aiChooseServer(url) {
+        var input = aiById('aiBaseUrl');
+        if (!url) { input.focus(); input.select(); return; }
+        if (input.value !== url) {
+            input.value = url;
+            aiById('aiApiKey').value = '';
+            aiById('aiChatModel').value = aiById('aiTextModel').value = '';
+            aiById('aiAllowLocalProvider').checked = true;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    async function aiDiscoverLocal() {
+        var button = aiById('aiDiscoverLocal');
+        if (!button || !currentAiSettings?.localProfile) return;
+        var imageStatus = aiById('aiDrawThingsStatus');
+        var imageButton = aiById('aiDiscoverDrawThings');
+        if (imageButton) imageButton.disabled = true;
+        if (imageStatus) imageStatus.textContent = t('ai.searching_local');
+        var select = aiById('aiLocalServer');
+        var status = aiById('aiDiscoveryStatus');
+        var request = ++aiDiscoveryRequest;
+        button.disabled = true;
+        status.textContent = t('ai.searching_local');
+        var data = new FormData();
+        data.append('action', 'ai-discover-local');
+        data.append('csrf_token', CSRF_TOKEN);
+        try {
+            var response = await fetch('api.php', { method: 'POST', body: data, cache: 'no-store' });
+            var result = await response.json();
+            if (request !== aiDiscoveryRequest) return;
+            if (!result.success) throw new Error();
+            aiDetectedServers = result.data.servers;
+            aiMask?.setGrpc(result.data.drawThingsBaseUrl?.startsWith('grpcs://') === true, result.data.drawThingsModels);
+            if (imageStatus) imageStatus.textContent = result.data.drawThingsBaseUrl
+                ? t('ai.drawthings_online', { url: result.data.drawThingsBaseUrl }) : t('ai.drawthings_offline');
+            select.replaceChildren(new Option(t('ai.manual_url'), ''));
+            aiDetectedServers.forEach(function(server) {
+                select.add(new Option(server.name, server.baseUrl));
+            });
+            // A single match fills a fresh form only. Never change a saved or manually edited URL.
+            if (!aiById('aiLocalServerGroup').hidden && aiDetectedServers.length === 1 && currentAiSettings.newLocalConnection && !aiById('aiBaseUrl').value && !aiById('aiSettingsForm').dataset.edited) {
+                aiById('aiBaseUrl').value = aiDetectedServers[0].baseUrl;
+                updateAiAvailability(currentAiSettings);
+            }
+            select.value = aiDetectedServer()?.baseUrl || '';
+            status.textContent = aiDetectedServers.length ? t('ai.found_local', { count: aiDetectedServers.length }) : t('ai.no_local');
+            updateAiModelPlaceholders(aiCurrentProvider());
+        } catch (error) {
+            if (request === aiDiscoveryRequest) status.textContent = t('ai.no_local');
+            if (request === aiDiscoveryRequest && imageStatus) imageStatus.textContent = t('ai.drawthings_offline');
+        } finally {
+            if (request === aiDiscoveryRequest) button.disabled = false;
+            if (request === aiDiscoveryRequest && imageButton) imageButton.disabled = false;
+        }
+    }
+    aiById('aiDiscoverLocal')?.addEventListener('click', aiDiscoverLocal);
+    aiById('aiDiscoverDrawThings')?.addEventListener('click', aiDiscoverLocal);
+    aiById('aiLocalServer')?.addEventListener('change', function() { aiChooseServer(this.value); });
+
     function aiIsLocalProviderUrl(baseUrl) {
         try {
             var host = new URL(baseUrl || '').hostname.toLowerCase();
-            return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.startsWith('192.168.') || host.startsWith('10.') || /^172\\.(1[6-9]|2\\d|3[0-1])\\./.test(host);
+            return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]'
+                || /^(?:(?:127|10)\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[0-1]))\.\d+\.\d+$/.test(host);
         } catch (e) {
             return false;
         }
@@ -762,8 +924,9 @@
             || (provider === activeProvider ? !!settings.hasApiKey : false)
             || !!credentials.hasApiKey;
         var baseUrl = document.getElementById('aiBaseUrl')?.value || credentials.baseUrl || settings.baseUrl || '';
-        var allowLocal = !!settings.allowLocalProvider || !!document.getElementById('aiAllowLocalProvider')?.checked;
-        return hasKey || (allowLocal && aiIsLocalProviderUrl(baseUrl));
+        var allowLocal = document.getElementById('aiAllowLocalProvider')?.checked ?? settings.allowLocalProvider;
+        var savedLocal = currentAiSettings?.providerConfigured && !currentAiSettings.hasApiKey && baseUrl === currentAiSettings.baseUrl;
+        return hasKey || (allowLocal && (savedLocal || aiIsLocalProviderUrl(baseUrl)));
     }
 
     function aiProviderCredentials(settings, provider) {
@@ -831,17 +994,19 @@
         var statusKey = 'ai.' + provider + '_models_' + (data.cached ? 'cached' : 'updated');
         hint.textContent = t(statusKey, { count: data.textModels.length, visible: provider === 'kie' ? aiModelSuggestions().length : data.textModels.length,
             date: new Date(data.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined) });
-        if (data.refreshError) hint.textContent += ' ' + t('ai.models_failed', { message: data.refreshError });
+        if (data.refreshError) hint.textContent += '\n' + t('ai.models_failed');
     }
 
     function loadAiModelCatalog(provider, force) {
         if (!aiHasModelCatalog(provider)) return;
+        var catalogs = aiModelCatalogs;
         if (aiCatalogLoading[provider] || (aiModelCatalogs[provider] && !force)) { aiCatalogStatus(provider); return; }
         var failureMessage = '';
         aiCatalogLoading[provider] = true;
         aiCatalogStatus(provider);
         var formData = new FormData();
         formData.append('action', 'ai-' + provider + '-models');
+        aiTargetConnection(formData);
         formData.append('csrf_token', CSRF_TOKEN);
         if (force) formData.append('refresh', '1');
         return fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
@@ -851,14 +1016,16 @@
                     (provider === 'openrouter' && !Array.isArray(result.data?.imageModels))) {
                     throw new Error(result.message || t('ai.openrouter_models_invalid'));
                 }
+                if (catalogs !== aiModelCatalogs) return;
                 aiModelCatalogs[provider] = result.data;
                 if (provider === 'openrouter') applyOpenRouterModels();
                 else if (aiCurrentProvider() === provider) aiModelComboboxes.forEach(function(box) { box.refresh(); });
             })
             .catch(function(error) {
-                failureMessage = t(provider === 'openrouter' ? 'ai.openrouter_models_failed' : 'ai.models_failed', { message: error.message });
+                failureMessage = t(provider === 'openrouter' ? 'ai.openrouter_models_failed' : 'ai.models_failed');
             })
             .finally(function() {
+                if (catalogs !== aiModelCatalogs) return;
                 delete aiCatalogLoading[provider];
                 if (aiCurrentProvider() !== provider) return;
                 aiCatalogStatus(provider);
@@ -1182,10 +1349,16 @@
 
     function updateAiModelPlaceholders(provider) {
         var refreshButton = aiById('aiRefreshModelsBtn');
-        if (refreshButton) refreshButton.hidden = !aiHasModelCatalog(provider);
+        var catalog = aiHasModelCatalog(provider);
+        var canRefresh = catalog || aiCanListSavedModels(provider) || !!aiDetectedServer();
+        if (refreshButton) refreshButton.hidden = !canRefresh;
         var modelToolbar = aiById('aiModelToolbar');
-        if (modelToolbar) modelToolbar.hidden = !aiHasModelCatalog(provider);
-        var preset = aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
+        if (modelToolbar) {
+            modelToolbar.hidden = !canRefresh;
+            aiById('aiImportantVendorsOnly').closest('label').hidden = !catalog;
+        }
+        var preset = currentAiSettings?.newLocalConnection ? { chat: '', text: '' }
+            : aiProviderModelDefaults(provider, aiById('aiBaseUrl')?.value || '');
         var chatInput = aiById('aiChatModel');
         var textInput = aiById('aiTextModel');
         if (chatInput) { chatInput.placeholder = preset.chat; updateClearButton(chatInput); }
@@ -1240,8 +1413,12 @@
         var preset = AI_TEXT_MODEL_PRESETS[provider] || AI_TEXT_MODEL_PRESETS['openai-compatible'];
         // The provider's own list wins once it is loaded; the presets are the fallback.
         var catalog = aiModelCatalogs[provider];
+        var detected = aiDetectedServer();
+        if (detected && !aiCanListSavedModels(provider)) return detected.models.filter(aiIsInteractiveModel);
+        if (currentAiSettings?.newLocalConnection && !detected) return [];
         var models = catalog?.textModels.length ? catalog.textModels.map(function(entry) { return entry.id; })
-            : (aiLiveModels[provider]?.length ? aiLiveModels[provider] : preset.suggestions);
+            : (aiCanListSavedModels(provider) && aiLiveModels[provider]?.length ? aiLiveModels[provider]
+                : (aiIsLocalProviderUrl(aiCurrentBaseUrl()) ? [] : preset.suggestions));
         models = models.filter(aiIsInteractiveModel);
         if (aiHasModelCatalog(provider)) {
             if (aiById('aiImportantVendorsOnly')?.checked !== false) {
@@ -1256,37 +1433,61 @@
     var aiLiveModels = {};
     var aiLiveModelsLoading = {};
 
-    function loadProviderModels(force) {
-        var provider = document.getElementById('aiProvider')?.value || (currentAiSettings && currentAiSettings.provider) || '';
-        var hint = document.getElementById('aiModelsHint');
-        if (!provider || aiHasModelCatalog(provider) || aiLiveModelsLoading[provider]) return;
-        var credentials = aiProviderCredentials(currentAiSettings || {}, provider);
-        if (!credentials.hasApiKey && !(currentAiSettings && currentAiSettings.allowLocalProvider)) {
-            if (hint) hint.textContent = '';
+    function aiCanListSavedModels(provider) {
+        return provider === currentAiSettings?.provider && !currentAiSettings.newLocalConnection && !!currentAiSettings.providerConfigured
+            && aiById('aiBaseUrl')?.value.trim().replace(/\/+$/, '') === currentAiSettings.baseUrl;
+    }
+
+    async function loadProviderModels(force) {
+        var provider = aiCurrentProvider();
+        var hint = aiById('aiModelsHint');
+        var button = aiById('aiRefreshModelsBtn');
+        if (!hint || aiHasModelCatalog(provider)) return;
+        if (!aiCanListSavedModels(provider)) {
+            var detected = aiDetectedServer();
+            if (detected && force) return aiDiscoverLocal();
+            button.disabled = false;
+            hint.textContent = detected ? t('ai.models_loaded', { count: detected.models.length }) : '';
             return;
         }
+        if (aiLiveModelsLoading[provider] === aiLiveModels) return;
+        button.disabled = false;
         if (aiLiveModels[provider] && !force) {
-            if (hint) hint.textContent = t('ai.models_loaded', { count: aiLiveModels[provider].length });
+            hint.textContent = t('ai.models_loaded', { count: aiLiveModels[provider].length });
             return;
         }
-        aiLiveModelsLoading[provider] = true;
+        // A save replaces the cache. An earlier response must not populate the new endpoint's list.
+        var cache = aiLiveModels;
+        aiLiveModelsLoading[provider] = cache;
         var formData = new FormData();
         formData.append('action', 'ai-list-models');
+        aiTargetConnection(formData);
         formData.append('csrf_token', CSRF_TOKEN);
-        if (hint) hint.textContent = t('ai.models_loading');
-        fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' })
-            .then(function(response) { return response.json(); })
-            .then(function(result) {
-                if (!result.success) throw new Error(result.message);
-                var models = Array.isArray(result.data.models) ? result.data.models : [];
-                aiLiveModels[result.data.provider || provider] = models;
-                if (hint && aiCurrentProvider() === provider && result.data.provider === provider) hint.textContent = models.length ? t('ai.models_loaded', { count: models.length }) : '';
-                aiModelComboboxes.forEach(function(combobox) { combobox.refresh(); });
-            })
-            .catch(function(error) {
-                if (hint && aiCurrentProvider() === provider) hint.textContent = t('ai.models_failed', { message: error.message });
-            })
-            .finally(function() { delete aiLiveModelsLoading[provider]; });
+        formData.append('localProfile', currentAiSettings.localProfile ? '1' : '0');
+        button.disabled = true;
+        hint.textContent = t('ai.models_loading');
+        try {
+            var response = await fetch('api.php', { method: 'POST', body: formData, cache: 'no-store' });
+            var result = await response.json();
+            if (cache !== aiLiveModels || aiCurrentProvider() !== provider || !aiCanListSavedModels(provider)) return;
+            if (!result.success && result.data?.error === 'auth') {
+                hint.textContent = t('ai.models_auth_failed');
+                return;
+            }
+            if (!result.success || result.data?.provider !== provider || !Array.isArray(result.data.models)) throw new Error();
+            cache[provider] = result.data.models;
+            hint.textContent = t('ai.models_loaded', { count: cache[provider].length });
+            aiModelComboboxes.forEach(function(box) { box.refresh(); });
+        } catch (error) {
+            if (cache === aiLiveModels && aiCurrentProvider() === provider && aiCanListSavedModels(provider)) {
+                hint.textContent = t(aiIsLocalProviderUrl(aiCurrentBaseUrl()) ? 'ai.local_models_failed' : 'ai.models_failed');
+            }
+        } finally {
+            if (aiLiveModelsLoading[provider] === cache) {
+                delete aiLiveModelsLoading[provider];
+                if (aiCurrentProvider() === provider) button.disabled = false;
+            }
+        }
     }
 
     // Custom combobox: identical rendering in every browser (incl. Safari and
@@ -1550,11 +1751,13 @@
     function aiLoadLiveImageModels(id, refresh) {
         if (!['fal', 'comet', 'kie'].includes(id)) return;
         if ((aiLiveImageModels[id] && !refresh) || aiLiveImageLoading[id]) return;
+        var catalogs = aiLiveImageModels;
         aiLiveImageLoading[id] = true;
         var hint = aiById('aiImageServiceModelHint');
         if (hint && aiImageServiceId() === id) hint.textContent = t('ai.models_loading');
         var formData = new FormData();
         formData.append('action', 'ai-image-models');
+        aiTargetConnection(formData);
         formData.append('service', id);
         if (id === 'kie') formData.append('inherit', aiImageServiceId() === 'inherit' ? '1' : '0');
         if (refresh) formData.append('refresh', '1');
@@ -1563,12 +1766,15 @@
             .then(function(response) { return response.json(); })
             .then(function(result) {
                 if (!result.success || !Array.isArray(result.data?.models)) throw new Error(result.message || t('ai.openrouter_models_invalid'));
+                if (catalogs !== aiLiveImageModels) return;
                 aiLiveImageModels[id] = result.data;
             })
             .catch(function(error) {
+                if (catalogs !== aiLiveImageModels) return;
                 aiLiveImageModels[id] = Object.assign({}, aiLiveImageModels[id] || { models: [] }, { failed: String(error.message || '') });
             })
             .finally(function() {
+                if (catalogs !== aiLiveImageModels) return;
                 aiLiveImageLoading[id] = false;
                 if (aiImageServiceId() === id || (id === 'kie' && aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie')) {
                     aiRenderImageService(false);
@@ -1592,6 +1798,7 @@
         settings = settings || currentAiSettings || {};
         var id = aiImageServiceId(settings);
         if (id === 'inherit') return !aiUsesAnthropic(settings);
+        if (id === 'drawthings') return !!settings.localProfile && !!settings.allowLocalProvider;
         var status = aiImageServiceStatusOf(id, settings);
         var hasKey = !!aiTypedSecret('aiImageApiKey') || !!status.hasApiKey || !!status.chatKeyAvailable;
         var base = id === 'custom' ? String(aiById('aiImageCustomBaseUrl')?.value || ((settings.imageService || {}).custom || {}).baseUrl || '').trim() : 'x';
@@ -1604,6 +1811,7 @@
         settings = settings || currentAiSettings || {};
         var id = aiImageServiceId(settings);
         if (id === 'inherit') return aiUsesAnthropic(settings) ? t('ai.image_service_inherit_anthropic') : '';
+        if (id === 'drawthings') return aiImageServiceUsable(settings) ? '' : t('ai.allow_local_provider_hint');
         var entry = AI_IMG.services[id] || {};
         var name = entry.label ? t(entry.label) : id;
         var status = aiImageServiceStatusOf(id, settings);
@@ -1618,6 +1826,7 @@
     // The service and model the image price belongs to; null when no image can be generated.
     function aiImagePriceContext() {
         var id = aiImageServiceId();
+        if (id === 'drawthings') return null;
         if (id === 'inherit') {
             if (aiUsesAnthropic()) return null;
             id = currentAiProviderKey();
@@ -1762,7 +1971,14 @@
     function aiRenderImageService(resetKey) {
         if (!aiById('aiImageServiceSection')) return;
         var id = aiImageServiceId();
-        var explicit = id !== 'inherit';
+        var drawThings = id === 'drawthings';
+        var explicit = id !== 'inherit' && !drawThings;
+        if (aiById('aiDrawThingsGroup')) {
+            aiById('aiDrawThingsGroup').hidden = !drawThings;
+            aiById('aiDrawThingsLimitGroup').hidden = !drawThings;
+            aiById('aiDrawThingsMinutes').disabled = !drawThings;
+            if (drawThings) aiById('aiDrawThingsModel').value = aiImageServiceModelValue(id);
+        }
         aiById('aiImageServiceModelGroup').hidden = !explicit;
         aiById('aiImageServiceKeyGroup').hidden = !explicit;
         aiById('aiImageCustomGroup').hidden = id !== 'custom';
@@ -1777,7 +1993,10 @@
         var modelHint = aiById('aiImageServiceModelHint');
         var text = '';
         var kind = 'warning';
-        if (!explicit) {
+        if (drawThings) {
+            hint.textContent = t('ai.drawthings_reference');
+            modelHint.textContent = '';
+        } else if (!explicit) {
             hint.textContent = t('ai.image_service_inherit_hint');
             if (aiUsesAnthropic()) text = t('ai.image_service_inherit_anthropic');
             modelHint.textContent = '';
@@ -1792,7 +2011,7 @@
                 var live = aiLiveImageModels[id];
                 if (!live && !aiLiveImageLoading[id]) aiLoadLiveImageModels(id, false);
                 else if (aiLiveImageLoading[id]) modelHint.textContent = t('ai.models_loading');
-                else if (live && live.failed !== undefined) modelHint.textContent = t('ai.models_failed', { message: live.failed });
+                else if (live && live.failed !== undefined) modelHint.textContent = t('ai.models_failed');
                 else if (live) modelHint.textContent = t('ai.image_service_models_loaded', { count: (live.models || []).length });
             }
             if (id === 'custom' && !String(aiById('aiImageCustomBaseUrl')?.value || '').trim()) { text = t('ai.image_service_custom_base_url_missing'); kind = 'warning'; }
@@ -1809,6 +2028,16 @@
         var image = (settings && settings.imageService) || {};
         var custom = image.custom || {};
         var provider = image.provider || 'inherit';
+        var select = aiById('aiImageService');
+        if (select && aiById('aiDrawThingsGroup')) {
+            var option = select.querySelector('option[value="drawthings"]');
+            if (settings.localProfile && !option) {
+                select.add(new Option(t('ai.image_service_drawthings'), 'drawthings'), 1);
+                aiById('aiDrawThingsModel').replaceChildren(...AI_IMG.services.drawthings.models.map(function(row) {
+                    return new Option(row.label, row.id);
+                }));
+            } else if (!settings.localProfile && option) option.remove();
+        }
         if (aiById('aiImageService')) aiById('aiImageService').value = provider;
         if (aiById('aiImageServiceModel')) aiById('aiImageServiceModel').value = image.model || (image.models || {})[provider] || '';
         if (aiById('aiImageCustomBaseUrl')) aiById('aiImageCustomBaseUrl').value = custom.baseUrl || '';
@@ -1824,11 +2053,11 @@
         var id = aiImageServiceId();
         var typedKey = aiTypedSecret('aiImageApiKey');
         var keys = {};
-        if (typedKey && id !== 'inherit') keys[id] = { apiKey: typedKey };
+        if (typedKey && id !== 'inherit' && id !== 'drawthings') keys[id] = { apiKey: typedKey };
         return {
             imageService: {
                 provider: id,
-                model: String(aiById('aiImageServiceModel')?.value || '').trim(),
+                model: id === 'drawthings' ? aiImageServiceModelValue(id) : String(aiById('aiImageServiceModel')?.value || '').trim(),
                 custom: {
                     baseUrl: String(aiById('aiImageCustomBaseUrl')?.value || '').trim(),
                     sizeMode: aiById('aiImageCustomSizeMode')?.value || 'size',
@@ -1911,7 +2140,8 @@
         else if (catalog?.fetchedAt) status = t(catalog.cached ? 'ai.kie_models_cached' : 'ai.kie_models_updated', {
             visible: visible, count: rows.length, date: new Date(catalog.fetchedAt * 1000).toLocaleString(document.documentElement.lang || undefined)
         });
-        aiById('aiImageCatalogHint').textContent = [t(count ? 'ai.kie_editing_models' : 'ai.kie_add_reference'), status, catalog?.failed || catalog?.refreshError].filter(Boolean).join(' ');
+        aiById('aiImageCatalogHint').textContent = [t(count ? 'ai.kie_editing_models' : 'ai.kie_add_reference'), status].filter(Boolean).join(' ')
+            + (catalog?.failed || catalog?.refreshError ? '\n' + t('ai.models_failed') : '');
     }
 
     aiById('aiImageVendor')?.addEventListener('change', function() { updateAiImageModelControl(currentAiSettings); });
@@ -1978,6 +2208,10 @@
     function aiImageResolutionSteps() {
         var model = aiById('aiImageModelPicker')?.value || aiById('aiImageModel')?.value || '';
         var service = aiImageServiceId();
+        if (service === 'drawthings') {
+            var steps = aiImageModelInfo(service, model)?.resolutions || [];
+            return steps.map(step => step === '0.5K' ? 'preview' : step);
+        }
         if (service === 'kie' || (service === 'inherit' && currentAiProviderKey() === 'kie')) {
             var row = aiLiveImageModels.kie?.models.find(function(item) { return item.id === model; });
             if (row) return (aiImageReferences?.length ? row.editResolutions : row.resolutions) || [];
@@ -1993,9 +2227,10 @@
         if (!scale) return;
         var current = Number(scale.value) || 2048;
         var steps = aiImageResolutionSteps();
-        var values = { '1K': 1024, '2K': 2048, '3K': 3072, '4K': 3840 };
+        if (steps.includes('preview') && !scale.querySelector('option[value="512"]')) current = 512;
+        var values = { preview: 512, '1K': 1024, '2K': 2048, '3K': 3072, '4K': 3840 };
         var options = Object.keys(values).filter(function(step) { return steps.includes(step); });
-        scale.replaceChildren(...options.map(function(step) { return new Option(step, values[step]); }));
+        scale.replaceChildren(...options.map(function(step) { return new Option(step === 'preview' ? t('ai.drawthings_preview') + ' (512)' : step, values[step]); }));
         scale.closest('.form-group').hidden = !options.length;
         var lower = options.filter(function(step) { return values[step] <= current; });
         if (options.length) scale.value = String(values[lower.pop() || options[0]]);
@@ -2021,10 +2256,18 @@
         if (typeof syncAiImageHints === 'function') syncAiImageHints();
         var status = document.getElementById('aiProviderStatus');
         if (status) {
+            var connections = aiById('aiConnections');
+            var inactive = connections && aiEditingInactive(settings);
+            status.hidden = !!(inactive && usable);
             status.className = 'ai-status-box ' + (usable ? 'ai-status-box--ok' : 'ai-status-box--warning');
             status.textContent = usable
                 ? t('ai.configured_status')
                 : (configured ? t('ai.disabled_status') : t('ai.not_configured_text'));
+            if (connections && !settings.localProfile && !configured) status.textContent = t('ai.api_needed');
+            if (inactive && usable && aiById('aiSwitchProfile').disabled) {
+                status.hidden = false;
+                status.textContent = t('ai.save_first');
+            }
         }
 
         var banner = document.getElementById('aiUnavailableBanner');
@@ -2040,12 +2283,28 @@
             el.disabled = !imageUsable || (el.id === 'aiRefreshImageCatalog' && !!aiLiveImageLoading.kie);
         });
 
+        updateAiFilenameButton();
+        var drawThings = aiImageServiceId(settings) === 'drawthings';
+        var reference = aiById('aiImageReference');
+        if (reference) {
+            if (reference.dataset.localService !== String(drawThings) && aiImageReferences?.length) {
+                // A reference selected for the local service must not follow a service switch.
+                aiImageReferences = [];
+                updateAiImageReferences();
+            }
+            reference.dataset.localService = String(drawThings);
+            aiMask?.setSource();
+        }
+        ['aiImageQuality', 'aiImageModeration'].forEach(function(id) {
+            var group = aiById(id)?.closest('.form-group');
+            if (group) group.hidden = drawThings;
+        });
         var imageModel = String(document.getElementById('aiImageModelPicker')?.value ?? settings.imageModel ?? '').trim();
         var imageModelMissing = imageUsable && !imageModel;
         var imageModelNote = document.getElementById('aiImageModelNote');
         var imageButton = document.getElementById('aiGenerateImageButton');
         if (imageButton) {
-            imageButton.disabled = !imageUsable || imageModelMissing || !!aiImageBusy;
+            imageButton.disabled = !imageUsable || imageModelMissing || !!aiImageBusy || !!aiMask?.needsSelection();
         }
         if (imageModelNote) {
             var imageUnavailable = usable && aiFeatureEnabled(settings, 'imageGeneration') ? aiImageUnavailableMessage(settings) : '';
@@ -2065,19 +2324,41 @@
         refreshSeoAiButtons();
     }
 
-    async function loadAiSettings() {
+    async function loadAiSettings(profile) {
         if (!AI_FEATURES_ENABLED) return;
+        var form = aiById('aiSettingsForm');
+        if (!profile && form?.getAttribute('aria-busy') === 'true' && currentTab === 'settings') return;
+        var request = ++aiSettingsRequest;
+        var connections = aiById('aiConnections');
+        if (connections) {
+            form.inert = true;
+            form.setAttribute('aria-busy', 'true');
+            connections.inert = true;
+        }
         try {
-            var response = await fetch('api.php?action=load-ai-settings');
+            var url = 'api.php?action=load-ai-settings' + (profile ? '&editProfile=' + encodeURIComponent(profile) : '');
+            var response = await fetch(url, { cache: 'no-store' });
             var result = await response.json();
-            if (!result.success) throw new Error(result.message || 'Could not load AI settings');
-            currentAiSettings = result.data.settings || {};
-            populateAiSettings(currentAiSettings);
+            if (request !== aiSettingsRequest) return;
+            if (!result.success) throw new Error(result.message || t('toast.error'));
+            var settings = result.data.settings || {};
+            if (currentAiSettings?.localProfile !== settings.localProfile) aiResetConnectionLists();
+            currentAiSettings = settings;
+            if (form) delete form.dataset.edited;
+            if (aiById('aiSettingsResult')) setSettingsResult(aiById('aiSettingsResult'));
+            populateAiSettings(settings);
             updateAiUsage(result.data.usage);
-            updateDashboardAiPanel(currentAiSettings);
+            if (currentTab === 'settings' && settings.localProfile) aiDiscoverLocal();
         } catch (error) {
-            var usage = document.getElementById('aiUsageSummary');
-            if (usage) usage.textContent = error.message;
+            if (request !== aiSettingsRequest) return;
+            if (currentAiSettings) aiRenderConnection(currentAiSettings);
+            showToast(error.message, 'error');
+        } finally {
+            if (connections && request === aiSettingsRequest) {
+                form.inert = false;
+                form.removeAttribute('aria-busy');
+                connections.inert = false;
+            }
         }
     }
 
@@ -2085,6 +2366,7 @@
         settings = settings || {};
         var provider = settings.provider || 'openai-compatible';
         var providerCredentials = aiProviderCredentials(settings, provider);
+        if (!aiEditingInactive(settings)) aiRuntimeSettings = settings;
         var fields = {
             aiEnabled: !!settings.enabled,
             aiAllowLocalProvider: !!settings.allowLocalProvider,
@@ -2111,6 +2393,7 @@
             aiMaxInputTokens: settings.limits?.maxInputTokens ?? 64000,
             aiMaxOutputTokens: settings.limits?.maxOutputTokens ?? 16000,
             aiRequestTimeout: settings.limits?.requestTimeoutSeconds ?? 300,
+            aiDrawThingsMinutes: settings.limits?.drawThingsMinutes ?? 45,
             aiImagePrice: settings.pricing?.imageCentsPerRequest ?? 5,
             aiFxRate: settings.pricing?.usdPerEur > 0 ? settings.pricing.usdPerEur : ''
         };
@@ -2118,6 +2401,8 @@
             var el = document.getElementById(id);
             if (el) el.value = values[id];
         });
+        if (settings.newLocalConnection) aiById('aiBaseUrl').value = '';
+        aiRenderConnection(settings);
         updateAiImageModelControl(settings);
         aiPopulateImageService(settings);
         updateAiImageModelControl(settings);
@@ -2138,7 +2423,7 @@
         updateAiApiKeyHint(provider);
         updateAiModelPlaceholders(provider);
         updateAiAvailability(settings);
-        aiSyncDashboardCopilot(settings);
+        if (!aiEditingInactive(settings)) aiSyncDashboardCopilot(settings);
     }
 
     function updateAiApiKeyHint(provider) {
@@ -2149,7 +2434,7 @@
     // The organization header only goes to providers that take it.
     function aiUpdateOrganizationVisibility(provider) {
         var group = document.getElementById('aiOrganizationGroup');
-        if (group) group.hidden = provider === 'anthropic' || provider === 'kie';
+        if (group) group.hidden = provider === 'anthropic' || provider === 'kie' || !!currentAiSettings?.localProfile || aiIsLocalProviderUrl(aiCurrentBaseUrl());
     }
 
     function applyAiDefaultsForNewApiKey() {
@@ -2181,6 +2466,7 @@
         var imagePart = aiCollectImageService();
         var agentPart = collectAgentSettings();
         return {
+            localProfile: !!currentAiSettings?.localProfile,
             enabled: document.getElementById('aiEnabled').checked,
             provider: provider,
             baseUrl: document.getElementById('aiBaseUrl').value.trim(),
@@ -2210,7 +2496,8 @@
                 dailyImageRequests: parseInt(document.getElementById('aiDailyImageRequests').value || '0', 10),
                 maxInputTokens: parseInt(document.getElementById('aiMaxInputTokens').value || '0', 10),
                 maxOutputTokens: parseInt(document.getElementById('aiMaxOutputTokens').value || '0', 10),
-                requestTimeoutSeconds: parseInt(document.getElementById('aiRequestTimeout').value || '0', 10)
+                requestTimeoutSeconds: parseInt(document.getElementById('aiRequestTimeout').value || '0', 10),
+                drawThingsMinutes: parseInt(aiById('aiDrawThingsMinutes')?.value || '45', 10)
             },
             pricing: {
                 models: aiCollectPriceChanges(),
@@ -2332,7 +2619,7 @@
         var messages = [];
         if (!(settings.agent && settings.agent.enabled)) {
             messages.push(t('ai.agent_status_off'));
-        } else if (!settings.enabled || !settings.hasApiKey) {
+        } else if (!settings.enabled || !settings.providerConfigured) {
             messages.push(t('ai.agent_status_ai_off'));
         } else if (status.toolStatus === 'chat_only' || status.toolStatus === 'unverified') {
             messages.push(kieToolStatusText(status.toolStatus));
@@ -2363,6 +2650,7 @@
         box.textContent = t('ai.agent_checking_model');
         var data = new FormData();
         data.append('action', 'ai-kie-model-tools');
+        aiTargetConnection(data);
         data.append('csrf_token', CSRF_TOKEN);
         data.append('model', model);
         var status = 'unverified';
@@ -2432,7 +2720,7 @@
     var aiCopilotLoading = false;
     function aiSyncDashboardCopilot(settings) {
         if (!AI_FEATURES_ENABLED || !settings) return;
-        var available = !!settings.enabled && !!settings.hasApiKey && !!(settings.features && settings.features.backendAssistant)
+        var available = !!settings.enabled && !!settings.providerConfigured && !!(settings.features && settings.features.backendAssistant)
             && !(settings.assistantSurfaces && settings.assistantSurfaces.dashboard === false)
             && (!settings.agent?.enabled || settings.agent.classicMode !== false || !!window.NB_AI_AGENT?.available);
         window.NB_AI_COPILOT_AVAILABLE = available;
@@ -2500,6 +2788,8 @@
     });
 
     document.getElementById('aiImageModelPicker')?.addEventListener('change', function() {
+        if (aiMask && !aiMask.allowModel(this)) return;
+        if (aiImageServiceId() === 'drawthings') updateAiImageReferences();
         var imageInput = document.getElementById('aiImageModel');
         if (aiImageServiceId() !== 'inherit') {
             var serviceModel = document.getElementById('aiImageServiceModel');
@@ -2535,6 +2825,11 @@
     });
 
     aiById('aiImageService')?.addEventListener('change', aiImageServiceChanged);
+    aiById('aiDrawThingsModel')?.addEventListener('change', function() {
+        if (aiImageServiceId() !== 'drawthings' || (aiMask && !aiMask.allowModel(this))) return;
+        aiById('aiImageServiceModel').value = this.value;
+        aiById('aiImageServiceModel').dispatchEvent(new Event('change', { bubbles: true }));
+    });
     ['input', 'change'].forEach(function(type) {
         aiById('aiImageServiceModel')?.addEventListener(type, function() {
             aiRenderImageService(false);
@@ -2553,6 +2848,11 @@
         });
     });
 
+    aiById('aiBaseUrl')?.addEventListener('change', function() {
+        if (aiById('aiLocalServer')) aiById('aiLocalServer').value = aiDetectedServer()?.baseUrl || '';
+        aiUpdateOrganizationVisibility(aiCurrentProvider());
+        updateAiModelPlaceholders(aiCurrentProvider());
+    });
     document.getElementById('aiBaseUrl')?.addEventListener('input', function() {
         aiRenderEffort('chat');
         aiRenderEffort('text');
@@ -2569,6 +2869,8 @@
                 try {
                     var formData = new FormData();
                     formData.append('action', 'ai-clear-secret');
+                    aiTargetConnection(formData);
+                    formData.append('localProfile', currentAiSettings?.localProfile ? '1' : '0');
                     formData.append('target', target);
                     formData.append('csrf_token', CSRF_TOKEN);
                     var response = await fetch('api.php', { method: 'POST', body: formData });
@@ -2577,12 +2879,15 @@
                     var fresh = result.data.settings || {};
                     currentAiSettings = Object.assign({}, currentAiSettings, {
                         hasApiKey: fresh.hasApiKey,
+                        providerConfigured: fresh.providerConfigured,
                         providerCredentials: fresh.providerCredentials,
                         research: Object.assign({}, (currentAiSettings || {}).research, { hasBraveApiKey: !!(fresh.research && fresh.research.hasBraveApiKey) }),
                         stock: Object.assign({}, (currentAiSettings || {}).stock, { hasPexelsApiKey: !!(fresh.stock && fresh.stock.hasPexelsApiKey) }),
                         agentStatus: fresh.agentStatus,
                         imageServiceStatus: fresh.imageServiceStatus
                     });
+                    if (!aiEditingInactive(currentAiSettings)) aiRuntimeSettings = currentAiSettings;
+                    aiRenderConnection(currentAiSettings);
                     aiLiveModels = {};
                     aiLiveImageModels = {};
                     updateAiApiKeyHint(aiCurrentProvider());
@@ -2590,7 +2895,7 @@
                     aiSetSecretField('aiBraveApiKey', 'aiRemoveBraveApiKey', 'aiBraveApiKeyHint', !!currentAiSettings.research.hasBraveApiKey);
                     aiSetSecretField('aiPexelsApiKey', 'aiRemovePexelsApiKey', 'aiPexelsApiKeyHint', !!currentAiSettings.stock.hasPexelsApiKey);
                     renderAgentStatus(currentAiSettings);
-                    aiSyncDashboardCopilot(currentAiSettings);
+                    if (!aiEditingInactive(currentAiSettings)) aiSyncDashboardCopilot(currentAiSettings);
                     updateAiAvailability(Object.assign({}, currentAiSettings, collectAiSettingsForm(), { hasApiKey: !!currentAiSettings.hasApiKey }));
                     if (result.data.usage) updateAiUsage(result.data.usage);
                     showToast(t('ai.key_removed'), 'success');

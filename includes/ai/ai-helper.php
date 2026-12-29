@@ -200,6 +200,10 @@ function nibblyAiLoadSettings(bool $public = false): array {
         $settings['imageService'] = array_intersect_key($imageStatus, array_flip(['provider', 'model', 'models', 'custom']));
         $settings['imageServiceStatus'] = array_intersect_key($imageStatus, array_flip(['services', 'active']));
         $settings['hasApiKey'] = trim((string)($settings['apiKey'] ?? '')) !== '';
+        $settings['localProfile'] = nibblyAiUsesLocalProfile();
+        $settings['activeLocalProfile'] = nibblyAiActiveLocalProfile();
+        $settings['newLocalConnection'] = $settings['localProfile'] && !is_file(nibblyAiSettingsPath());
+        $settings['providerConfigured'] = $settings['hasApiKey'] || nibblyAiAllowsKeylessProvider($settings);
         foreach ($settings['providerCredentials'] as $provider => $credentials) {
             $settings['providerCredentials'][$provider] = [
                 'baseUrl' => (string)($credentials['baseUrl'] ?? ''),
@@ -249,6 +253,10 @@ function nibblyAiSaveSettings(array $input, array $existing = []): array {
     }
     if (!empty($input['clearApiKey'])) {
         $apiKey = '';
+    }
+    // Changing a local server must never forward a stored token to the new endpoint.
+    if (nibblyAiUsesLocalProfile() && !$newApiKeyProvided && $apiKey !== '' && $baseUrl !== $currentProviderCredentials['baseUrl']) {
+        throw new RuntimeException(function_exists('t') ? t('ai.local_key_change') : 'Remove or replace the saved key before changing the local URL.');
     }
     $organization = substr(trim((string)($input['organization'] ?? $currentProviderCredentials['organization'] ?? '')), 0, 120);
     $providerCredentials[$provider] = [
@@ -356,6 +364,10 @@ function nibblyAiSaveSettings(array $input, array $existing = []): array {
         ]
     ];
 
+    if (nibblyAiUsesLocalProfile() && ($settings['imageService']['provider'] === 'drawthings' || isset($existing['limits']['drawThingsMinutes']))) {
+        $settings['limits']['drawThingsMinutes'] = nibblyAiClampInt($input['limits']['drawThingsMinutes'] ?? $existing['limits']['drawThingsMinutes'] ?? 45, 1, 120);
+    }
+
     require_once __DIR__ . '/agent/agent-config.php';
     $settings = array_merge($settings, nibblyAgentSettingsForSave($input, $existing));
 
@@ -419,6 +431,11 @@ function nibblyAiChatExecute(array $messages, array $options = []): array {
 
     $model = (string)($options['model'] ?? $settings['chatModel']);
     $plan = nibblyAiReasoningPlan($settings, $model, nibblyAiOptionPurpose($options));
+    if (!empty($options['shortFilename']) && nibblyAiLocalFilenameCanSkipReasoning($settings, $model)) {
+        $plan['effort'] = 'none';
+        $plan['param'] = 'openai';
+        $options['maxOutputTokens'] = 96;
+    }
     $maxOutput = nibblyAiOutputBudget($settings, $options, $plan);
     $reservation = nibblyAiReservationCost($settings, $model, $inputTokens, $maxOutput);
     nibblyAiAssertWithinLimits($settings, 'text', $reservation['cents'], ['model' => $model, 'priced' => $reservation['priced']]);
@@ -681,6 +698,7 @@ function nibblyAiGenerateText(string $prompt, array $options = []): array {
     return nibblyAiChat($messages, [
         'feature' => $feature,
         'purpose' => in_array($options['purpose'] ?? '', NIBBLY_AI_PURPOSES, true) ? $options['purpose'] : 'text',
+        'shortFilename' => !empty($options['shortFilename']),
         'model' => $model !== '' ? $model : ($settings['textModel'] ?: $settings['chatModel']),
         'maxOutputTokens' => $options['maxOutputTokens'] ?? null,
         'temperature' => $options['temperature'] ?? 0.4
@@ -694,6 +712,9 @@ function nibblyAiGenerateImage(string $prompt, array $options = []): array {
 function nibblyAiGenerateImageExecute(string $prompt, array $options = []): array {
     $settings = nibblyAiLoadSettings(false);
     $service = nibblyAiImageServiceResolve($settings);
+    if (isset($options['_drawThings']) && $options['_drawThings'] !== ($service['id'] === 'drawthings')) {
+        throw new RuntimeException(function_exists('t') ? t('ai.profile_changed') : 'AI profile changed.');
+    }
     nibblyAiEnsureImageReady($settings, $service);
 
     $prompt = trim($prompt);
@@ -751,6 +772,21 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
 
     // The price follows what the request asks for: resolution step and quality (a model may price them differently).
     $referencePaths = nibblyAiCollectReferenceImagePaths($options);
+    // PHP groups multipart uploads and media paths. Restore the user's canvas-first order.
+    if (!empty($options['referenceOrder']) && $service['id'] === 'drawthings') {
+        $order = (string)$options['referenceOrder'];
+        $file = 0;
+        $media = count($options['referenceImagePaths'] ?? []);
+        if (!preg_match('/^[fm]{1,4}$/D', $order) || strlen($order) !== count($referencePaths)
+            || substr_count($order, 'f') !== $media) throw new RuntimeException(t('ai.drawthings_invalid_reference'));
+        $sorted = [];
+        foreach (str_split($order) as $kind) $sorted[] = $referencePaths[$kind === 'f' ? $file++ : $media++];
+        $referencePaths = $sorted;
+    }
+    if (!empty($options['maskPath'])) {
+        if ($service['id'] !== 'drawthings' || !$referencePaths) throw new RuntimeException(t('ai.mask_requires_grpc'));
+        $outputFormat = 'png';
+    }
     if ($referencePaths && isset($service['spec']['editSpec'])) $service['spec'] = $service['spec']['editSpec'];
     $resolution = nibblyAiImageRequestResolution($service, $model, ['imageScale' => $options['imageScale'] ?? null, 'size' => $size, 'aspectRatio' => $aspectRatio]);
     $price = nibblyAiImagePrice($settings, $service, $model, ['resolution' => $resolution, 'quality' => $quality]);
@@ -779,6 +815,9 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
         'outputCompression' => $outputCompression,
         'moderation' => $moderation,
         'referencePaths' => $referencePaths,
+        'changeStrength' => $options['changeStrength'] ?? 60,
+        'maskPath' => $options['maskPath'] ?? '',
+        'requireGrpc' => !empty($options['requireGrpc']),
         'filenameHint' => $options['filenameHint'] ?? 'ai-image',
         'storageDir' => (string)($options['storageDir'] ?? '')
     ]);
@@ -843,11 +882,15 @@ function nibblyAiEnsureImageReady(array $settings, array $service): void {
     }
 }
 
+function nibblyAiAllowsKeylessProvider(array $settings): bool {
+    return !empty($settings['allowLocalProvider']) && nibblyAiIsLocalBaseUrl((string)($settings['baseUrl'] ?? ''));
+}
+
 function nibblyAiEnsureEnabled(array $settings): void {
     if (empty($settings['enabled'])) {
         throw new RuntimeException('AI features are disabled.');
     }
-    if (trim((string)($settings['apiKey'] ?? '')) === '' && !nibblyAiIsLocalBaseUrl((string)$settings['baseUrl'])) {
+    if (trim((string)($settings['apiKey'] ?? '')) === '' && !nibblyAiAllowsKeylessProvider($settings)) {
         throw new RuntimeException('AI API key is missing.');
     }
 }
@@ -1118,15 +1161,39 @@ function nibblyAiImageJobPath(string $id): string {
 }
 
 function nibblyAiCreateImageJob(string $kind, array $payload): array {
+    $drawThings = nibblyAiUsesLocalProfile() && nibblyAiImageServiceConfig(nibblyAiLoadSettings(false))['provider'] === 'drawthings';
+    $uploads = (array)($payload['options']['referenceImagePaths'] ?? []);
+    $refs = count($uploads) + count((array)($payload['options']['referenceMediaPaths'] ?? []));
+    $mask = $payload['options']['maskPath'] ?? '';
+    if ($mask || !empty($payload['options']['requireGrpc']) || ($drawThings && $refs > 1)) {
+        $model = $payload['options']['model'] ?? nibblyAiEffectiveImageModel(nibblyAiLoadSettings(false));
+        if (!$drawThings || !nibblyAiGrpcSupportsEdit(nibblyAiImageModelSpec('drawthings', (string)$model), $refs, (bool)$mask)
+            || !nibblyAiGrpcAvailable()) {
+            throw new RuntimeException(function_exists('t') ? t('ai.mask_requires_grpc') : 'Draw Things gRPC required.');
+        }
+    }
     nibblyAiEnsureImageJobsDir();
     $id = 'job_' . gmdate('Ymd_His') . '_' . substr(bin2hex(random_bytes(5)), 0, 10);
     $jobDir = NIBBLY_AI_IMAGE_JOBS_DIR . '/' . $id;
     if (!is_dir($jobDir)) {
         mkdir($jobDir, 0755, true);
     }
+    if ($mask) {
+        $payload['options']['maskPath'] = nibblyAiPersistDrawThingsMask($mask, $jobDir);
+        $payload['options']['outputFormat'] = 'png';
+    }
     $payload = nibblyAiPersistImageJobReferences($payload, $jobDir);
+    // Never silently turn a failed reference upload into a text-only render.
+    if ($drawThings && count($uploads) !== count($payload['options']['referenceImagePaths'])) {
+        foreach ($payload['options']['referenceImagePaths'] as $path) @unlink($path);
+        if ($mask) @unlink($payload['options']['maskPath']);
+        @rmdir($jobDir);
+        throw new RuntimeException(function_exists('t') ? t('ai.drawthings_invalid_reference') : 'Cannot process the reference image.');
+    }
     $job = [
         'id' => $id,
+        'localProfile' => nibblyAiUsesLocalProfile(),
+        'drawThings' => $drawThings,
         'kind' => in_array($kind, ['dashboard', 'copilot', 'agent'], true) ? $kind : 'dashboard',
         'status' => 'queued',
         'createdAt' => gmdate('c'),
@@ -1412,10 +1479,13 @@ function nibblyAiProviderRequest(array $settings, string $path, array $body): ar
  * @return string[]
  * @throws RuntimeException
  */
-function nibblyAiListProviderModels(array $settings): array {
+function nibblyAiListProviderModels(array $settings, bool $discovery = false): array {
     $baseUrl = rtrim((string)($settings['baseUrl'] ?? ''), '/');
     if ($baseUrl === '') throw new RuntimeException('AI base URL is missing.');
     nibblyAiValidateBaseUrl($baseUrl, !empty($settings['allowLocalProvider']));
+    if (trim((string)($settings['apiKey'] ?? '')) === '' && !nibblyAiAllowsKeylessProvider($settings)) {
+        throw new RuntimeException('AI API key is missing.');
+    }
     if (nibblyAiIsKieSettings($settings)) return array_column(nibblyAiKieModels($settings)['textModels'], 'id');
     $headers = ['Accept: application/json'];
     $key = trim((string)($settings['apiKey'] ?? ''));
@@ -1430,6 +1500,9 @@ function nibblyAiListProviderModels(array $settings): array {
     $ch = curl_init($baseUrl . '/models' . (nibblyAiIsAnthropicSettings($settings) ? '?limit=1000' : ''));
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20,
         CURLOPT_FOLLOWLOCATION => false, CURLOPT_MAXFILESIZE => 5 * 1024 * 1024, CURLOPT_NOSIGNAL => true]);
+    if ($discovery) {
+        curl_setopt_array($ch, [CURLOPT_PROXY => '', CURLOPT_CONNECTTIMEOUT_MS => 350, CURLOPT_TIMEOUT_MS => 1400]);
+    }
     $raw = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $error = curl_error($ch);
@@ -1437,19 +1510,59 @@ function nibblyAiListProviderModels(array $settings): array {
     if ($raw === false) throw new RuntimeException($error !== '' ? $error : 'The provider did not answer.');
     $data = json_decode((string)$raw, true);
     if ($status < 200 || $status >= 300) {
-        throw new RuntimeException(is_array($data) ? (string)($data['error']['message'] ?? $data['message'] ?? 'AI provider error') : 'AI provider error (HTTP ' . $status . ')');
+        throw new RuntimeException('Model list request failed.', $status);
     }
+    $models = $data['data'] ?? $data['models'] ?? null;
+    if (!is_array($models) || !array_is_list($models)) throw new RuntimeException('Invalid model list.');
     $ids = [];
-    foreach ((array)($data['data'] ?? $data['models'] ?? []) as $model) {
+    foreach ($models as $model) {
         $id = is_array($model) ? (string)($model['id'] ?? $model['name'] ?? '') : (string)$model;
         $id = preg_replace('#^models/#', '', trim($id)) ?? '';
         if ($id === '' || strlen($id) > 120 || !preg_match('/^[A-Za-z0-9._:\/-]+$/', $id)) continue;
-        if (preg_match('/embed|whisper|tts|dall-e|moderation|image|audio|realtime|transcribe|speech|sora|search-preview|rerank/i', $id)) continue;
+        if (preg_match('/embed|whisper|tts|dall-e|moderation|image|audio|realtime|transcribe|speech|sora|search-preview|rerank|^phonon-40m-multilingual$/i', $id)) continue;
         $ids[$id] = true;
     }
     $ids = array_keys($ids);
     sort($ids, SORT_NATURAL | SORT_FLAG_CASE);
     return array_slice($ids, 0, 300);
+}
+
+// Only opt out for a short naming request if the active LM Studio model explicitly
+// advertises that option. Probe the fixed local address without credentials or prompts.
+function nibblyAiLocalFilenameCanSkipReasoning(array $settings, string $model): bool {
+    if (!nibblyAiActiveLocalProfile() || empty($settings['allowLocalProvider']) || !function_exists('curl_init')
+        || ($settings['provider'] ?? '') !== 'openai-compatible'
+        || rtrim($settings['baseUrl'] ?? '', '/') !== 'http://127.0.0.1:1234/v1') return false;
+    $ch = curl_init('http://127.0.0.1:1234/api/v1/models');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT_MS => 800, CURLOPT_NOSIGNAL => true, CURLOPT_MAXFILESIZE => 2 * 1024 * 1024
+    ]);
+    $raw = curl_exec($ch);
+    if ($raw === false || curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) return false;
+    $models = json_decode($raw, true)['models'] ?? [];
+    foreach ((array)$models as $entry) {
+        if (($entry['key'] ?? '') !== $model) continue;
+        $choices = $entry['capabilities']['reasoning']['allowed_options'] ?? [];
+        return is_array($choices) && in_array('off', $choices, true);
+    }
+    return false;
+}
+
+// Probe only these loopback endpoints. No caller-supplied addresses, keys or prompts.
+function nibblyAiDiscoverLocalServers(): array {
+    if (!nibblyAiLocalRequest()) return [];
+    $found = [];
+    foreach (['LM Studio' => 1234, 'Ollama' => 11434] as $name => $port) {
+        $baseUrl = 'http://127.0.0.1:' . $port . '/v1';
+        try {
+            $models = nibblyAiListProviderModels(['baseUrl' => $baseUrl, 'allowLocalProvider' => true], true);
+            $found[] = compact('name', 'baseUrl', 'models');
+        } catch (RuntimeException $e) {
+            // A stopped or protected server remains available through manual entry.
+        }
+    }
+    return $found;
 }
 
 function nibblyAiIsAnthropicSettings(array $settings): bool {
@@ -2622,7 +2735,53 @@ function nibblyAiConvertImageBinary(string $binary, int $targetType, int $qualit
     return is_string($out) && $out !== '' ? $out : null;
 }
 
-function nibblyAiStoreGeneratedImage(string $binary, string $hint, string $size = 'auto', int $index = 1, string $requestedFormat = '', int $quality = 70, string $storageDir = ''): string {
+function nibblyAiImageFilenameSlug(string $hint): string {
+    // Some iconv implementations insert punctuation inside accented words (Coupé → Coup'e).
+    $hint = function_exists('normalizer_normalize') ? (normalizer_normalize($hint) ?: $hint) : $hint;
+    $slugSource = trim($hint);
+    $slugSource = strtr($slugSource, [
+        'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue',
+        'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue',
+        'ß' => 'ss', 'ẞ' => 'SS', 'é' => 'e', 'É' => 'E'
+    ]);
+    if (function_exists('normalizer_normalize')) {
+        $base = normalizer_normalize($slugSource, Normalizer::FORM_D);
+        if ($base !== false) $slugSource = preg_replace('/\p{Mn}+/u', '', $base);
+    }
+    if (function_exists('iconv')) {
+        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $slugSource);
+        if (is_string($converted) && $converted !== '') {
+            $slugSource = $converted;
+        }
+    }
+    $slugSource = strtolower($slugSource);
+    return trim(preg_replace('/[^a-z0-9-]+/', '-', $slugSource), '-');
+}
+
+/** A model suggestion must be a short name, never a path, explanation or partial word. */
+function nibblyAiCleanFilenameSuggestion(string $text): string {
+    $text = trim($text, " \t\n\r\x0B\"'`*");
+    $text = preg_replace('/,\h*/u', ' ', $text);
+    $text = preg_replace('/\.(?:png|jpe?g|webp)$/iD', '', $text);
+    if (!preg_match('/^[\p{L}\p{M}\p{N} _-]+$/uD', $text)) return '';
+    $slug = preg_replace('/-+/', '-', nibblyAiImageFilenameSlug($text));
+    if (strlen($slug) > 40 || !str_contains($slug, '-') || substr_count($slug, '-') > 3) return '';
+    return $slug;
+}
+
+/** Keep the model's order and discard duplicate or malformed lines individually. */
+function nibblyAiFilenameSuggestions(string $answer): array {
+    $names = [];
+    foreach (preg_split('/\R/u', $answer) ?: [] as $line) {
+        $line = preg_replace('/^\h*(?:[-*•]|[1-3][.)])\h+/u', '', $line);
+        $name = nibblyAiCleanFilenameSuggestion($line);
+        if ($name !== '' && !in_array($name, $names, true)) $names[] = $name;
+        if (count($names) === 3) break;
+    }
+    return $names;
+}
+
+function nibblyAiStoreGeneratedImage(string $binary, string $hint, string $size = 'auto', int $index = 1, string $requestedFormat = '', int $quality = 70, string $storageDir = '', bool $modified = false): string {
     if (strlen($binary) > 15 * 1024 * 1024) {
         throw new RuntimeException('Generated image is too large.');
     }
@@ -2671,21 +2830,7 @@ function nibblyAiStoreGeneratedImage(string $binary, string $hint, string $size 
     if (!is_dir($targetDir)) {
         mkdir($targetDir, 0755, true);
     }
-    $slugSource = trim((string)$hint);
-    $slugSource = strtr($slugSource, [
-        'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue',
-        'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue',
-        'ß' => 'ss'
-    ]);
-    if (function_exists('iconv')) {
-        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $slugSource);
-        if (is_string($converted) && $converted !== '') {
-            $slugSource = $converted;
-        }
-    }
-    $slugSource = strtolower($slugSource);
-    $slug = strtolower(preg_replace('/[^a-z0-9-]+/', '-', $slugSource));
-    $slug = trim($slug, '-') ?: 'ai-image';
+    $slug = nibblyAiImageFilenameSlug($hint) ?: 'ai-image';
     $slug = substr($slug, 0, 72);
     $slug = trim($slug, '-') ?: 'ai-image';
     $indexSlug = $index > 1 ? '-v' . min(99, $index) : '';
@@ -2702,7 +2847,7 @@ function nibblyAiStoreGeneratedImage(string $binary, string $hint, string $size 
         throw new RuntimeException('Could not save generated image.');
     }
     if ($storageDir === '') {
-        nibblyAiLabelStoredImage($filename);
+        nibblyAiLabelStoredImage($filename, $modified);
         require_once __DIR__ . '/../media-states.php';
         nibblyMediaEvent('uploaded', 'image', 'generated/' . $filename);
     }
@@ -2710,12 +2855,12 @@ function nibblyAiStoreGeneratedImage(string $binary, string $hint, string $size 
 }
 
 /**
- * Mark a stored AI image as "generated" in the media metadata so the disclosure
+ * Record generation or modification in the media metadata so the disclosure
  * label renders wherever the image is used. A failed label write is logged, not
  * fatal: the (paid) image must not be lost, and the Media Library can still set it.
  */
-function nibblyAiLabelStoredImage(string $filename): void {
-    if (!nibblySetMediaAiLabel('image', 'generated/' . $filename, 'generated')) {
+function nibblyAiLabelStoredImage(string $filename, bool $modified = false): void {
+    if (!nibblySetMediaAiLabel('image', 'generated/' . $filename, $modified ? 'modified' : 'generated')) {
         error_log('Nibbly: could not store the AI label for generated/' . $filename);
     }
 }

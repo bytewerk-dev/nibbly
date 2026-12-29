@@ -86,7 +86,8 @@ define('SESSION_LIFETIME', 3600); // 1 hour of inactivity; editor actions renew 
 // ============================================================
 // REMOTE BACKUP OAUTH
 // ============================================================
-// Public Nibbly OAuth broker for Dropbox connect flows. The broker only
+// Shared OAuth broker for Dropbox, Google Drive and OneDrive. The broker only
 // handles OAuth codes/tokens; backup ZIP files upload directly from this
-// installation to the selected remote target.
+// installation to the selected remote target. Set to an empty string for
+// direct OAuth with your own registered apps for these providers.
 define('NIBBLY_AUTH_BROKER_URL', 'https://auth.nibbly.dev');

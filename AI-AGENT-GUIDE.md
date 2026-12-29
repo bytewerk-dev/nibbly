@@ -63,14 +63,11 @@ This is the canonical, tool-neutral guide for AI coding agents. `AGENTS.md` and 
 
 ## Development Server
 
-```bash
-php -S localhost:3000 router.php
-```
-
-For large image uploads raise the CLI limits (the default `upload_max_filesize` is often 2M):
+For local backup and media uploads, allow at least 256 MB per file.
+These settings apply only to the development server process.
 
 ```bash
-php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php
+php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
 ```
 
 The `router.php` handles clean URLs, language routing, and news post URLs without requiring Apache.
@@ -224,6 +221,65 @@ serves chat and text only; images then come from the separate image service. Cha
 Server-Sent Events with an automatic fallback to the buffered JSON response.
 Local/private URLs (`localhost`, private IP ranges, or self-hosted gateways)
 must only be accepted when the explicit local-provider setting is enabled.
+
+On loopback requests (host and client), an admin can opt into a separate AI profile
+under `local-only/ai/`. The `active` marker selects its `ai-settings.json` and
+`ai-secrets.json` for the whole request. An overridden private secrets path uses
+the suffix `.localhost.json` for local keys. The Local AI and Provider API tabs edit
+separate settings without switching the runtime connection. The admin settings
+actions accept an explicit `editProfile` on loopback and check `activeProfile` on
+writes. Only `ai-switch-profile` changes the connection used on localhost.
+`ai-discover-local` checks the OpenAI-compatible model lists on 127.0.0.1 ports
+1234 and 11434 without credentials, redirects or proxies. A single match fills
+a new chat form. For Draw Things the optional Python bridge uses a TLS
+Echo on 127.0.0.1:7859. With no gRPC server, discovery checks HTTP on
+127.0.0.1:7860 via `GET /sdapi/v1/options`. Return only the base URL because
+the HTTP response may include the active project's prompt. No redirects,
+proxies, credentials, cloud fallback or automatic retries.
+
+To enable gRPC locally install Python 3.10+ and allow PHP `proc_open`.
+From the installation root run
+
+```bash
+python3 -m venv local-only/ai/drawthings-venv
+local-only/ai/drawthings-venv/bin/python -m pip install --only-binary=:all: -r includes/ai/drawthings/requirements.txt
+local-only/ai/drawthings-venv/bin/python -IB includes/ai/drawthings/bridge.py --probe
+local-only/ai/drawthings-venv/bin/python -IB tests/ai-drawthings-grpc.py
+```
+
+Use Draw Things' gRPC API server on localhost with TLS, no shared secret
+and no network exposure. The adapter sends one private job over stdin per
+image. The bridge uses the Draw Things CA and a wire subset from
+[Draw Things Community](https://github.com/drawthingsai/draw-things-community)
+(`Libraries/BinaryResources/Resources/root_ca.crt`,
+`Libraries/GRPC/Models/Sources/imageService/imageService.proto` and
+`Libraries/DataModels/Sources/config.fbs`). Keep the venv out of releases.
+
+The model registry defines the gRPC capabilities, required files and presets.
+Use `--inventory` to check the known files via `FilesExist` with model browsing
+disabled. FLUX.2, FLUX.3 and MiniMax H3 Image support an original and up to
+three additional shuffle references. MOSS Image SFT and Anima Turbo use one
+original. MiniMax H3 Image and Anima Turbo require the model metadata shipped
+in the registry for gRPC. No user-supplied overrides are allowed. The MiniMax
+preset uses 1K for local edits. The other models offer a 512 preview as well.
+A mask uses PNG alpha, a context crop and the original dimensions.
+The dashboard starts in whole-image mode and retains a paused selection
+without uploading it. Painting switches to flexible selection by default.
+The client sends the previewed mask, expanded by 1–15% of the shorter
+side in flexible mode (default 6%) or unchanged in exact mode. A selected
+region mode with no painted pixels must never dispatch a full-image edit.
+The server must reject masked or multiple-reference jobs if gRPC is unavailable.
+HTTP supports `POST /sdapi/v1/txt2img` and `POST /sdapi/v1/img2img` with
+one center-cropped PNG in `init_images`. A single unmasked image uses
+`changeStrength` (10–100%, API default 60%, dashboard default 100% for gRPC FLUX and MiniMax). The registry lists supported models,
+independent of installed files. HTTP caps FLUX.3 shift at 12, gRPC uses 16.
+
+Public requests and ordinary CLI jobs use the site's provider settings.
+The development server can pass `--draw-things` to the image worker for
+a saved local Draw Things job. The worker checks the local profile marker
+and the job's profile and service before generation. Keep other local work
+in the request when a worker would otherwise pick the standard provider. Usage and audit records remain site-wide. Use
+`providerConfigured` for chat availability and `hasApiKey` for the stored key state.
 
 Images come from an **image service** that is chosen apart from the chat provider
 (`imageService` in `content/ai-settings.json`, section "Images" in the AI settings). Its default
@@ -2335,6 +2391,11 @@ including an uppercase letter, a lowercase letter, a digit and a special charact
 
 ## Publication and recovery
 
+For live and staging sites, recommend **at least 256 MB per file** for browser
+uploads. Check `upload_max_filesize` and `post_max_size` in **System status**.
+See [Hosting upload limits](ROUTING.md#hosting-upload-limits) for the PHP values,
+proxy checks and upload test.
+
 Keep working material in `local-only/` or the existing `not-for-git/`. The repository and
 release source ZIP include development tools and examples. Build a site package from the
 working copy that contains the site's own templates, merged routing rules and assets.
@@ -2436,7 +2497,9 @@ The default count policy keeps the newest `MAX_BACKUPS` unprotected versions per
 
 Backup tab → "Create backup" downloads a complete site ZIP and also adds it to the server-side pool tagged `manual`. Manual backups are never auto-evicted by retention or storage limits, so they're the right choice for "snapshot before a risky change."
 
-Large backups can be restored as a single ZIP. Transfer the original pool filename by SFTP to the protected `backups/` directory on the target, then select it under **Stored Backups**. For direct browser uploads, configure PHP’s `upload_max_filesize`, a larger `post_max_size` and any proxy or web server request limit. `NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size and the maximum total size of selected files after expansion. Both default to 2048 MiB.
+For large ZIPs, follow the [hosting upload and SFTP instructions](ROUTING.md#hosting-upload-limits).
+`NIBBLY_RESTORE_MAX_MIB` in the target’s `admin/config.php` sets the maximum archive size
+and the maximum total size of selected files after expansion. Both default to 2048 MiB.
 
 ### 3. Automated scheduled backups (cron-driven)
 
@@ -2451,7 +2514,13 @@ The dashboard's "Automated backups" card is the operator surface for `cli/backup
 
 **Storage budget:** The hard `storage_limit_mb` cap evicts the oldest non-manual backups when total backup size exceeds the limit, even if they're still within their retention window. Manual backups are exempt — the admin asked for them on purpose.
 
-**Remote targets:** Scheduled backups can upload the finished ZIP to external storage after local creation/pruning. The supported target types are Dropbox, Google Drive, Microsoft OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible object storage, and WebDAV. Target configuration lives under `backup.remote_targets` in `content/settings.json`; the dashboard masks saved secrets, and empty secret fields keep their previous value. Remote upload is intentionally a post-create step: local backup creation remains the source of truth, and failed remote uploads are reported without deleting the local ZIP. Dropbox, Google Drive, and Microsoft OneDrive support OAuth PKCE connect flows from the dashboard: enter the provider app/client ID, save/connect, and the callback stores the refresh token for cron uploads. Google/Microsoft client secrets are optional so both public PKCE clients and confidential web apps can be configured. ZIP files use `{site-domain}-backup-YYYY-MM-DD_HHMMSS-{tier}.zip`, and remote uploads are placed in a per-site subfolder below the configured remote path.
+**Remote targets:** Scheduled backups can upload the finished ZIP to external storage after local creation/pruning. The supported target types are Dropbox, Google Drive, Microsoft OneDrive, FTP/FTPS, SFTP/SCP, S3-compatible object storage, and WebDAV. Target configuration lives under `backup.remote_targets` in `content/settings.json`; the dashboard masks saved secrets, and empty secret fields keep their previous value. Remote upload is intentionally a post-create step: local backup creation remains the source of truth, and failed remote uploads are reported without deleting the local ZIP. ZIP files use `{site-domain}-backup-YYYY-MM-DD_HHMMSS-{tier}.zip`, and remote uploads are placed in a per-site subfolder below the configured remote path.
+
+**Cloud authorization.** The default dashboard uses `https://auth.nibbly.dev` for Dropbox, Google Drive and OneDrive. The broker participates in authorization, token exchange and refresh. ZIP uploads go directly to the provider. A reachable login screen does not prove that the provider has approved the app for all accounts. Start from the configured canonical origin so the return reaches the same admin session. The dashboard submits the start action by POST with CSRF. A cross-site GET callback can first load a same-origin page to resume the Strict session. Only a matching, unexpired state and a complete offline grant can complete the connection. Reconnecting requires fresh editorial opt-in. The dashboard's target test writes a small text file to remote storage.
+
+For a separate deployment with its own OAuth apps, explicitly set `NIBBLY_AUTH_BROKER_URL` to an empty string in `admin/config.php`. This switches all three providers. Register each exact callback URL under the installation's `admin/api.php?action=backup-{provider}-oauth-callback` using `dropbox`, `google` or `onedrive`. Supply the app key or client credentials for that application. Connect again when changing applications. Never commit credentials or send them in chat.
+
+**Remote tests.** Run `python3 tests/backup-oauth-check.py` with Playwright/Chromium. Set `REVIEW_APACHE=1` for Apache/PHP-FPM. The fixture simulates a separate origin, direct OAuth and token rotation. Run `python3 tests/backup-s3-check.py` with botocore installed for offline request comparisons. Run `python3 tests/backup-s3-local.py` with rclone, OpenSSL and PHP with curl, ZIP and DOM for a temporary HTTPS S3 server on loopback. It uses disposable credentials and a separate installation to test manual and scheduled uploads, listings, imports and restores. These checks do not contact cloud accounts. Nibbly can list and retrieve S3 backups. Manage remote deletion at the storage provider. Before relying on automatic backups, verify upload, renewal and retrieval with a small synthetic ZIP and test representative file sizes separately.
 
 **CLI usage** (also runnable directly, e.g. for ad-hoc operations):
 
@@ -2505,7 +2574,13 @@ php cli/backup.php --action=prune --profile=editorial
 php cli/backup.php --action=upload-remote --profile=editorial --file=EDITORIAL_FILENAME.zip
 ```
 
-For both manual and scheduled editorial uploads select one or more active destinations separately in the editorial panel. The existing remote settings control full uploads. Supported targets are Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 and WebDAV. Use the displayed `editorial/<site fingerprint>` directory beneath the configured base, creating it first for WebDAV. The directory uses the installation identity independently of the shared project ID. Use distinct canonical origins on staging and live. Use HTTPS for WebDAV and custom S3 endpoints. Prefer encrypted transports. A changed destination or cloud authorization may require a new selection. A manual upload sends to all selected targets unless narrowed with `--target=ID`. A failure at one target does not prevent attempts at the others. Manage remote retention and retrieve the trusted ZIP directly at the provider, then upload it for review. Editorial jobs never browse or delete remote files. Full automatic remote pruning considers only current-site scheduled files actually pruned locally in that run after successful upload. Missing local listings never authorize deletion.
+For both manual and scheduled editorial uploads select one or more active destinations separately in the editorial panel. The existing remote settings control full uploads. Supported targets are Dropbox, Google Drive, OneDrive, FTP/FTPS, SFTP/SCP, S3 and WebDAV. Use the displayed `editorial/<site fingerprint>` directory beneath the configured base, creating it first for WebDAV. The directory uses the installation identity independently of the shared project ID. Use distinct canonical origins on staging and live. Use HTTPS for WebDAV and custom S3 endpoints. Prefer encrypted transports. A changed destination or cloud authorization may require a new selection. A manual upload sends to all selected targets unless narrowed with `--target=ID`. Editorial jobs never delete remote files. Full automatic remote pruning considers only current-site scheduled files actually pruned locally in that run after successful upload. Missing local listings never authorize deletion.
+
+**Storage locations.** The dashboard scans enabled destinations only on request, separately for each authorized profile. Each scan lists the current folder without creating it. The table combines local and remote-only ZIPs by profile and filename. A check mark reflects the last listing, not a byte-for-byte verification. Failed scans, duplicate names and differing sizes do not qualify for missing-only uploads. An import checks current destination access, stages the file under the shared backup lock, checks the ZIP and its profile, and publishes it without replacing an existing file. Restore always uses the normal review and confirmation flow. Use a host that allows hard links within the backup directory for imports. WebDAV needs PROPFIND and GET, S3 needs listing and read permissions, and SFTP needs the PHP SSH2 extension. WebDAV and S3 listings require DOM XML.
+
+**Automatic uploads.** Each profile stores its own optional `delivery` object under `backup` or `backup.editorial`. Mode `all` is the compatibility default. Mode `local` skips automatic uploads. Mode `fallback` tries `primary` first and only uses `reserve` on failure. Full backups use destination IDs, editorial backups use approved destination fingerprints. A successful fallback records a warning. Failed delivery is reported in the dashboard and by cron. Explicit transfers remain available in local-only mode.
+
+Run `python3 tests/backup-storage-check.py` for the local WebDAV and browser journey, `python3 tests/backup-s3-check.py` with botocore for offline signing comparisons and `python3 tests/backup-oauth-check.py` for synthetic authorization flows.
 
 A future system/design archive needs explicit ownership for site PHP, hooks, adapters, language templates, third-party packages, fonts, licensed assets and build outputs. Record dependencies, versions, deployment order, private provisioning and how to reconcile those files with live JSON and media before offering this profile.
 

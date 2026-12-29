@@ -30,6 +30,20 @@ ini_set('html_errors', '0');
 ini_set('display_errors', '0');
 
 require_once NIBBLY_ADMIN_DIR . '/../includes/session-helper.php';
+// A cross-site OAuth return omits the Strict session cookie. Do not start a new
+// session over the existing admin login. Navigate once from this origin first.
+// The normal admin, pending-state and expiry checks still run on the next request.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && empty($_COOKIE[session_name()])
+    && is_string($_GET['action'] ?? null)
+    && preg_match('/^backup-(dropbox|google|onedrive)-(broker|oauth)-callback$/D', $_GET['action'])
+    && !isset($_GET['resume'])) {
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('Referrer-Policy: no-referrer');
+    echo '<!doctype html><meta charset="utf-8"><title>Nibbly</title>
+        <script>const url = new URL(location.href); url.searchParams.set("resume","1"); location.replace(url.href);</script>';
+    exit;
+}
 nibblySessionStart();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -195,8 +209,10 @@ function nibblyApiRunImageJob(string $jobId): array {
     return nibblyAiRunImageJobCore($jobId, 'nibblyApiAssertImageJobAccess');
 }
 
-function nibblyApiTrySpawnLocalImageJobWorker(string $jobId): bool {
-    if (PHP_SAPI !== 'cli-server') {
+function nibblyApiTrySpawnLocalImageJobWorker(array $job): bool {
+    $jobId = (string)$job['id'];
+    $drawThings = !empty($job['drawThings']) && !empty($job['localProfile']) && nibblyAiActiveLocalProfile();
+    if (PHP_SAPI !== 'cli-server' || (nibblyAiUsesLocalProfile() && !$drawThings)) {
         return false;
     }
     if (!preg_match('/^[a-zA-Z0-9_-]+$/', $jobId)) {
@@ -207,12 +223,12 @@ function nibblyApiTrySpawnLocalImageJobWorker(string $jobId): bool {
     if (!is_file($script) || $php === '') {
         return false;
     }
+    $command = escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($jobId);
+    if ($drawThings) $command .= ' --draw-things';
     if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
-        $command = 'start /B "" ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($jobId);
-        pclose(popen($command, 'r'));
+        pclose(popen('start /B "" ' . $command, 'r'));
     } else {
-        $command = escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($jobId) . ' > /dev/null 2>&1 &';
-        exec($command);
+        exec($command . ' > /dev/null 2>&1 &');
     }
     nibblyAiAudit('image-job-worker-spawned', true, ['jobId' => $jobId, 'sapi' => PHP_SAPI]);
     return true;
@@ -329,13 +345,25 @@ function nibblySanitizeThemeContrast(array $theme): array {
     return $theme;
 }
 
-function redirectHtml($title, $message, $url = 'dashboard') {
-    header_remove('Content-Type');
+function redirectHtml($title, $message, bool $connected = false) {
     header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('Referrer-Policy: no-referrer');
     $safeTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
     $safeMessage = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
-    $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-    echo "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"2;url={$safeUrl}\"><title>{$safeTitle}</title></head><body style=\"font-family:system-ui,sans-serif;padding:2rem\"><h1>{$safeTitle}</h1><p>{$safeMessage}</p><p><a href=\"{$safeUrl}\">Back to dashboard</a></p><script>if (window.opener) { window.opener.postMessage({type:'nibbly:backup-oauth', provider:'dropbox'}, window.location.origin); setTimeout(function(){ window.close(); }, 1200); }</script></body></html>";
+    $ok = $connected ? 'true' : 'false';
+    $refresh = $connected ? '<meta http-equiv="refresh" content="2;url=dashboard.php#backup">' : '';
+    echo <<<HTML
+    <!doctype html><html><head><meta charset="utf-8">{$refresh}<title>{$safeTitle}</title></head>
+    <body style="font-family:system-ui,sans-serif;padding:2rem"><h1>{$safeTitle}</h1><p>{$safeMessage}</p>
+    <p><a href="dashboard.php#backup">Back to dashboard</a></p>
+    <script>
+    if (window.opener) {
+        window.opener.postMessage({type:'nibbly:backup-oauth', ok:{$ok}, title:document.title}, window.location.origin);
+        if ({$ok}) setTimeout(function(){ window.close(); }, 1200);
+    }
+    </script></body></html>
+    HTML;
     exit;
 }
 

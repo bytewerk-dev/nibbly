@@ -1,8 +1,11 @@
 {
     "version": 2,
-    "updatedAt": "2026-10-17",
+    "updatedAt": "2026-12-28",
     "note": "Image services (kept apart from the chat provider). Each service names an adapter (see image-services.php) and what its models accept. A model may name its own adapter ('adapter') and a path below the service address ('basePath'). 'verified' holds the date the parameters were checked against the provider's official documentation or machine-readable schema, or false when they were not: those entries are best effort and shown as such in the settings. Extra parameters for a model can be added in the settings (custom parameters) without changing code. Prices are only entered with a source and a date; none are guessed. Prices of Kie.ai come from its marketing pages (200 credits = 1 USD), not from the API documentation.",
     "sources": [
+        "https://models.drawthings.ai/configs.json",
+        "https://models.drawthings.ai/models.json",
+        "https://github.com/drawthingsai/draw-things-community/tree/main/Libraries/HTTPAPIServer/Sources",
         "https://docs.kie.ai/llms.txt",
         "https://fal.ai/docs/model-apis/model-endpoints/queue",
         "https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<id>",
@@ -717,6 +720,74 @@
                     "maxCount": 1,
                     "references": null,
                     "price": null
+                }
+            ]
+        },
+        "drawthings": {
+            "label": "ai.image_service_drawthings",
+            "adapter": "drawthings",
+            "baseUrl": "http://127.0.0.1:7860",
+            "defaultModel": "flux_3_klein_q8p.ckpt",
+            "models": [
+                {
+                    "id": "flux_3_klein_q8p.ckpt",
+                    "label": "FLUX.3 [klein] 5.6B",
+                    "verified": "2026-12-28",
+                    "references": {"transport": "init_images", "max": 1},
+                    "drawThings": {"steps": 16, "guidance_scale": 1, "shift": 12},
+                    "grpc": {"mask": true, "maxReferences": 4},
+                    "companions": ["qwen_3_vl_4b_instruct_i8x.ckpt", "flux_2_vae_f16.ckpt"],
+                    "hint": "ai.drawthings_flux",
+                    "resolutions": ["0.5K", "1K"],
+                    "price": {"perImage": 0, "currency": "EUR", "source": "local", "updatedAt": "2026-12-28"}
+                },
+                {
+                    "id": "flux_2_klein_4b_q6p.ckpt",
+                    "label": "FLUX.2 [klein] 4B",
+                    "verified": "2026-12-28",
+                    "references": {"transport": "init_images", "max": 1},
+                    "drawThings": {"steps": 4, "guidance_scale": 1, "shift": 3, "clip_skip": 2},
+                    "grpc": {"mask": true, "maxReferences": 4},
+                    "companions": ["qwen_3_4b_q8p.ckpt", "flux_2_vae_f16.ckpt"],
+                    "hint": "ai.drawthings_quick",
+                    "resolutions": ["0.5K", "1K"],
+                    "price": {"perImage": 0, "currency": "EUR", "source": "local", "updatedAt": "2026-12-28"}
+                },
+                {
+                    "id": "minimax_h3_image_i4x.ckpt",
+                    "label": "MiniMax H3 Image · 4-bit S",
+                    "verified": "2026-12-28",
+                    "references": {"transport": "init_images", "max": 1},
+                    "drawThings": {"steps": 6, "guidance_scale": 1, "shift": 3},
+                    "grpc": {"mask": true, "maxReferences": 4},
+                    "metadata": {"name": "MiniMax H3 Image (4-bit S)", "version": "minimax_h3_image", "autoencoder": "minimax_h3_image_vae_f16.ckpt", "prefix": "", "modifier": "kontext", "default_scale": 64, "hires_fix_scale": 96, "file": "minimax_h3_image_i4x.ckpt", "upcast_attention": false, "text_encoder": "qwen_3_vl_32b_50_i8x.ckpt", "high_precision_autoencoder": false, "objective": {"u": {"condition_scale": 1000}}},
+                    "hint": "ai.drawthings_h3",
+                    "resolutions": ["1K"],
+                    "price": {"perImage": 0, "currency": "EUR", "source": "local", "updatedAt": "2026-12-28"}
+                },
+                {
+                    "id": "moss_image_sft_q8p.ckpt",
+                    "label": "MOSS Image SFT",
+                    "verified": "2026-12-28",
+                    "references": {"transport": "init_images", "max": 1},
+                    "drawThings": {"steps": 30, "guidance_scale": 3, "shift": 5},
+                    "grpc": {"mask": true, "maxReferences": 1},
+                    "companions": ["qwen_3.5_9b_i5x.ckpt", "flux_2_vae_f16.ckpt"],
+                    "hint": "ai.drawthings_moss",
+                    "resolutions": ["0.5K", "1K"],
+                    "price": {"perImage": 0, "currency": "EUR", "source": "local", "updatedAt": "2026-12-28"}
+                },
+                {
+                    "id": "anima_turbo_1.0_q8p.ckpt",
+                    "label": "Anima Turbo 1.0",
+                    "verified": "2026-12-28",
+                    "references": {"transport": "init_images", "max": 1},
+                    "drawThings": {"steps": 8, "guidance_scale": 1, "shift": 1, "resolution_dependent_shift": true, "clip_skip": 2},
+                    "grpc": {"mask": true, "maxReferences": 1},
+                    "metadata": {"name": "Anima Turbo 1.0 (8-bit)", "version": "cosmos2.5_2b", "autoencoder": "qwen_image_vae_f16.ckpt", "prefix": "", "default_scale": 16, "hires_fix_scale": 32, "clip_encoder": "anima_turbo_1.0_q8p.ckpt", "file": "anima_turbo_1.0_q8p.ckpt", "upcast_attention": false, "text_encoder": "qwen_3_0.6b_q8p.ckpt", "high_precision_autoencoder": false, "objective": {"u": {"condition_scale": 1}}, "padded_text_encoding_length": 512},
+                    "hint": "ai.drawthings_anima",
+                    "resolutions": ["0.5K", "1K"],
+                    "price": {"perImage": 0, "currency": "EUR", "source": "local", "updatedAt": "2026-12-28"}
                 }
             ]
         },

@@ -14,13 +14,24 @@ const { readFileSync, writeFileSync } = require('node:fs');
         await page.locator('#password').fill(process.env.REVIEW_PASSWORD);
         await Promise.all([page.waitForURL('**/admin/dashboard.php'), page.locator('form button[type=submit]').first().click()]);
         await page.waitForLoadState('networkidle');
-        for (const width of (process.env.REVIEW_WIDTH ? [Number(process.env.REVIEW_WIDTH)] : [360, 390, 768, 1024, 1440])) {
+        for (const width of (process.env.REVIEW_WIDTH ? [Number(process.env.REVIEW_WIDTH)] : [320, 360, 390, 768, 1024, 1440])) {
             await page.setViewportSize({ width, height: 1000 });
             const settingsTabs = await page.locator('[data-settings-tab]').evaluateAll(nodes => nodes.map(node => 'settings:' + node.dataset.settingsTab));
             for (const tab of ['backup', 'settings', 'content', 'news', 'events', 'mails', 'media', 'menus', 'icons', 'home', 'system', ...settingsTabs]) {
                 await page.evaluate(tab => { switchTab(tab.split(':')[0]); if (tab.includes(':')) document.querySelector('[data-settings-tab="' + tab.split(':')[1] + '"]').click(); }, tab);
                 await page.waitForLoadState('networkidle');
                 if (tab === 'backup') {
+                    if (width === 320) {
+                        const fits = await page.locator('.topbar-dashboard').evaluate(label => {
+                            const original = label.textContent;
+                            label.textContent = 'Nibbly · Backup-Demo mit langem Projektnamen';
+                            const bell = document.querySelector('.admin-topbar .nb-notice-bell').getBoundingClientRect();
+                            const fits = bell.width > 0 && bell.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+                            label.textContent = original;
+                            return fits;
+                        });
+                        if (!fits) findings.push({ width, tab, reason: 'Long site name pushes toolbar outside viewport' });
+                    }
                     await page.locator('#restoreFileInput').setInputFiles({
                         name: 'localhost-backup-' + 'projektname'.repeat(8) + '-manual.zip',
                         mimeType: 'application/zip',
@@ -28,6 +39,74 @@ const { readFileSync, writeFileSync } = require('node:fs');
                     });
                     await page.locator('#restoreModeSelector').waitFor({state:'visible'});
                     await page.locator('#editorialSchedule').evaluate(el => { el.open = true; });
+                    const matchingPanels = await page.evaluate(() => {
+                        const surface = selector => getComputedStyle(document.querySelector(selector)).backgroundColor;
+                        return ['#pageHistoryPolicy', '#editorialSchedule'].every(selector => surface(selector) === surface('.scheduled-list'));
+                    });
+                    if (!matchingPanels) findings.push({ width, tab, reason: 'Backup panel backgrounds differ' });
+                    await page.locator('#pageHistoryPolicy').evaluate(el => { el.open = true; });
+                    await page.locator('#historyMode:enabled').waitFor({state: 'attached'});
+                    const history = await page.locator('#pageHistoryForm').evaluate(form => {
+                        const [rule, preview] = [...form.querySelectorAll('.nb-select')].map(el => el.getBoundingClientRect());
+                        return {
+                            tooWide: Math.max(rule.width, preview.width) > 360 || form.scrollWidth > form.clientWidth,
+                            stacked: preview.top >= rule.bottom && preview.left === rule.left,
+                            beside: preview.left >= rule.right && preview.top === rule.top
+                        };
+                    });
+                    if (history.tooWide || (width <= 390 && !history.stacked) || (width >= 1024 && !history.beside)) {
+                        findings.push({ width, tab, reason: 'Page history layout', ...history });
+                    }
+                    const schedule = page.locator('#editorialScheduleForm');
+                    await schedule.locator('button[type=submit]:enabled').waitFor();
+                    const editorial = await schedule.evaluate(form => {
+                        const field = form.elements.project_id;
+                        const hint = form.querySelector('#editorialTargets p');
+                        const intro = form.querySelector('.scheduled-form__activation').getBoundingClientRect();
+                        const status = form.querySelector('#editorialRunStatus').getBoundingClientRect();
+                        const save = form.querySelector('button[type=submit]').getBoundingClientRect();
+                        return {
+                            columns: status.left >= intro.right && status.top === intro.top,
+                            stacked: status.top >= intro.bottom && status.left === intro.left,
+                            saveBelow: save.top > field.getBoundingClientRect().bottom && save.top > status.bottom,
+                            themed: getComputedStyle(field).borderRadius === getComputedStyle(form.elements.interval_days).borderRadius,
+                            oneLine: hint && hint.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(hint).lineHeight)),
+                            overflow: form.scrollWidth > form.clientWidth + 1
+                        };
+                    });
+                    if (!editorial.themed || editorial.overflow || !editorial.saveBelow || (width >= 768 && !editorial.oneLine)
+                        || (width <= 390 && !editorial.stacked) || (width >= 1024 && !editorial.columns)) {
+                        findings.push({ width, tab, reason: 'Editorial backup layout', ...editorial });
+                    }
+                    const widths = await page.locator('.scheduled-form__grid input[type=number]').evaluateAll(inputs =>
+                        inputs.map(input => input.getBoundingClientRect().width));
+                    if (widths.length !== 11 || Math.max(...widths) > 140 || Math.min(...widths) < 96
+                        || Math.max(...widths) - Math.min(...widths) > 4) {
+                        findings.push({ width, tab, reason: 'Retention field widths', widths });
+                    }
+                    const full = await page.locator('.backup-scheduled').evaluate(card => {
+                        const box = selector => card.querySelector(selector).getBoundingClientRect();
+                        const intro = box('.scheduled-form__activation');
+                        const mode = box('.scheduled-form__mode');
+                        const limit = box('#storageLimitMb');
+                        const title = box('.backup-remote__header h4');
+                        const text = box('.backup-remote__header p');
+                        const picker = box('.backup-remote__add .nb-select');
+                        const save = box('#scheduledSaveBtn');
+                        return {
+                            saveBelow: save.top > Math.max(box('#scheduledStatus').bottom, limit.bottom),
+                            separateTitle: title.bottom <= Math.min(text.top, picker.top),
+                            columns: mode.left >= intro.right && mode.top === intro.top,
+                            alignedInputs: limit.top === box('#retentionDaily').top,
+                            alignedPicker: picker.left >= text.right && Math.abs(picker.top - text.top) < 1,
+                            stacked: mode.top >= intro.bottom && picker.top >= text.bottom,
+                            overflow: card.scrollWidth > card.clientWidth + 1
+                        };
+                    });
+                    if (!full.saveBelow || !full.separateTitle || full.overflow || (width <= 390 && !full.stacked)
+                        || (width >= 1024 && (!full.columns || !full.alignedInputs || !full.alignedPicker))) {
+                        findings.push({ width, tab, reason: 'Full backup layout', ...full });
+                    }
                     const upload = await page.locator('#restoreUploadArea').boundingBox();
                     const modes = await page.locator('#restoreModeSelector').boundingBox();
                     const actions = await page.locator('#restoreActions').boundingBox();

@@ -77,6 +77,8 @@ return [
     'ai-image-jobs' => 'ai',
     'ai-image-job-run' => 'ai',
     'clear-ai-image-history' => 'ai',
+    'ai-switch-profile' => 'ai',
+    'ai-discover-local' => 'ai',
     'save-ai-settings' => 'ai',
     'ai-clear-secret' => 'ai',
     'ai-test' => 'ai',

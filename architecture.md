@@ -898,9 +898,9 @@ All endpoints are in `admin/api.php`. Authenticated via PHP sessions with CSRF t
 | `backup-prepare-download` | POST | Issue a one-time token for a stored ZIP |
 | `backup-upload-remote` | POST | Upload an existing ZIP to enabled remote targets |
 | `backup-test-remote` | POST | Test one configured remote target with a small upload |
-| `backup-dropbox-oauth-start` / `backup-dropbox-oauth-callback` | GET | Dropbox OAuth PKCE connect flow |
-| `backup-google-oauth-start` / `backup-google-oauth-callback` | GET | Google Drive OAuth PKCE connect flow |
-| `backup-onedrive-oauth-start` / `backup-onedrive-oauth-callback` | GET | Microsoft OneDrive OAuth PKCE connect flow |
+| `backup-dropbox-oauth-start` / `backup-dropbox-oauth-callback` / `backup-dropbox-broker-callback` | POST / GET / GET | Dropbox OAuth PKCE connect flow |
+| `backup-google-oauth-start` / `backup-google-oauth-callback` / `backup-google-broker-callback` | POST / GET / GET | Google Drive OAuth PKCE connect flow |
+| `backup-onedrive-oauth-start` / `backup-onedrive-oauth-callback` / `backup-onedrive-broker-callback` | POST / GET / GET | Microsoft OneDrive OAuth PKCE connect flow |
 
 Full-site backups are created by `includes/backup-helper.php` and can be run from cron via `cli/backup.php --action=run`. Scheduled backups use tiered retention (`daily`, `weekly`, `monthly`, `yearly`) plus an optional storage cap. Backup files are named `{site-domain}-backup-YYYY-MM-DD_HHMMSS-{tier}.zip`. Remote targets are stored under `backup.remote_targets` in `content/settings.json`; uploads are placed in a per-site subfolder below the configured remote path, secrets are masked in the dashboard, and secrets are scrubbed from `content/settings.json` when that file is written into a backup ZIP.
 

@@ -36,10 +36,15 @@ function nibblyAiRunImageJobClaimed(string $jobId, ?callable $assertAccess = nul
     $payload = is_array($job['payload'] ?? null) ? $job['payload'] : [];
     $options = is_array($payload['options'] ?? null) ? $payload['options'] : [];
     $options['_requestId'] = 'image_' . $jobId;
+    $options['_drawThings'] = !empty($job['drawThings']);
     $prompt = trim((string)($payload['prompt'] ?? ''));
     $kind = (string)($job['kind'] ?? 'dashboard');
 
     try {
+        // A queued local prompt must never go to the site provider after a profile switch.
+        if (array_key_exists('localProfile', $job) && (bool)$job['localProfile'] !== nibblyAiUsesLocalProfile()) {
+            throw new RuntimeException(function_exists('t') ? t('ai.profile_changed') : 'AI profile changed.');
+        }
         if ($kind === 'copilot') {
             $contentPage = trim((string)($payload['contentPage'] ?? ''));
             $fieldRef = trim((string)($payload['fieldRef'] ?? ''));

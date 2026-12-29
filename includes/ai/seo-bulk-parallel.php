@@ -1,7 +1,8 @@
 <?php
 /** Fan out provider calls through CLI; the parent alone journals results under the job lock. */
 function nibblySeoBulkPhp(): ?string {
-    if (!function_exists('proc_open')) return null;
+    // A CLI worker cannot infer the request's local profile. Keep this batch in the web process.
+    if (nibblyAiUsesLocalProfile() || !function_exists('proc_open')) return null;
     $php=in_array(PHP_SAPI,['cli','cli-server'],true)?PHP_BINARY:PHP_BINDIR.'/php';
     if (!is_file($php) || !is_executable($php)) return null;
     return $php;

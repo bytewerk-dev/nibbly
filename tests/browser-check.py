@@ -73,6 +73,8 @@ include __DIR__ . '/../includes/footer.php';
     try:
         environment = dict(os.environ, REVIEW_PASSWORD=site.password,
                            REVIEW_URL=f"http://127.0.0.1:{site.port}", REVIEW_SCREENSHOTS=str(screenshots))
+        if script == 'backup-tier-contrast-check.js':
+            environment['REVIEW_SETTINGS'] = str(site.root / 'content/settings.json')
         if script == 'responsive-check.js':
             subprocess.run(['php','cli/backup.php','--action=run','--tier=manual','--skip-remote'],
                            cwd=site.root, check=True)

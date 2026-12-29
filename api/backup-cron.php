@@ -58,10 +58,11 @@ try {
 }
 
 $created = $result['created'] ?? [];
-$ok = ($created['ok'] ?? true) && ($result['editorial']['ok'] ?? true);
+$ok = ($created['ok'] ?? true) && ($result['delivery_ok'] ?? true) && ($result['editorial']['ok'] ?? true);
 $message = $ok
     ? 'Backup run complete.'
-    : ($created['message'] ?? $result['editorial']['message'] ?? 'Backup failed.');
+    : (!($result['delivery_ok'] ?? true) ? t('backup.remote_failed')
+        : ($created['message'] ?? $result['editorial']['message'] ?? 'Backup failed.'));
 
 webCronResponse($ok, $message, [
     'result' => $result,

@@ -24,6 +24,7 @@ function editorialConfig(): array {
         'retention'=>$retention,
         'storage_limit_mb'=>max(0,(int)($stored['storage_limit_mb'] ?? $defaults['storage_limit_mb'])),
         'destinations'=>$destinations,
+        'delivery'=>$stored['delivery'] ?? $defaults['delivery'],
         'webdav'=>$stored['webdav'] ?? '',
         'last_run'=>$stored['last_run'] ?? null,
         'last_status'=>$stored['last_status'] ?? null,
@@ -69,6 +70,7 @@ function editorialStatus(): array {
     $list = editorialList();
     return $config + [
         'count'=>count($list), 'total_bytes'=>array_sum(array_column($list,'size')),
+        'target_ids'=>array_map(fn($t)=>$t['id'], editorialDestinations()),
         'targets'=>array_map(fn($t)=>$t['name'], editorialDestinations()),
         'folder'=>editorialFolder(),
     ];
@@ -101,6 +103,7 @@ function editorialSaveSchedule(array $fields): void {
     }
     foreach ($selected as $key) editorialCheck(is_string($key) && isset($targets[$key]));
     $patch['destinations'] = array_values(array_unique($selected));
+    if (isset($fields['delivery'])) $patch['delivery'] = backupDelivery($fields['delivery'],$selected);
     if (editorialConfig()['webdav'] !== '') $patch['webdav'] = '';
     editorialCheck(backupSaveConfig(['editorial'=>$patch]));
 }
@@ -127,7 +130,7 @@ function editorialTier(int $now, array $retention): string {
  * Upload only to explicitly selected targets. Never invoke full status or remote pruning.
  * Try remaining destinations even if an earlier transfer failed.
  */
-function editorialUpload(string $file, ?string $targetId = null): array {
+function editorialUpload(string $file, ?string $targetId = null, bool $automatic = false): array {
     $path = backupPoolPath($file);
     $parsed = editorialParseFilename($file);
     editorialCheck($parsed && $path && filesize($path) <= nibblyRestoreMaxBytes());
@@ -141,7 +144,11 @@ function editorialUpload(string $file, ?string $targetId = null): array {
     backupVerifyPayload($path, $manifest['files'], EDITORIAL_MANIFEST);
     $targets = editorialDestinations();
     $results = [];
-    foreach (editorialConfig()['destinations'] as $key) {
+    $config = editorialConfig();
+    $targets = array_intersect_key($targets,array_flip($config['destinations']));
+    $order = $automatic ? backupDeliveryOrder($config['delivery'],$config['destinations']) : $config['destinations'];
+    if ($automatic && !$order) return [];
+    foreach ($order as $key) {
         $target = $targets[$key] ?? null;
         if ($targetId !== null && ($target['id'] ?? null) !== $targetId) continue;
         $ok = false;
@@ -155,6 +162,7 @@ function editorialUpload(string $file, ?string $targetId = null): array {
             // Provider responses can contain authorization data.
         }
         $results[] = ['name'=>$target['name'] ?? '—','ok'=>$ok,'message'=>$ok ? 'OK' : t('backup.remote_failed')];
+        if ($automatic && $config['delivery']['mode'] === 'fallback' && $ok) break;
     }
     if (!$results) throw new RuntimeException(t('backup.remote_failed'));
     return $results;
@@ -170,10 +178,12 @@ function editorialScheduledRun(int $now, bool $upload): ?array {
     $status = 'error';
     try {
         $created = backupCreateSelected(['profile'=>'editorial','include_media'=>$config['include_media']], $tier, $now);
-        if ($upload && $config['destinations']) {
-            $results = editorialUpload($created['file']);
+        $recovered = false;
+        if ($upload && ($config['destinations'] || $config['delivery']['mode'] === 'fallback')) {
+            $results = editorialUpload($created['file'],null,true);
+            $recovered = $config['delivery']['mode'] === 'fallback' && !empty($results[1]['ok']);
             $failed = array_filter($results,fn($r)=>!$r['ok']);
-            if ($failed) throw new RuntimeException(t('backup.remote_failed'));
+            if ($failed && !$recovered) throw new RuntimeException(t('backup.remote_failed'));
         }
         $deleted = backupPrune('editorial');
         $message = $created['file'];
@@ -187,7 +197,10 @@ function editorialScheduledRun(int $now, bool $upload): ?array {
         // A provider error can contain credentials or server response text.
         $message = $created ? t('backup.remote_failed') : ($e instanceof RuntimeException ? $e->getMessage() : t('backup.invalid'));
     }
-    if (!empty($failed)) $message .= ' · ' . implode(', ',array_column($failed,'name'));
+    if (!empty($recovered) && $status !== 'error') {
+        $status = 'warning';
+        $message .= ' · ' . t('backup.reserve') . ' · ' . $results[1]['name'];
+    } elseif (!empty($failed)) $message .= ' · ' . implode(', ',array_column($failed,'name'));
     editorialCheck(backupSaveConfig(['editorial'=>['last_run'=>date('c',$now),'last_status'=>$status,'last_message'=>$message]]));
     return ['ok'=>$status!=='error','message'=>$message,'deleted'=>$deleted];
 }
@@ -208,4 +221,28 @@ function backupScheduledRun(int $now, bool $upload = true): array {
     $extra = editorialScheduledRun($now,$upload);
     if ($extra !== null) $result['editorial'] = $extra;
     return $result;
+}
+
+/** Full backups use destination IDs, editorial backups use the explicitly approved fingerprints. */
+function backupDelivery($raw, array $allowed): array {
+    $delivery = json_decode($raw,true);
+    $mode = $delivery['mode'] ?? null;
+    editorialCheck(in_array($mode,['all','local','fallback'],true));
+    $primary = $reserve = '';
+    if ($mode === 'fallback') {
+        $primary = $delivery['primary'] ?? '';
+        $reserve = $delivery['reserve'] ?? '';
+        editorialCheck(is_string($primary) && is_string($reserve) && $primary !== $reserve
+            && in_array($primary,$allowed,true) && in_array($reserve,$allowed,true));
+    }
+    return compact('mode','primary','reserve');
+}
+
+function backupDeliveryOrder(array $delivery, array $selected): array {
+    return match ($delivery['mode']) {
+        'all'=>$selected,
+        'local'=>[],
+        // An unavailable primary counts as a failure. Never substitute an unrelated target.
+        'fallback'=>[$delivery['primary'],$delivery['reserve']],
+    };
 }

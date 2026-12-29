@@ -5,6 +5,11 @@ first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-
 
 ## Upgrading to 2.19.0
 
+Check **System status** on the target site before uploading a backup ZIP.
+The [recommended minimum for hosted sites](ROUTING.md#hosting-upload-limits)
+is **256 MB per file** (`upload_max_filesize = 256M`, `post_max_size = 272M`).
+Keep higher limits in place. Upgrading Nibbly leaves hosting settings unchanged.
+
 Install the complete core together, including `includes/backup-archive.php`, `includes/backup-editorial.php`, `includes/backup-schedule.php`, `includes/media-config.php`, the shared helpers, dashboard, translations, handbook and both cron entry points. Preserve all site-owned files and existing backups. No migration or cron change is required. Leave the editorial schedule off until you have tested a restore on a copy. See [Editorial archives and recovery](AI-AGENT-GUIDE.md#editorial-archives-and-recovery).
 
 Set the optional project ID on both sites before creating an archive for transfer. Use matching Nibbly versions, languages and templates. Select remote destinations separately. Exact restore removes later additions in the selected profile, including supported media only when present in the profile. Check the removal list and keep the full safety backup.
@@ -557,9 +562,8 @@ limit is a setting, and the PHP upload limit is shown and named. No manual step 
    module hosts (PHP-FPM hosts use `.user.ini` or the hosting panel). Re-encoding a 15 MB photo
    needs memory: Nibbly raises `memory_limit` for the request when the server allows it and
    otherwise stores the upload unchanged.
-5. The development server: `php -S` uses the CLI `php.ini`; start it with
-   `php -d upload_max_filesize=20M -d post_max_size=25M -S localhost:3000 router.php` to test
-   large uploads.
+5. The development server uses the CLI `php.ini`. To test large uploads, run
+   `php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php`.
 
 ## Upgrading from 2.4.1 to 2.4.2
 

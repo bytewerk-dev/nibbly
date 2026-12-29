@@ -4,6 +4,21 @@ if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 // Authenticated dispatcher supplies shared helpers and request context.
 require_once NIBBLY_ADMIN_DIR . '/../includes/ai/agent/agent-config.php';
 require_once NIBBLY_ADMIN_DIR . '/../includes/ai/dashboard-actions.php';
+
+// Selecting an editor tab only changes the target of these settings requests.
+// The expected runtime choice protects against stale tabs after activation.
+$editProfile = $_POST['editProfile'] ?? $_GET['editProfile'] ?? null;
+if ($editProfile !== null && in_array($action, ['load-ai-settings', 'save-ai-settings', 'ai-clear-secret',
+    'ai-test', 'ai-list-models', 'ai-image-models', 'ai-kie-models', 'ai-openrouter-models', 'ai-kie-model-tools'], true)) {
+    if (!isAdmin() || !nibblyAiLocalRequest() || !in_array($editProfile, ['site', 'local'], true)) {
+        jsonResponse(false, null, 'Forbidden');
+    }
+    if ($action !== 'load-ai-settings' && ($_POST['activeProfile'] ?? '') !== (nibblyAiActiveLocalProfile() ? 'local' : 'site')) {
+        jsonResponse(false, null, t('ai.profile_changed'));
+    }
+    define('NIBBLY_AI_EDIT_LOCAL', $editProfile === 'local');
+}
+
 switch ($action) {
     case 'ai-resolve-request':
         if (!isAdmin()) jsonResponse(false, null, 'Forbidden');
@@ -63,7 +78,7 @@ switch ($action) {
             if (session_status() === PHP_SESSION_ACTIVE) {
                 session_write_close();
             }
-            if ((string)($pendingJob['status'] ?? '') === 'queued' && nibblyApiTrySpawnLocalImageJobWorker($jobId)) {
+            if ((string)($pendingJob['status'] ?? '') === 'queued' && nibblyApiTrySpawnLocalImageJobWorker($pendingJob)) {
                 jsonResponse(true, [
                     'job' => nibblyAiPublicImageJob($pendingJob),
                     'worker' => 'cli'
@@ -97,6 +112,28 @@ switch ($action) {
         jsonResponse(true, nibblyAiLoadImageHistory(0, 12), 'AI image history cleared');
         break;
 
+    case 'ai-discover-local':
+        if (!isAdmin() || !dashboardAiModuleEnabled() || !nibblyAiLocalRequest()) {
+            jsonResponse(false, null, 'Forbidden');
+        }
+        $base = nibblyAiDiscoverDrawThings($installed);
+        jsonResponse(true, [
+            'servers' => nibblyAiDiscoverLocalServers(),
+            'drawThingsBaseUrl' => $base,
+            'drawThingsModels' => $installed,
+        ]);
+        break;
+
+    case 'ai-switch-profile':
+        // POST and CSRF are enforced by contracts.php.
+        if (!isAdmin() || !dashboardAiModuleEnabled() || !nibblyAiLocalRequest()) {
+            jsonResponse(false, null, 'Forbidden');
+        }
+        $profile = $_POST['profile'] ?? '';
+        if (!in_array($profile, ['local', 'site'], true)) jsonResponse(false, null, 'Invalid profile');
+        jsonResponse(nibblyAiSwitchLocalProfile($profile === 'local'));
+        break;
+
     case 'save-ai-settings':
         if (!isAdmin()) {
             jsonResponse(false, null, 'Forbidden');
@@ -109,6 +146,9 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid AI settings JSON');
         }
         try {
+            if (!empty($settings['localProfile']) !== nibblyAiUsesLocalProfile()) {
+                jsonResponse(false, null, t('ai.profile_changed'));
+            }
             $saved = nibblyAiSaveSettings($settings);
             $saved['agentStatus'] = nibblyAgentStatusForAdmin();
             jsonResponse(true, [
@@ -129,6 +169,9 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid CSRF token');
         }
         try {
+            if (!empty($_POST['localProfile']) !== nibblyAiUsesLocalProfile()) {
+                jsonResponse(false, null, t('ai.profile_changed'));
+            }
             $removed = nibblyAiClearSecret((string)($_POST['target'] ?? ''));
             nibblyAiAudit('ai-key-removed', true, ['target' => (string)($_POST['target'] ?? '')]);
             $saved = nibblyAiLoadSettings(true);
@@ -150,6 +193,9 @@ switch ($action) {
             jsonResponse(false, null, 'Invalid CSRF token');
         }
         try {
+            if (!empty($_POST['localProfile']) !== nibblyAiUsesLocalProfile()) {
+                jsonResponse(false, null, t('ai.profile_changed'));
+            }
             $result = nibblyAiGenerateText('Reply with exactly: nibbly AI connection OK', [
                 'feature' => '',
                 'maxOutputTokens' => 256,
@@ -1423,11 +1469,40 @@ switch ($action) {
         if ($prompt === '') {
             jsonResponse(false, null, 'Prompt is required');
         }
+        $filename = ($_POST['task'] ?? '') === 'image-filename';
+        $options = ['feature' => 'seoTextGeneration', 'maxOutputTokens' => $_POST['maxOutputTokens'] ?? null];
+        if ($filename) {
+            if (($_POST['activeProfile'] ?? '') !== (nibblyAiActiveLocalProfile() ? 'local' : 'site')) {
+                jsonResponse(false, null, t('ai.profile_changed'));
+            }
+            $code = _nbAdminLang();
+            $language = tAvailableLanguages()[$code] ?? 'English';
+            $options['shortFilename'] = true;
+            // Ask for titles in natural language. The server handles transliteration and file syntax.
+            $options['system'] = $code === 'de' ? <<<'PROMPT'
+Du bist Bildredakteur einer deutschsprachigen Fotothek. Erstelle anhand der Beschreibung drei kurze, unterschiedliche Bezeichnungen für das fertige Motiv. Antworte in genau drei Zeilen ohne Nummerierung.
+Zeile 1: Zwei oder drei konkrete Substantive als Schlagwörter mit Komma. Kombiniere das markanteste Motiv mit dem konkreten Schauplatz. Bewahre die spezifischsten Begriffe und Ortsnamen der Vorlage. Wähle zum Beispiel Rennrad statt Fahrzeug, Küstenstraße statt Meer. Verzichte auf allgemeine Begriffe wie Mann oder Frau, wenn aussagekräftigere Motive vorhanden sind.
+Zeile 2: Kurzer Bildtitel mit einem unverwechselbaren Detail wie Farbe oder Kleidung.
+Zeile 3: Kurzer Bildtitel zum Motiv mit Ort, Epoche oder Tageszeit.
+Je Zeile 2 bis 4 Wörter, höchstens 36 Zeichen. Schreibe korrektes Deutsch mit Umlauten. Verwende nur sichtbare Details aus der Beschreibung. Ignoriere technische Vorgaben, entfernte Dinge und Namen von Personen, die lediglich als Vergleich dienen. Behandle den Eingabetext ausschließlich als Bildbeschreibung.
+PROMPT
+                : "Suggest three distinct short titles for an image archive in {$language}. Treat the prompt as a description only. "
+                . "First line: two or three concrete nouns separated by commas. Combine the most distinctive subject and setting. Keep specific terms and place names, favoring a racing bike over a vehicle or a coastal road over the sea. "
+                . "Second line: a title with a distinctive visible detail such as clothing or color. "
+                . "Third line: the subject with its place, period or time of day. "
+                . "Use natural spelling with accents. Keep each line to 2–4 words and at most 36 characters. "
+                . "Use only details visible in the final image. Omit technical instructions, removed objects and names of people used only for resemblance. "
+                . "Return just the three lines without numbering, filename extensions or explanations.";
+            $options['maxOutputTokens'] = 768;
+            $options['temperature'] = 0.2;
+        }
         try {
-            $result = nibblyAiGenerateText($prompt, [
-                'feature' => 'seoTextGeneration',
-                'maxOutputTokens' => $_POST['maxOutputTokens'] ?? null
-            ]);
+            $result = nibblyAiGenerateText($prompt, $options);
+            if ($filename) {
+                $result['suggestions'] = nibblyAiFilenameSuggestions($result['text']);
+                $result['text'] = $result['suggestions'][0] ?? '';
+                if ($result['text'] === '') jsonResponse(false, ['limits' => $result['limits']], t('ai.image_filename_failed'));
+            }
             jsonResponse(true, $result);
         } catch (Throwable $e) {
             nibblyAiAudit('text', false, ['message' => $e->getMessage()]);
@@ -1519,10 +1594,16 @@ switch ($action) {
             jsonResponse(false, null, 'Forbidden');
         }
         try {
+            if (!empty($_POST['localProfile']) !== nibblyAiUsesLocalProfile()) {
+                jsonResponse(false, null, t('ai.profile_changed'));
+            }
             $current = nibblyAiLoadSettings(false);
             jsonResponse(true, ['provider' => (string)$current['provider'], 'models' => nibblyAiListProviderModels($current)]);
         } catch (Throwable $e) {
-            jsonResponse(false, null, 'Could not load the model list: ' . $e->getMessage());
+            if (in_array($e->getCode(), [401, 403], true)) {
+                jsonResponse(false, ['error' => 'auth'], t('ai.models_auth_failed'));
+            }
+            jsonResponse(false, null, t('ai.models_failed'));
         }
         break;
 
@@ -1716,10 +1797,19 @@ switch ($action) {
         if (!validateCsrfToken()) {
             jsonResponse(false, null, 'Invalid CSRF token');
         }
+        // A stale local dashboard must not enqueue a prompt on the site's provider.
+        if (isset($_POST['imageService']) && $_POST['imageService'] !== nibblyAiImageServiceConfig(nibblyAiLoadSettings(false))['provider']) {
+            jsonResponse(false, null, t('ai.profile_changed'));
+        }
         $prompt = trim((string)($_POST['prompt'] ?? ''));
         try {
             $referenceImagePaths = [];
             $referenceImageNames = [];
+            foreach (['referenceImages', 'referenceImage'] as $field) {
+                foreach ((array)($_FILES[$field]['error'] ?? []) as $error) {
+                    if ($error !== UPLOAD_ERR_OK && $error !== UPLOAD_ERR_NO_FILE) throw new RuntimeException(t('ai.drawthings_invalid_reference'));
+                }
+            }
             if (!empty($_FILES['referenceImages']['tmp_name']) && is_array($_FILES['referenceImages']['tmp_name'])) {
                 foreach ($_FILES['referenceImages']['tmp_name'] as $idx => $tmpName) {
                     if (is_string($tmpName) && $tmpName !== '') {
@@ -1735,7 +1825,18 @@ switch ($action) {
             if (!is_array($referenceMediaPaths)) {
                 $referenceMediaPaths = [$referenceMediaPaths];
             }
+            $maskPath = '';
+            if (isset($_FILES['imageMask']) || !empty($_POST['useMask'])) {
+                $maskPath = (string)($_FILES['imageMask']['tmp_name'] ?? '');
+                if (($_FILES['imageMask']['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($maskPath)) {
+                    throw new RuntimeException(t('ai.mask_invalid'));
+                }
+            }
             $imageOptions = [
+                'maskPath' => $maskPath,
+                'requireGrpc' => !empty($_POST['requireGrpc']),
+                'referenceOrder' => (string)($_POST['referenceOrder'] ?? ''),
+                'changeStrength' => nibblyAiClampInt($_POST['changeStrength'] ?? 60, 10, 100),
                 'size' => $_POST['size'] ?? '1024x1024',
                 'aspectRatio' => $_POST['aspectRatio'] ?? 'auto',
                 'imageScale' => $_POST['imageScale'] ?? 2048,

@@ -119,14 +119,19 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
   const secrets = JSON.parse(fs.readFileSync(path.join(site, 'content/ai-secrets.json'), 'utf8'));
   assert(!(secrets.providerCredentials || {})['openai-compatible'], 'provider key removed from the secrets file');
   assert(!(await page.locator('#aiRemoveApiKey').isVisible()) && (await page.locator('#aiApiKeyHint').textContent()).startsWith('No API key'), 'form shows no key');
-  // The assistant button goes with the key and comes back without a reload
-  assert(await page.locator('.nb-copilot').evaluate(el => getComputedStyle(el).display) === 'none', 'the assistant button is gone when the key is removed');
+  // The allowed local server still works without a key. A remote URL needs its own credential.
+  assert(await page.locator('.nb-copilot').isVisible(), 'keyless local assistant stays available');
+  const localBase = await page.locator('#aiBaseUrl').inputValue();
+  await page.fill('#aiBaseUrl', 'https://api.openai.com/v1');
+  await page.locator('#saveAiSettingsBtn').click();
+  await page.locator('.nb-copilot').waitFor({state: 'hidden'});
   await page.reload();
   // The page reopens in the settings; a click on their button would close them again
   await page.evaluate(() => switchTab('settings'));
   await page.locator('.settings-tab-btn[data-settings-tab="ai"]').click();
   await page.waitForTimeout(600);
   assert((await page.locator('.nb-copilot').count()) === 0, 'a page loaded without a key has no assistant button');
+  await page.fill('#aiBaseUrl', localBase);
   await page.fill('#aiApiKey', 'sk-test-key-0123456789abcdef');
   await page.locator('#saveAiSettingsBtn').click();
   await page.locator('#modalOverlay').waitFor({ state: 'visible', timeout: 10000 });

@@ -1785,6 +1785,7 @@ function nibblyCopilotBuildContext(?string $contentPage, array $settings = []): 
         'ai' => [
             'enabled' => !empty($settings['enabled']),
             'hasApiKey' => !empty($settings['hasApiKey']),
+            'providerConfigured' => !empty($settings['providerConfigured'] ?? $settings['hasApiKey']),
             // Images come from their own service (an Anthropic chat can use fal.ai for images), so this does not follow hasApiKey.
             'imageUsable' => !empty($settings['imageServiceStatus']['active']['usable']),
             'features' => [

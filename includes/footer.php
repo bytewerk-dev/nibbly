@@ -715,7 +715,7 @@ if (trim($_footerSummaryHtml) === '') {
         require_once __DIR__ . '/ai/ai-helper.php';
         $_aiPublicSettings = function_exists('nibblyAiLoadSettings') ? nibblyAiLoadSettings(true) : [];
         $_aiCopilotAvailable = !empty($_aiPublicSettings['enabled'])
-            && !empty($_aiPublicSettings['hasApiKey'])
+            && !empty($_aiPublicSettings['providerConfigured'])
             && !empty($_aiPublicSettings['features']['backendAssistant'])
             && (!isset($_aiPublicSettings['assistantSurfaces']['visualEditor']) || !empty($_aiPublicSettings['assistantSurfaces']['visualEditor']));
     }
@@ -875,7 +875,7 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/visual-create.js'); ?>"></script>
     <script src="<?php echo $_v('js/inline-editor.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/page-tools.css'); ?>">
-    <script>window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($_aiModuleEnabled && !empty($_aiPublicSettings['enabled']) && !empty($_aiPublicSettings['hasApiKey']) && !empty($_aiPublicSettings['features']['seoTextGeneration']), JSON_HEX_TAG); ?>;</script>
+    <script>window.NB_PAGE_TOOLS_AI_AVAILABLE = <?php echo json_encode($_aiModuleEnabled && !empty($_aiPublicSettings['enabled']) && !empty($_aiPublicSettings['providerConfigured']) && !empty($_aiPublicSettings['features']['seoTextGeneration']), JSON_HEX_TAG); ?>;</script>
     <?php if (!empty($newsPostJson)): ?>
     <?php require_once __DIR__ . '/newsletter-posts.php'; if (nibblyPostMailHandlers()): ?>
     <script src="<?php echo $_v('js/newsletter-post.js'); ?>"></script>
