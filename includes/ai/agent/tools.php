@@ -135,6 +135,10 @@ function nibblyAgentToolsForUser(): array {
     foreach (nibblyAgentToolDefinitions() as $name => $tool) {
         if ($tool['right'] !== null && !nibblyAgentCan($tool['right'])) continue;
         if (!empty($tool['available']) && !($tool['available'])()) continue;
+        if ($name === 'generate_image') {
+            $styles = array_column(nibblyAiLoadSettings(false)['imageStyles'], 'id');
+            if ($styles) $tool['description'] .= ' Preserve the requested site style shortcut in the prompt. Available shortcuts: @' . implode(', @', $styles) . '.';
+        }
         $tools[] = ['name' => $name, 'description' => $tool['description'], 'parameters' => $tool['parameters']];
     }
     return $tools;

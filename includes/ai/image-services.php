@@ -875,6 +875,9 @@ function nibblyAiImageAdapterRun(array $img, array $service, array $p): array {
 }
 
 function nibblyAiImageStore(string $binary, array $p, int $index): string {
+    if (!empty($p['style'])) {
+        $binary = nibblyAiStyleOutput($binary, $p['style'], $p['outputFormat'], (int)$p['outputCompression']);
+    }
     return nibblyAiStoreGeneratedImage($binary, (string)($p['filenameHint'] ?? 'ai-image'), (string)($p['size'] ?? 'auto'), $index, (string)($p['outputFormat'] ?? ''), (int)($p['outputCompression'] ?? 75), (string)($p['storageDir'] ?? ''));
 }
 
@@ -907,6 +910,9 @@ function nibblyAiImageAdapterOpenAi(array $img, array $service, array $p): array
         }
         $body['size'] = (string)$p['size'];
         if ($isGptImage) {
+            if (!empty($p['style']['transparent']) && preg_match('/^gpt-image-1(?:$|[.-])/', $model)) {
+                $body['background'] = 'transparent';
+            }
             $body['output_format'] = (string)$p['outputFormat'];
             $body['quality'] = (string)$p['quality'];
             $body['moderation'] = (string)$p['moderation'];

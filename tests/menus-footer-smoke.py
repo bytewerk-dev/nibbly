@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-menus-") as folder:
         "contact": {"phone": "+43 1", "email": "office@example.com", "projectNote": "keep me"},
         "social": {"0": {"label": "Mastodon", "href": "https://mastodon.example", "icon": "m"},
                    "1": {"label": {"en": "News", "de": "Neuigkeiten"}, "href": "https://news.example"}},
-        "weird": [1, 2, 3],
+        "weird": [1, 2, 3], "seo": {"title": ""},  # the visual editor adds an SEO block on save
     })
     for lang, slug, title, extra in [("en", "about", "About", {}), ("de", "ueber", "Über uns", {}),
                                      ("en", "contact", "Contact", {}), ("en", "legal", "Legal", {"nav": ["footer-legal"]})]:
@@ -96,6 +96,7 @@ with tempfile.TemporaryDirectory(prefix="nibbly-menus-") as folder:
         findings = {f["path"]: f for f in state["footer"]["findings"]}
         assert "copyright" in fields and "social" in fields and fields["social"]["origin"] == "adapter"
         assert findings["contact"]["type"] == "contact" and findings["weird"]["type"] == ""
+        assert "seo" not in findings
         assert any(t["file"] == "de/legacy.php" and t["count"] == 2 for t in state["templates"]), state["templates"]
         revisions = state["revisions"]
 

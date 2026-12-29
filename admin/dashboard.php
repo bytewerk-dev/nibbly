@@ -1094,6 +1094,11 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                         <label for="aiImagePrompt"><?php echo t('ai.image_prompt'); ?></label>
                                         <textarea id="aiImagePrompt" rows="4" placeholder="<?php echo htmlspecialchars(t('ai.image_placeholder'), ENT_QUOTES, 'UTF-8'); ?>" disabled></textarea>
                                     </div>
+                                    <div class="form-group" id="aiStylePicker" hidden>
+                                        <label id="aiStyleLabel"><?php echo t('ai.style'); ?></label>
+                                        <div id="aiStyleChoices" class="ai-style-choices" role="group" aria-labelledby="aiStyleLabel"></div>
+                                        <small id="aiStyleOutput" class="form-hint" aria-live="polite" hidden></small>
+                                    </div>
                                     <div class="ai-image-command-row">
                                         <div class="ai-reference-control">
                                             <input type="file" id="aiImageReference" accept="image/png,image/jpeg,image/webp" multiple hidden disabled>
@@ -2644,6 +2649,13 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                         </div>
                     </fieldset>
 
+                    <fieldset class="settings-section" id="aiImageStylesSection">
+                        <legend><?php echo t('ai.styles'); ?></legend>
+                        <p class="form-hint ai-section-hint"><?php echo t('ai.style_hint'); ?></p>
+                        <div id="aiStyleEditor"></div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="aiStyleAdd"><?php echo t('ai.style_add'); ?></button>
+                    </fieldset>
+
                     <fieldset class="settings-section">
                         <legend><?php echo t('ai.features'); ?></legend>
                         <div class="form-group access-toggle-row ai-feature-toggle-grid">
@@ -3596,6 +3608,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <?php require __DIR__ . '/dashboard/scripts/messages.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/comments.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/news.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/image-styles.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/overview-ai.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/forms.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/languages.php'; ?>

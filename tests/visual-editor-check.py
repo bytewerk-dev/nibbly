@@ -26,6 +26,14 @@ with tempfile.TemporaryDirectory(prefix="nibbly-visual-editor-") as folder:
                 {"src": "/assets/images/one.png", "alt": "", "caption": "Tile"},
                 {"src": "/assets/images/two.png", "alt": "", "caption": ""}]},
             {"id": "t3", "type": "text", "title": "", "content": "<p>Last block</p>"}]})
+    write_json(site.root / "content/pages/en_floats.json", {
+        "page": "en_floats", "lang": "en", "title": "Floating galleries", "sections": [
+            {"id": "g1", "type": "gallery", "layout": "column", "images": [
+                {"src": "/assets/images/one.png", "caption": "First column", "credit": "Photo credit"}]},
+            {"id": "t1", "type": "text", "content": "<p>Short paragraph.</p>"},
+            {"id": "g2", "type": "gallery", "layout": "column", "images": [
+                {"src": "/assets/images/two.png", "caption": "Second column"}]},
+            {"id": "t2", "type": "text", "content": long_text * 4}]})
     (site.root / "content/news").mkdir(parents=True, exist_ok=True)
     write_json(site.root / "content/news/2026-01-02-block-post.json", {
         "id": "2026-01-02-block-post", "slug": "block-post", "lang": "en", "date": "2026-01-02", "title": "Block post",

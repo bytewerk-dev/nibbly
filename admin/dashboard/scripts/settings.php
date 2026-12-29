@@ -2198,6 +2198,7 @@
             try {
                 var formData = new FormData();
                 formData.append('action', 'ai-generate-image');
+                formData.append('imageStyle', aiStyles.id());
                 formData.append('prompt', prompt);
                 formData.append('model', picker?.value ?? document.getElementById('aiImageModel')?.value ?? '');
                 formData.append('size', document.getElementById('aiImageSize').value);
@@ -2357,6 +2358,7 @@
                 var promptField = document.getElementById('aiImagePrompt');
                 if (promptField) {
                     promptField.value = promptButton.dataset.aiHistoryPrompt || '';
+                    aiStyles.readPrompt(true);
                     promptField.focus();
                 }
             }
@@ -2473,12 +2475,13 @@
 	        var clear = document.getElementById('aiImageReferenceClear');
 	        var list = document.getElementById('aiImageReferenceList');
 	        var count = aiImageReferences.length;
+	        var total = count + aiStyles.refs();
 	        if (currentAiSettings && (aiImageServiceId() === 'kie' || (aiImageServiceId() === 'inherit' && currentAiProviderKey() === 'kie'))) {
 	            updateAiImageModelControl(currentAiSettings);
 	        }
 	        if (label) {
-	            label.textContent = count
-	                ? t('ai.image_reference_count', { count: count, max: AI_IMAGE_REFERENCE_LIMIT })
+	            label.textContent = total
+	                ? t('ai.image_reference_count', { count: total, max: AI_IMAGE_REFERENCE_LIMIT })
 	                : t('ai.image_reference_none');
 	        }
 	        if (clear) clear.hidden = count === 0;
@@ -2838,7 +2841,8 @@
 
     document.getElementById('aiImproveImagePrompt')?.addEventListener('click', async function() {
         var promptEl = document.getElementById('aiImagePrompt');
-        var prompt = promptEl.value.trim();
+        var parts = aiStyles.separate(promptEl.value);
+        var prompt = parts.subject;
         if (!prompt || aiImageBusy) return;
         var btn = this;
         setAiImageBusy(true, btn, 'ai.improving_prompt');
@@ -2851,7 +2855,8 @@
             var response = await fetch('api.php', { method: 'POST', body: formData });
             var result = await response.json();
             if (!result.success) throw new Error(result.message);
-            promptEl.value = String(result.data.text || '').trim();
+            promptEl.value = (parts.id ? '@' + parts.id + ' ' : '') + String(result.data.text || '').trim();
+            aiStyles.readPrompt();
             updateAiUsage(result.data.limits);
         } catch (error) {
             showToast(error.message, 'error');

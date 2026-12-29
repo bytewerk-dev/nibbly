@@ -28,6 +28,8 @@
  *   ]);
  */
 
+require_once __DIR__ . '/mega-menu.php';
+
 function &nibblyMenuAdapterStore(): array {
     static $store = ['menus' => [], 'footer' => [], 'loaded' => false];
     return $store;

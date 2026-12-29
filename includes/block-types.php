@@ -11,6 +11,19 @@ require_once __DIR__ . '/../admin/lang/i18n.php';
 
 require_once __DIR__ . '/people.php';
 
+$imageWidthOptions = [];
+foreach ([
+    'full' => ['option.full_width', 100],
+    'half' => ['option.half_width', 50],
+    'medium' => ['option.medium', 33],
+    'small' => ['option.small', 25],
+] as $width => [$label, $percent]) {
+    $imageWidthOptions[] = [
+        'value' => $width,
+        'label' => t('option.image_width_percent', ['label' => t($label), 'percent' => (string)$percent]),
+    ];
+}
+
 $nibblyBlockTypes = [
     'content-reference' => [
         'label'=>t('block.content_reference'), 'category'=>'cards', 'icon'=>'card',
@@ -179,12 +192,7 @@ $nibblyBlockTypes = [
             ['key' => 'alt',     'type' => 'input',    'label' => t('field.alt_text')],
             ['key' => 'caption', 'type' => 'input',    'label' => t('field.caption'), 'required' => false],
             ['key' => 'credit',  'type' => 'input',    'label' => t('field.credit')],
-            ['key' => 'width',   'type' => 'select',   'label' => t('field.width'), 'options' => [
-                ['value' => 'full',   'label' => t('option.full_width')],
-                ['value' => 'half',   'label' => t('option.half_width')],
-                ['value' => 'medium', 'label' => t('option.medium_75')],
-                ['value' => 'small',  'label' => t('option.small_50')],
-            ]],
+            ['key' => 'width',   'type' => 'select', 'label' => t('field.width'), 'options' => $imageWidthOptions],
             ['key' => 'align',   'type' => 'select',   'label' => t('field.align'), 'options' => [
                 ['value' => 'right',  'label' => t('option.align_right')],
                 ['value' => 'left',   'label' => t('option.align_left')],

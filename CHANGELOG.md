@@ -11,8 +11,22 @@ Git milestones and the gaps in publication records.
 
 ### Added
 
+- The dashboard post editor suggests existing tags as you type. Editors can remove individual tags, paste lists and undo changes without altering the shared tag names.
+- Sites can register **mega menus** with shared groups and columns. Administrators can edit them in Menus & Footer or open the visual editor from the menu icon between New and Page Tools on sites with a preview template. Page edits stay open while editing a menu.
+- Site administrators can save **Image Styles** with reference images in Settings → AI. Choose a style under the image prompt or type its `@shortcut`. Styles can request a transparent background, trim transparent margins and save WebP files.
 - **Create Slug from Post Title** fills the slug in Post Settings and the visual editor’s Page Tools. New drafts and duplicates follow title changes until the slug is edited manually or the post is published. Published addresses stay unchanged on title edits.
 - Post lists now offer **Duplicate**. It opens an independent draft in the same section and language, retaining the original blocks and media.
+
+### Changed
+
+- Dialogs in the visual editor and the media library opened from it have a tinted header that matches the footer, in light and dark mode. The close button is easier to see.
+
+### Fixed
+
+- In the visual editor, the toolbar and add button now follow floated images and galleries when earlier blocks push them down. The toolbar leaves room for the previous caption.
+- Image blocks on pages and posts use 100%, 50%, 33% or 25% of the text column. The editors show these same widths, and text wraps around left- and right-aligned images, including on mobile.
+- Warnings at the top of the dashboard keep their distance from the edge, line up with the lists below and have an opaque background that stays clean on coloured dashboard backgrounds.
+- Menus & Footer no longer lists the SEO block the visual editor saves with the footer as an unassigned field.
 
 ## [2.17.4] — 2026-12-11
 

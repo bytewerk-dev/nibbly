@@ -2172,38 +2172,47 @@ hr, .divider hr {
 }
 
 .block-image figcaption {
+    overflow-wrap: anywhere;
     margin-top: var(--spacing-xs);
     font-size: 0.875rem;
     color: var(--color-text-secondary);
     text-align: center;
 }
 
-.block-image--medium {
-    max-width: 75%;
+/* Width is relative to the reading column, including when a page is edited in place. */
+.block-image--half { width: 50%; }
+.block-image--medium { width: 33%; }
+.block-image--small { width: 25%; }
+
+.block-image--left,
+.block-image--right {
+    --image-text-gap: min(4%, 1.75rem);
+    margin-block: 0.35em 1.25em;
 }
 
-.block-image--small {
-    max-width: 50%;
-}
-
-/* Reduced widths may be aligned (right is the default); on pages the figure simply keeps its
-   width and alignment, inside a post (css/components.css) it floats and the text flows around */
 .block-image--left {
-    margin-right: auto;
-}
-
-.block-image--center {
-    margin-left: auto;
-    margin-right: auto;
+    float: left;
+    clear: left;
+    margin-right: var(--image-text-gap);
+    margin-left: 0;
 }
 
 .block-image--right {
-    margin-left: auto;
+    float: right;
+    clear: right;
+    margin-right: 0;
+    margin-left: var(--image-text-gap);
 }
 
-.block-image--half {
-    max-width: 50%;
+.block-image--center {
+    clear: both;
+    margin-inline: auto;
 }
+
+.block-image--full { clear: both; }
+
+/* Keep a trailing float inside the stock page, even when there is little text. */
+.content-inner:has(.block-image--left, .block-image--right) { display: flow-root; }
 
 .block-image > a {
     display: block;

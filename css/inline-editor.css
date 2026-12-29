@@ -564,13 +564,42 @@ body.edit-mode-active .nibbly-editor-bar-hint {
     text-overflow: ellipsis;
 }
 
-/* Section holding only a floated figure (image block "half" in running text, js: markFloated): its wrapper
-   has no height, so the bar would lie exactly on the bar of the following text block. At the left edge it
-   stays apart from that bar and reachable. */
+/* Keep floated media above the following text section, whose box spans the full column. */
+body.edit-mode-active .editable-section-floated {
+    z-index: 2;
+}
+
+body.edit-mode-active .editable-section-floated:is(:hover, :focus-within, .is-overlay-active) {
+    z-index: 20;
+}
+
+/* An invisible section bar must not take clicks meant for the previous caption. */
+body.edit-mode-active .editable-section-floated:not(:hover, .is-overlay-active, :focus-within) > .nibbly-editor-section-overlay {
+    pointer-events: none !important;
+}
+
+/* Allow a wrapped bar to fit below the preceding float's caption. */
+body.edit-mode-active .editable-section-floated.editable-section-stacked > [data-news-block] {
+    margin-top: var(--floated-bar-height);
+}
+
+/* Keep the 2px hover bridge at the top of the float, even when it clears an earlier column. */
 body.edit-mode-active .editable-section-floated > .editable-overlay {
+    bottom: calc(100% - var(--floated-block-top, 0px) - 2px);
+}
+
+body.edit-mode-active .editable-section-floated-left > .editable-overlay {
     right: auto;
     left: 0;
+    justify-content: flex-start;
     border-radius: 4px 4px 4px 0;
+}
+
+/* Leave centred captions readable while keeping the same small hover bridge below. */
+body.edit-mode-active .editable-section-floated > .section-add-buttons {
+    top: calc(var(--floated-block-bottom, 100%) - 2px);
+    bottom: auto;
+    left: var(--floated-block-center, 50%);
 }
 
 /* Button-Overlay Variante */
@@ -1045,6 +1074,8 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
     align-items: center;
     padding: 16px 24px;
     border-bottom: 1px solid #e2e2e2;
+    background: #f5f5f5;
+    border-radius: 12px 12px 0 0;
 }
 
 .editor-modal-header h3 {
@@ -1060,7 +1091,7 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
     background: none;
     border: none;
     font-size: 22px;
-    color: #8a8a8a;
+    color: #666;
     cursor: pointer;
     padding: 0;
     width: 32px;
@@ -1073,8 +1104,17 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
 }
 
 .editor-close-btn:hover {
-    background: #f5f5f5;
+    background: #e2e2e2;
     color: #1a1a1a;
+}
+
+/* The media library opened from the visual editor has the same header and footer; the dashboard keeps its own surfaces */
+#nb-imgmgr-modal :is(.nb-imgmgr-header, .nb-imgmgr-footer) {
+    background: #f5f5f5;
+}
+
+#nb-imgmgr-modal .nb-imgmgr-close:hover {
+    background: #e2e2e2;
 }
 
 .editor-modal-body {
@@ -1450,7 +1490,7 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
     position: absolute;
     left: 50%;
     bottom: calc(100% + 8px);
-    transform: translateX(-50%) translateY(2px);
+    transform: translate(var(--editor-tooltip-x, -50%), 2px);
     z-index: 10002;
     display: block;
     width: max-content;
@@ -1470,6 +1510,13 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
     transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
+/* The drag handle is the last control. Keep its long hint inside the right edge. */
+:is(.editable-overlay, .news-block-tools) .nibbly-editor-drag-handle[data-editor-tooltip]::after {
+    --editor-tooltip-x: 0%;
+    left: auto;
+    right: 0;
+}
+
 .floating-toolbar button[data-editor-tooltip]:hover::after,
 .floating-toolbar button[data-editor-tooltip]:focus-visible::after,
 .nibbly-editor-control-btn[data-editor-tooltip]:hover::after,
@@ -1482,7 +1529,7 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
 .section-add-btn-toggle[data-editor-tooltip].is-hover::after,
 .section-add-btn-toggle[data-editor-tooltip]:focus-visible::after {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translate(var(--editor-tooltip-x, -50%), 0);
 }
 
 .floating-toolbar button:active {
@@ -1920,6 +1967,12 @@ textarea.editor-html {
 
 #admin-bar .admin-bar-btn-content-editor {
     line-height: 1;
+}
+
+#admin-bar .admin-bar-btn-menu {
+    flex: none;
+    width: var(--ab-control-h);
+    padding-inline: 0;
 }
 
 /* Save: outlined in the primary colour */
@@ -3968,6 +4021,7 @@ body.edit-mode-active .cell-toggle-group {
 
 [data-site-theme="dark"] .editor-modal-header {
     border-bottom-color: #2a2a2a;
+    background: #141414;
 }
 
 [data-site-theme="dark"] .editor-modal-header h3 {
@@ -3986,6 +4040,14 @@ body.edit-mode-active .cell-toggle-group {
 [data-site-theme="dark"] .editor-modal-footer {
     border-top-color: #2a2a2a;
     background: #141414;
+}
+
+[data-site-theme="dark"] #nb-imgmgr-modal :is(.nb-imgmgr-header, .nb-imgmgr-footer) {
+    background: var(--nb-bg, #141414);
+}
+
+[data-site-theme="dark"] #nb-imgmgr-modal .nb-imgmgr-close:hover {
+    background: var(--nb-bg-hover, #2a2a2a);
 }
 
 /* Form fields */
@@ -4202,6 +4264,13 @@ body.edit-mode-active [data-news-block] {
     transition: outline-color 0.2s ease;
 }
 
+/* A positioned text block spans the column even where its lines wrap around a float.
+   Keep the image, caption and its editing controls reachable in that area. */
+.block-image:is(.block-image--left, .block-image--right)[data-news-block] {
+    position: relative;
+    z-index: 1;
+}
+
 body.edit-mode-active [data-news-block]:hover,
 body.edit-mode-active [data-news-block]:focus-within,
 body.edit-mode-active [data-news-block]:has(.section-add-btn-toggle[aria-expanded="true"]) {
@@ -4270,6 +4339,10 @@ body.edit-mode-active [data-news-block].news-editable:focus {
     border: 0;
     border-radius: 3px;
 }
+
+/* A toolbar can be wider than a reduced image on a phone. Keep its controls on screen. */
+.block-image--left > .news-block-tools { left: 0; right: auto; }
+.block-image--center > .news-block-tools { left: 50%; right: auto; transform: translateX(-50%); }
 
 body.edit-mode-active [data-news-block]:hover > .news-block-tools,
 body.edit-mode-active [data-news-block]:focus-within > .news-block-tools {

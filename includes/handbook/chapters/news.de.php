@@ -14,6 +14,16 @@
   <li><span>Solange das Häkchen <b>Entwurf</b> gesetzt ist, sehen Besucher den Beitrag nicht. Zum Veröffentlichen das Häkchen entfernen und <?php echo $hb->btn('Beitrag speichern', 'primary'); ?>. Direkt darunter steuerst du mit <?php echo $hb->ui('Kommentare erlauben'); ?>, ob Leser diesen Beitrag kommentieren dürfen.</span></li>
   <li><span>Mit <b>Planen</b> geht der Beitrag zum gewählten Datum und zur gewählten Uhrzeit online. <b>Als Entwurf speichern</b> hält einen zukünftigen Entwurf privat. Die Zeitzone stellst du unter <b>Einstellungen → Beitragseinstellungen</b> ein. Im visuellen Editor findest du Datum, Uhrzeit, Slug, Autor, Rubriken, Schlagwörter und interne Kennzeichen unter <b>Seitenwerkzeuge → Beitrag</b>.</span></li>
 </ol>
+<h3>Schlagwörter hinzufügen und entfernen</h3>
+<div class="hb-prose">
+  <p>Gib unter <b>Rubriken &amp; Schlagwörter</b> die ersten Buchstaben ein. Klicke auf einen Vorschlag oder wähle ihn mit den Pfeiltasten und <?php echo $hb->key('Enter'); ?> aus. Für ein neues Schlagwort gibst du den ganzen Begriff ein und bestätigst mit <?php echo $hb->key('Enter'); ?> oder einem Komma.</p>
+  <p>Du kannst auch mehrere Schlagwörter auf einmal einfügen. Trenne sie durch Kommas, Semikolons oder Zeilenumbrüche. Doppelte Einträge überspringt nibbly.</p>
+</div>
+<?php echo $hb->pair(
+    $hb->shot('post-tags-suggest.webp', 'Vorschläge Garten und Gartenfest für die Eingabe Gar', 'Mit <b>Esc</b> verwirfst du die angefangene Eingabe.'),
+    $hb->shot('post-tags-selected.webp', 'Die Schlagwörter Sommer, Garten und Blumen mit je einem Kreuz', 'Mit <b>×</b> entfernst du ein Schlagwort nur aus diesem Beitrag. Die Änderung gilt, sobald du den Beitrag speicherst.')
+); ?>
+<h3>Beiträge verwalten</h3>
 <div class="hb-prose">
   <p>In der Liste stellst du einen Beitrag auch direkt mit <?php echo $hb->ui('Veröffentlichen'); ?> online oder nimmst ihn mit <?php echo $hb->ui('Zurückziehen'); ?> wieder herunter. Bestehende Beiträge kannst du außerdem auf der Website im Visuellen Editor ändern: Dachzeile, Titel, Kurzbeschreibung, Autor und alle Blöcke. Ein Textblock bekommt dort über die Werkzeugleiste einen Stil, ein Bild lässt sich in eine Galerie umwandeln, Blöcke lassen sich teilen, zusammenführen und verschieben.</p>
   <p>Gelöschte Beiträge landen im Papierkorb und lassen sich von dort wiederherstellen. Bei jedem Speichern sichert nibbly den vorherigen Stand, siehe <?php echo $hb->ref('backups'); ?>. In der Liste filterst du nach Kategorie.</p>

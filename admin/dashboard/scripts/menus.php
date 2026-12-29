@@ -33,7 +33,7 @@
         let drag = null;
 
         const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-        const esc = value => escapeHtml(value == null ? '' : String(value));
+        const esc = value => escapeHtml(value == null ? '' : String(value)).replace(/"/g, '&quot;');
         const tr = (key, params) => t('menus.' + key, params);
         const isLangMap = value => !!value && typeof value === 'object' && !Array.isArray(value)
             && Object.keys(value).length > 0 && Object.keys(value).every(key => /^[a-z]{2}$/.test(key));
@@ -45,6 +45,7 @@
 
         function icon(name) {
             const paths = {
+                edit: 'M15 5l4 4M4 20l5-1L21 7a2.8 2.8 0 0 0-4-4L5 15l-1 5Z',
                 plus: 'M12 5v14M5 12h14',
                 down: 'M6 9l6 6 6-6',
                 up: 'M6 12l6-6 6 6M12 6v14',
@@ -60,6 +61,8 @@
         }
         const gripSvg = '<svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="5" cy="5" r="1.5"/><circle cx="11" cy="5" r="1.5"/><circle cx="5" cy="10" r="1.5"/><circle cx="11" cy="10" r="1.5"/><circle cx="5" cy="15" r="1.5"/><circle cx="11" cy="15" r="1.5"/></svg>';
 
+        <?php require __DIR__ . '/mega-menu.php'; ?>
+
         function setStatus(message, kind) {
             statusEl.textContent = message || '';
             statusEl.className = 'mf-status' + (kind ? ' mf-status--' + kind : '');
@@ -70,7 +73,7 @@
         // ------------------------------------------------------------
 
         function isDirty() {
-            return mf.dirtyMenus.size > 0 || mf.dirtyFooter.size > 0 || Object.keys(mf.assign).length > 0;
+            return mega.dirty() || mf.dirtyMenus.size > 0 || mf.dirtyFooter.size > 0 || Object.keys(mf.assign).length > 0;
         }
 
         function markDirty() {
@@ -89,6 +92,7 @@
 
         function applyState(state) {
             mf.state = state;
+            mega.init(state.mega);
             mf.menus = {};
             state.menus.forEach(menu => {
                 mf.menus[menu.id] = {};
@@ -614,6 +618,7 @@
         function render() {
             if (!mf.state) return;
             const active = document.activeElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+            mega.render();
             renderMenus();
             renderFooter();
             renderTemplates();
@@ -1152,6 +1157,7 @@
                 mf.loaded = true;
                 render();
                 setStatus(message || '');
+                mega.openRequested();
             } catch (error) {
                 setStatus(error.message || t('toast.error'), 'error');
             } finally {
@@ -1169,6 +1175,7 @@
             });
             mf.dirtyFooter.forEach(path => { payload.footer[path] = mf.footer[path]; });
             Object.entries(mf.assign).forEach(([path, type]) => { payload.assign[path] = type; });
+            if (mega.dirty()) payload.megaMenus = mega.changes();
             return payload;
         }
 
@@ -1192,10 +1199,12 @@
             button.textContent = tr('conflict_reload');
             button.addEventListener('click', () => load(tr('reloaded')));
             statusEl.appendChild(button);
+            if (mega.dirty()) mega.compare(statusEl, button);
         }
 
         async function save() {
             if (mf.busy || !isDirty()) return;
+            if (mega.needsReview() && !(await mega.review())) return;
             mf.busy = true;
             form.inert = true;
             updateSaveBar();
@@ -1329,6 +1338,7 @@
                 if (!isDirty()) return true;
                 if (!window.confirm(tr('leave_confirm'))) return false;
                 mf.loaded = false;
+                mega.init(null);
                 mf.dirtyMenus.clear();
                 mf.dirtyFooter.clear();
                 mf.assign = {};

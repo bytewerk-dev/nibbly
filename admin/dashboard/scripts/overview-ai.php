@@ -248,6 +248,7 @@
         var prompt = document.getElementById('aiImagePrompt');
         if (prompt && promptText) {
             prompt.value = promptText;
+            aiStyles.readPrompt(true);
         }
         if (aspectRatio) {
             setAiImageRatio(aspectRatio);
@@ -1862,7 +1863,7 @@
             var preset = AI_IMG.services.kie.models.find(function(item) { return item.id === option.value; });
             return { id: option.value, textLabel: preset?.textModel || option.label, editLabel: preset?.editModel || option.label, maxReferences: preset?.maxReferences || 0, vendor: vendor };
         });
-        var count = typeof aiImageReferences === 'undefined' ? 0 : aiImageReferences.length;
+        var count = (typeof aiImageReferences === 'undefined' ? 0 : aiImageReferences.length) + aiStyles.refs();
         var labelKey = count ? 'editLabel' : 'textLabel';
         rows = rows.filter(function(row) {
             return row[labelKey] && (!count || (count >= (row.minReferences || 1) && count <= row.maxReferences));
@@ -1980,7 +1981,7 @@
         var service = aiImageServiceId();
         if (service === 'kie' || (service === 'inherit' && currentAiProviderKey() === 'kie')) {
             var row = aiLiveImageModels.kie?.models.find(function(item) { return item.id === model; });
-            if (row) return (aiImageReferences?.length ? row.editResolutions : row.resolutions) || [];
+            if (row) return (aiImageReferences?.length || aiStyles.refs() ? row.editResolutions : row.resolutions) || [];
             return aiImageModelInfo('kie', model)?.resolutions || [];
         }
         var info = service === 'inherit' ? null : aiImageModelInfo(service, model);
@@ -2083,6 +2084,7 @@
 
     function populateAiSettings(settings) {
         settings = settings || {};
+        aiStyles.load(settings.imageStyles);
         var provider = settings.provider || 'openai-compatible';
         var providerCredentials = aiProviderCredentials(settings, provider);
         var fields = {
@@ -2196,6 +2198,7 @@
             textModel: document.getElementById('aiTextModel').value.trim(),
             reasoning: { chat: aiReasoning.chat, text: aiReasoning.text },
             imageModel: document.getElementById('aiImageModel').value.trim(),
+            imageStyles: aiStyles.draft(),
             imageService: imagePart.imageService,
             imageServices: imagePart.imageServices,
             features: {

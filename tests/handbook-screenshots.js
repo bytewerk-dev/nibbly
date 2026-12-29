@@ -41,6 +41,9 @@ function seedDirectoryExamples() {
     const root = process.env.HANDBOOK_ROOT;
     if (!root || !path.basename(root).startsWith('nibbly-handbook-')) throw Error('Expected disposable handbook fixture');
     const write = (file, data) => fs.writeFileSync(path.join(root, file), JSON.stringify(data));
+    write('content/news-tags.json', {tags: lang === 'de'
+        ? {garten:'Garten', gartenfest:'Gartenfest', sommer:'Sommer'}
+        : {garden:'Garden', 'garden-party':'Garden party', summer:'Summer'}});
     // A second, disposable account makes all user actions visible in the guide.
     const users=JSON.parse(fs.readFileSync(path.join(root,'content/users.json'),'utf8'));
     if(!users.users.some(user=>user.id==='handbook-editor')) {
@@ -56,7 +59,7 @@ function seedDirectoryExamples() {
         const page=(slug,title,extra)=>write('content/pages/'+prefix+slug.replaceAll('/','__')+'.json',{
             page:prefix+slug.replaceAll('/','__'),lang:language,title,path:slug,siteId:prefix+slug,
             contentType:'page',description:de?'Praktische Informationen für die tägliche Arbeit mit deiner Website.':'Practical information for everyday work on your website.',
-            sections:[],...extra});
+            nav:slug==='guides'?['header']:[],sections:[],...extra});
         page('guides',de?'Wissen':'Guides',{contentType:'section',structure:{parent:null,order:1,shortcut:true},
             sections:[{id:'intro',type:'text',content:de?'<p>Hier findest du Anleitungen und praktische Hilfen.</p>':'<p>Find guides and practical resources here.</p>'}],
             featured:slugs.map((slug,i)=>({reference:{type:'content-reference',kind:'page',categories:['section:'+prefix+'guides'],target:'page:'+prefix+'guides/'+slug,label:names[i]}}))});
@@ -105,7 +108,7 @@ const TOP = height => ({ x: 0, y: 0, width: 1440, height });
 
 /** An element's box with a margin, for shots of a single dialog. */
 async function around(page, selector, margin = 24) {
-    const box = await page.locator(selector).first().boundingBox();
+    const box = await (typeof selector === 'string' ? page.locator(selector).first() : selector).boundingBox();
     const x = Math.max(0, box.x - margin);
     const y = Math.max(0, box.y - margin);
     const viewport=page.viewportSize();
@@ -279,6 +282,27 @@ const SHOTS = [
         await sleep(600);
         await shot(page, 'news');
     }],
+    ['post-tags', async ({ page }) => {
+        await dashboard(page, 'news/new', '#newsTags');
+        const input = page.locator('#newsTags');
+        const field = page.locator('.editor-form-row').filter({has: input});
+        await input.fill(lang === 'de' ? 'Sommer' : 'Summer');
+        await input.press('Enter');
+        await input.evaluate(el => el.scrollIntoView({block:'center', behavior:'instant'}));
+        await input.fill('Gar');
+        const first = page.getByRole('option', {name: lang === 'de' ? 'Garten' : 'Garden', exact: true});
+        await first.waitFor();
+        const clip = await around(page, field, 10);
+        const options = await page.locator('#newsTagSuggestions').boundingBox();
+        clip.height = options.y + options.height - clip.y;
+        await shot(page, 'post-tags-suggest', [], clip);
+        await first.click();
+        await input.fill(lang === 'de' ? 'Blumen' : 'Flowers');
+        await input.press('Enter');
+        await input.blur();
+        await shot(page, 'post-tags-selected', [], await around(page, field, 10));
+        await page.reload();
+    }],
     ['events', async ({ page }) => {
         await dashboard(page, 'events', '#adminMain');
         await sleep(600);
@@ -348,6 +372,37 @@ const SHOTS = [
         await sleep(800);
         await shot(page, 'system');
     }],
+    // Keep this last. The standard installation has no optional site menu.
+    ['mega-menu', async ({ page }) => {
+        const root = process.env.HANDBOOK_ROOT;
+        if (!root || !path.basename(root).startsWith('nibbly-handbook-')) throw Error('Expected disposable handbook fixture');
+        fs.copyFileSync(path.join(__dirname, 'fixtures/handbook-menu.php'), path.join(root, 'includes/site-menus.php'));
+        const header = path.join(root, 'includes/header.php');
+        fs.writeFileSync(header, fs.readFileSync(header, 'utf8').replace('</header>',
+            "</header><?php echo nibblyMegaEditorButton('guides', $basePath, $currentLang); ?>"));
+        await dashboard(page, 'menus', '[data-mx="visual"]');
+        await shot(page, 'mega-overview', ['[data-mx="visual"]'], TOP(638));
+        await frontend(page, '/', false);
+        const launcher = page.locator('#admin-bar .admin-bar-btn-menu');
+        await launcher.waitFor();
+        await page.locator('[data-page-tools="visual"]').waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const box = await launcher.boundingBox();
+        await shot(page, 'mega-toolbar', [launcher], {
+            x: Math.max(0, Math.min(780, box.x - 315)), y: 0, width: 660,
+            height: Math.floor((await page.locator('#admin-bar').boundingBox()).height)
+        });
+        await launcher.click();
+        const designer = page.frameLocator('dialog[open] > iframe[src*="menuDesigner"]');
+        const first = designer.frameLocator('.mv-view iframe').locator('[data-nb-link="start"]');
+        await first.waitFor();
+        await first.hover();
+        await shot(page, 'mega-visual', [], TOP(790));
+        await first.click();
+        const dialog = designer.locator('.mx-dialog[open]:has(input[name="label"])');
+        await dialog.waitFor();
+        await shot(page, 'mega-entry', [], await around(page, dialog));
+    }],
 ];
 
 (async () => {
@@ -369,8 +424,13 @@ const SHOTS = [
 
         console.log(lang + ':');
         const failed = [];
+        const groups = {
+            'list-thumbnails': ['pages', 'news', 'events', 'people', 'settings-list-thumbnails'],
+            directory: ['pages', 'page-editor', 'content-reference', 'sortable-list'],
+            'menu-guide': ['adminbar', 'edit-mode', 'undo', 'sections', 'menus', 'mega-menu'],
+        };
         for (const [name, take] of SHOTS) {
-            if (only && !(only === 'list-thumbnails' ? ['pages','news','events','people','settings-list-thumbnails'].includes(name) : only === 'directory' ? ['pages','page-editor','content-reference','sortable-list'].includes(name) : name.includes(only))) continue;
+            if (only && !(Object.hasOwn(groups, only) ? groups[only].includes(name) : name.includes(only))) continue;
             try {
                 await take({ page, guest });
             } catch (error) {

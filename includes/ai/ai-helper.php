@@ -15,6 +15,7 @@ require_once __DIR__ . '/model-catalog.php';
 require_once __DIR__ . '/model-capabilities.php';
 require_once __DIR__ . '/pricing.php';
 require_once __DIR__ . '/image-services.php';
+require_once __DIR__ . '/image-styles.php';
 
 require_once __DIR__ . '/settings-store.php';
 if (!defined('NIBBLY_AI_USAGE_PATH')) {
@@ -75,6 +76,7 @@ function nibblyAiDefaults(): array {
             'models' => [],
             'custom' => ['baseUrl' => '', 'sizeMode' => 'size', 'authStyle' => 'bearer', 'extraParams' => []]
         ],
+        'imageStyles' => [],
         // Keys of the image services ({id: {apiKey}}); they are stored in ai-secrets.json and never leave the server.
         'imageServices' => [],
         'organization' => '',
@@ -321,6 +323,8 @@ function nibblyAiSaveSettings(array $input, array $existing = []): array {
         'providerModels' => $providerModels,
         'imageModel' => $imageModel,
         'imageService' => $imageInput['imageService'],
+        'imageStyles' => array_key_exists('imageStyles', $input)
+            ? nibblyAiNormalizeImageStyles($input['imageStyles']) : ($existing['imageStyles'] ?? []),
         'imageServices' => $imageServices,
         'organization' => $organization,
         'allowLocalProvider' => $allowLocal,
@@ -720,6 +724,17 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
     $service = nibblyAiImageServiceWithModel($service, $model, $settings);
     $img = nibblyAiImageEffectiveSettings($settings, $service);
 
+    $request = $options['_styleRequest'] ?? nibblyAiImageStyleRequest($prompt, $settings['imageStyles'], (string)($options['imageStyle'] ?? ''));
+    $historyPrompt = $prompt;
+    $historyRefs = nibblyAiPublicReferenceList($options);
+    if ($request) {
+        $historyPrompt = '@' . $request['style']['id'] . ' ' . $request['subject'];
+        $prompt = nibblyAiApplyImageStyle($request, $service, $options);
+        if (nibblyAiEstimateTokens($prompt) > (int)$settings['limits']['maxInputTokens']) {
+            throw new RuntimeException('Image prompt and style exceed the configured limit.');
+        }
+    }
+
     $isGptImageModel = (bool)preg_match('/^(gpt-image|chatgpt-image)/i', $model);
     $isGptImage2Model = (bool)preg_match('/^gpt-image-2/i', $model);
     $size = (string)($options['size'] ?? 'auto');
@@ -768,6 +783,7 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
     ]);
 
     [$paths, $revisedPrompts] = nibblyAiImageAdapterRun($img, $service, [
+        'style' => $request['style'] ?? [],
         'model' => $model,
         'prompt' => $prompt,
         'count' => $count,
@@ -798,7 +814,7 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
     $historyItem = nibblyAiRecordImageHistory([
         'status' => 'success',
         'model' => $model,
-        'prompt' => $prompt,
+        'prompt' => $historyPrompt,
         'revisedPrompt' => implode("\n\n", array_values(array_unique(array_filter($revisedPrompts)))),
         'size' => $actualMeta['size'] ?? $size,
         'aspectRatio' => $aspectRatio,
@@ -807,7 +823,7 @@ function nibblyAiGenerateImageExecute(string $prompt, array $options = []): arra
         'moderation' => $moderation,
         'compression' => $outputCompression,
         'count' => count($paths),
-        'referenceImages' => nibblyAiPublicReferenceList($options),
+        'referenceImages' => $historyRefs,
         'outputs' => $paths,
         'error' => '',
         'estimatedCostCents' => $cost,
@@ -1118,6 +1134,12 @@ function nibblyAiImageJobPath(string $id): string {
 }
 
 function nibblyAiCreateImageJob(string $kind, array $payload): array {
+    // In Copilot only the user's instruction selects a style, never page content.
+    if ($kind !== 'copilot') {
+        $payload['options']['_styleRequest'] = nibblyAiImageStyleRequest(
+            (string)($payload['prompt'] ?? ''), nibblyAiLoadSettings(false)['imageStyles'], (string)($payload['options']['imageStyle'] ?? '')
+        );
+    }
     nibblyAiEnsureImageJobsDir();
     $id = 'job_' . gmdate('Ymd_His') . '_' . substr(bin2hex(random_bytes(5)), 0, 10);
     $jobDir = NIBBLY_AI_IMAGE_JOBS_DIR . '/' . $id;
@@ -2144,7 +2166,7 @@ function nibblyAiGenerateKieImages(array $settings, array $options): array {
     if (!$urls) throw new RuntimeException($failures[0] ?? 'Kie.ai returned no usable image.');
     $paths = [];
     foreach (array_slice($urls, 0, $count) as $url) {
-        $paths[] = nibblyAiStoreGeneratedImage(nibblyAiDownloadProviderImage((string)$url, $baseUrl), (string)($options['filenameHint'] ?? 'ai-image'), (string)($options['size'] ?? 'auto'), count($paths) + 1, (string)($options['outputFormat'] ?? ''), (int)($options['outputCompression'] ?? 75), (string)($options['storageDir'] ?? ''));
+        $paths[] = nibblyAiImageStore(nibblyAiDownloadProviderImage((string)$url, $baseUrl), $options, count($paths) + 1);
     }
     if ($requestId !== '') nibblyAiRequestPatch($requestId, ['outputs' => $paths]);
     return [$paths, []];
@@ -2200,7 +2222,7 @@ function nibblyAiKieUploadReference(array $settings, string $path): string {
     $key = trim((string)($settings['apiKey'] ?? ''));
     if ($key !== '') $headers[] = 'Authorization: Bearer ' . $key;
     $base = nibblyNetTestConfig()['raw']['imageBases']['kieUpload'] ?? 'https://kieai.redpandaai.co';
-    $response = nibblyAiExecuteJsonRequest($settings, $base . '/api/file-base64-upload', $headers, ['base64Data' => nibblyAiReferenceImageDataUrl($path), 'uploadPath' => 'nibbly-references', 'fileName' => 'reference-' . bin2hex(random_bytes(6)) . '.png']);
+    $response = nibblyAiExecuteJsonRequest($settings, $base . '/api/file-base64-upload', $headers, ['base64Data' => nibblyAiReferenceImageDataUrl($path), 'uploadPath' => 'nibbly-references', 'fileName' => 'reference-' . bin2hex(random_bytes(6)) . image_type_to_extension(getimagesize($path)[2])]);
     $url = trim((string)($response['data']['fileUrl'] ?? $response['data']['downloadUrl'] ?? ''));
     if (!filter_var($url, FILTER_VALIDATE_URL)) throw new RuntimeException('Kie.ai could not upload the reference image.');
     return $url;
@@ -2242,7 +2264,7 @@ function nibblyAiGenerateOpenRouterImages(array $settings, array $options): arra
             }
             foreach ($payloads as $payload) {
                 $binary = nibblyAiProviderImagePayloadToBinary($payload, (string)($settings['baseUrl'] ?? ''));
-                $paths[] = nibblyAiStoreGeneratedImage($binary, (string)($options['filenameHint'] ?? 'ai-image'), (string)($options['size'] ?? 'auto'), count($paths) + 1, (string)($options['outputFormat'] ?? ''), (int)($options['outputCompression'] ?? 70), (string)($options['storageDir'] ?? ''));
+                $paths[] = nibblyAiImageStore($binary, $options, count($paths) + 1);
                 if (count($paths) >= $count) {
                     break 2;
                 }

@@ -764,9 +764,20 @@ select:not([multiple]) {
 }
 
 .security-warning-banner {
-    max-width: calc(var(--nb-content-max) - (var(--nb-space-6) * 2));
-    margin: 0 auto var(--nb-space-6);
+    /* Opaque: a translucent tint turns grey-beige on coloured admin backgrounds. */
+    background: color-mix(in oklab, var(--nb-warning) 15%, var(--nb-bg-elevated));
+    /* Same left edge and width as the list views below. */
+    max-width: var(--nb-list-content-max);
+    margin: 0 var(--nb-space-6) var(--nb-space-2);
     width: calc(100% - var(--nb-space-6) * 2);
+}
+
+/* Settings, backup and system views are centred, so the banner follows them. */
+@media (min-width: 769px) {
+    .admin-main:has(> :is(#settingsTab, #backupTab, #systemTab):not([style*="none"])) > .security-warning-banner {
+        max-width: calc(var(--nb-content-max) - (var(--nb-space-6) * 2));
+        margin-inline: auto;
+    }
 }
 
 .mail-config-banner .info-banner__inner {
@@ -8393,6 +8404,179 @@ button.icon-manager-card__preview,
     box-sizing: border-box;
 }
 
+.ai-style-choices,
+.ai-style-strip,
+.ai-style-flag {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--nb-space-2);
+}
+
+.ai-style-choice,
+.ai-style-definition {
+    color: var(--nb-text);
+    background: var(--nb-bg-elevated);
+    border: 1px solid var(--nb-border);
+    border-radius: var(--nb-radius-md);
+    overflow-wrap: anywhere;
+}
+
+.ai-style-choice {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--nb-space-2);
+    padding: var(--nb-space-1-5) var(--nb-space-3) var(--nb-space-1-5) var(--nb-space-1-5);
+    font: inherit;
+    text-align: start;
+    line-height: 1.3;
+    font-weight: 500;
+    transition: border-color .2s, background-color .2s;
+}
+
+.ai-style-choice small {
+    display: block;
+    font-size: .86em;
+    font-weight: 400;
+    color: var(--nb-text-muted);
+}
+
+.ai-style-choice:hover,
+.ai-style-pin:hover {
+    border-color: var(--nb-primary);
+}
+
+.ai-style-choice[aria-pressed=true],
+.ai-style-pin[aria-pressed=true] {
+    background: var(--nb-primary-subtle);
+    border-color: var(--nb-primary);
+    box-shadow: inset 0 0 0 1px var(--nb-primary);
+}
+
+.ai-style-thumb {
+    display: block;
+    width: 52px;
+    height: 40px;
+    object-fit: contain;
+    padding: 3px;
+    background: white;
+    border-radius: var(--nb-radius-sm);
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.ai-style-empty {
+    border: 1px dashed var(--nb-border);
+    background: linear-gradient(to bottom right, transparent 48%, var(--nb-border) 49% 51%, transparent 52%);
+}
+
+.ai-style-definition {
+    margin-bottom: var(--nb-space-3);
+}
+
+.ai-style-definition summary {
+    display: flex;
+    align-items: center;
+    gap: var(--nb-space-3);
+    padding: var(--nb-space-3);
+    cursor: pointer;
+    list-style: none;
+}
+
+#aiImageStylesSection .ai-style-body textarea {
+    max-width: none;
+    line-height: 1.5;
+}
+
+.ai-style-definition summary .form-hint { margin: 0; }
+
+.ai-style-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nb-space-3);
+    padding: var(--nb-space-4);
+    border-top: 1px solid var(--nb-border);
+}
+
+.ai-style-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: var(--nb-space-3);
+}
+
+.ai-style-body .form-group {
+    display: grid;
+    gap: var(--nb-space-1);
+    margin: 0;
+    min-width: 0;
+}
+
+.ai-style-body .form-group :is(input,textarea) {
+    width: 100%;
+    min-width: 0;
+    font-weight: normal;
+    box-sizing: border-box;
+}
+
+.ai-style-body > button { justify-self: start; }
+
+.ai-style-strip {
+    margin-top: var(--nb-space-2);
+    column-gap: var(--nb-space-4);
+}
+
+.ai-style-reference {
+    position: relative;
+}
+
+.ai-style-pin {
+    padding: 3px;
+    border-radius: var(--nb-radius-md);
+    border: 1px solid var(--nb-border);
+    background: var(--nb-bg);
+    cursor: pointer;
+}
+
+.ai-style-pin img {
+    width: 74px;
+    height: 56px;
+}
+
+.ai-style-reference .ai-reference-chip__remove {
+    position: absolute;
+    top: -5px;
+    right: -7px;
+    background: var(--nb-bg-elevated);
+    border: 1px solid var(--nb-border);
+    width: 21px;
+    height: 21px;
+    cursor: pointer;
+}
+
+.ai-style-body .ai-style-flag {
+    cursor: pointer;
+    font-weight: 400;
+    margin: 0;
+}
+
+#aiStyleOutput:not([hidden]),
+.ai-style-samples {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--nb-space-2);
+}
+
+#aiStyleOutput:not([hidden]) { margin-top: var(--nb-space-1-5); }
+
+.ai-style-samples .ai-style-thumb {
+    width: 36px;
+    height: 28px;
+    border: 1px solid var(--nb-border);
+}
+
+
 .ai-image-command-row {
     display: flex;
     align-items: center;
@@ -9901,12 +10085,11 @@ button.icon-manager-card__preview,
 .system-check__rules { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
 .system-check__rules pre { flex: 1 1 26rem; min-width: 0; margin: 0; padding: 10px 12px; overflow-x: auto; background: var(--nb-bg-elevated); color: var(--nb-text); border: 1px solid var(--nb-border); border-radius: var(--nb-radius-md); font-family: var(--font-mono, ui-monospace, SF Mono, Menlo, Consolas, monospace); font-size: 0.8125rem; line-height: 1.5; }
 .system-badge { background: var(--nb-danger); box-shadow: 0 0 0 2px var(--nb-danger-subtle); }
-.admin-main:has(> .security-exposure-banner:not([hidden])) { padding-top: var(--nb-space-6); }
-.admin-main:has(> .site-url-banner:not([hidden])) { padding-top: var(--nb-space-6); }
+.admin-main:has(> .security-warning-banner:not([hidden])) { padding-top: var(--nb-space-6); }
 .info-banner__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nb-space-2); }
 @media (max-width: 768px) {
     /* Security banners: wrap the title and place the call to action below the text. */
-    .security-warning-banner { margin-inline: var(--nb-space-4); }
+    .admin-main > .security-warning-banner { width: auto; margin-inline: var(--nb-space-4); }
     .security-warning-banner .info-banner__inner { grid-template-columns: auto minmax(0, 1fr); }
     .security-warning-banner .info-banner__title { white-space: normal; }
     .security-warning-banner .info-banner__cta { grid-column: 2; justify-self: start; }
@@ -12928,6 +13111,50 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
 .nb-news-writing :is(.nb-page-publication-options, .nb-news-categories) {
     font-size: 0.875rem;
 }
+
+.nb-news-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--nb-space-1-5);
+    margin-bottom: var(--nb-space-2);
+}
+.nb-news-tags:empty { display: none }
+.nb-news-tags > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nb-space-1);
+    max-width: 100%;
+    padding: var(--nb-space-0-5) var(--nb-space-0-5) var(--nb-space-0-5) var(--nb-space-2);
+    border-radius: var(--nb-radius-md);
+    background: var(--nb-primary-subtle);
+    color: var(--nb-text);
+    font-size: var(--nb-text-sm);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+.nb-news-tags button {
+    border: 0;
+    border-radius: var(--nb-radius-sm);
+    background: transparent;
+    color: var(--nb-text-secondary);
+    padding: 0;
+    font-size: var(--nb-text-lg);
+    line-height: 1;
+    flex: none;
+    height: var(--nb-space-6);
+    width: var(--nb-space-6);
+    cursor: pointer;
+}
+.nb-news-tags button:is(:hover, :focus-visible) { color: var(--nb-danger-text); background: var(--nb-danger-subtle) }
+.nb-news-tag-field input.editor-input { padding-inline-end: var(--nb-space-2) }
+.nb-news-tag-field .nb-combobox__list {
+    max-height: min(15rem, var(--tag-room) - var(--nb-space-3));
+    overscroll-behavior: contain;
+    box-shadow: var(--nb-shadow-md);
+}
+.nb-news-tag-field .nb-combobox__list.is-above { top: auto; bottom: calc(100% + var(--nb-space-1)) }
+.nb-news-tag-field .nb-combobox__option { white-space: normal; overflow-wrap: anywhere; font-size: var(--nb-text-md) }
+.nb-news-tag-field .nb-combobox__option.is-active { background: var(--nb-primary-subtle) }
 
 .nb-news-writing .nb-page-publication-options {
     display: grid;
