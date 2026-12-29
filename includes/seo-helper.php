@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/page-path.php';
+require_once __DIR__ . '/media-sizes.php';
 require_once __DIR__ . '/../admin/lang/i18n.php';
 
 function nibblySeoRoot(): string {
@@ -101,30 +102,32 @@ function nibblySeoTextFromHtml(string $html): string {
     return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES, 'UTF-8')));
 }
 
+/** Try explicit and site-wide choices first, then walk the content only if needed. */
+function nibblySeoImageCandidates(array $data): Generator {
+    foreach (['src','image'] as $key) {
+        if (is_string($data[$key] ?? null) && $data[$key] !== '') yield $data[$key];
+    }
+    foreach ($data as $child) {
+        if (is_array($child)) yield from nibblySeoImageCandidates($child);
+    }
+}
+
 function nibblySeoFirstImage(array $data): string {
-    $candidates = [];
-    $walk = function ($value) use (&$walk, &$candidates) {
-        if (!is_array($value)) return;
-        if (!empty($value['src']) && is_string($value['src'])) $candidates[] = $value['src'];
-        if (!empty($value['image']) && is_string($value['image'])) $candidates[] = $value['image'];
-        foreach ($value as $child) {
-            if (is_array($child)) $walk($child);
-        }
-    };
-    $walk($data);
-    foreach ($candidates as $candidate) {
-        if ($candidate !== '' && !str_starts_with($candidate, 'data:') && nibblySeoIsSupportedOgImage($candidate)) return $candidate;
+    foreach (nibblySeoImageCandidates($data) as $candidate) {
+        if (nibblySeoIsSupportedOgImage($candidate)) return $candidate;
     }
     return '';
 }
 
 function nibblySeoIsSupportedOgImage(string $path): bool {
-    $path = trim($path);
-    if ($path === '') return false;
-    $urlPath = parse_url($path, PHP_URL_PATH);
-    if (!is_string($urlPath) || $urlPath === '') return false;
-    $ext = strtolower(pathinfo($urlPath, PATHINFO_EXTENSION));
-    return in_array($ext, ['jpg', 'jpeg', 'png'], true);
+    $path = nibblySeoNormalizeAssetPath($path);
+    if ($path === '' || str_starts_with($path, '//') || preg_match('/[\x00-\x1f]/', $path)) return false;
+    $clean = rawurldecode(preg_split('/[?#]/', $path, 2)[0]);
+    $local = str_starts_with($clean, '/assets/images/');
+    if ($local && (str_contains($clean, '..') || preg_match('~[\\\\:\x00-\x1f]~', $clean))) return false;
+    if (!$local && str_contains($clean, ':') && !preg_match('~^https?://~i', $clean)) return false;
+    $ext = strtolower(pathinfo($clean, PATHINFO_EXTENSION));
+    return in_array($ext, ['jpg', 'jpeg', 'png'], true) || ($local && nibblyMediaOgSourceType($clean) !== null);
 }
 
 function nibblySeoNormalizeAssetPath(string $path): string {
@@ -153,28 +156,54 @@ function nibblySeoLocalAssetPath(string $path): string {
     return nibblySeoRoot() . '/assets/images/' . $relative;
 }
 
-function nibblySeoOgImageMeta(string $path, string $alt = ''): array {
-    if (!nibblySeoIsSupportedOgImage($path)) {
-        return ['url' => '', 'width' => null, 'height' => null, 'alt' => ''];
-    }
-
-    $meta = [
-        'url' => nibblySeoAbsoluteAssetUrl($path),
-        'width' => null,
-        'height' => null,
-        'alt' => nibblySeoTextFromHtml($alt),
-    ];
-
-    $localPath = nibblySeoLocalAssetPath($path);
-    if ($localPath !== '' && is_file($localPath)) {
-        $size = @getimagesize($localPath);
-        if (is_array($size)) {
-            $meta['width'] = (int)($size[0] ?? 0) ?: null;
-            $meta['height'] = (int)($size[1] ?? 0) ?: null;
+function nibblySeoOgImageMeta(string $path, string $alt = '', bool $healthOnly = false): array {
+    $empty = ['url' => '', 'width' => null, 'height' => null, 'alt' => ''];
+    if (!nibblySeoIsSupportedOgImage($path)) return $empty;
+    $path = nibblySeoNormalizeAssetPath($path);
+    $local = nibblySeoLocalAssetPath(rawurldecode(preg_split('/[?#]/', $path, 2)[0]));
+    $width = $height = null;
+    if ($local !== '') {
+        if (!is_file($local) || is_link($local)) return $empty;
+        $size = @getimagesize($local);
+        if (!$size) return $empty;
+        [$width, $height] = $size;
+        $sourceType = nibblyMediaOgSourceType($local);
+        if ($sourceType !== null) {
+            if ($size[2] !== $sourceType) return $empty;
+            // A dashboard listing can evaluate hundreds of records in one request.
+            if (!$healthOnly) {
+                $relative = substr($local, strlen(nibblySeoRoot() . '/assets/images/'));
+                try {
+                    $jpeg = nibblyMediaOgJpeg($relative);
+                } catch (Throwable $e) {
+                    return $empty;
+                }
+                if (!$jpeg) return $empty;
+                $path = $jpeg['path'];
+                $width = $jpeg['width'];
+                $height = $jpeg['height'];
+            }
+        } elseif (!in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+            return $empty;
         }
     }
+    return [
+        'url' => nibblySeoAbsoluteAssetUrl($path), 'width' => $width, 'height' => $height,
+        'alt' => nibblySeoTextFromHtml($alt),
+    ];
+}
 
-    return $meta;
+function nibblySeoSharingImage(array $data, string $preferred, string $default, string $title, bool $healthOnly): array {
+    $seen = [];
+    foreach ([[$preferred, $default], nibblySeoImageCandidates($data)] as $candidates) {
+        foreach ($candidates as $path) {
+            if ($path === '' || isset($seen[$path])) continue;
+            $seen[$path] = true;
+            $meta = nibblySeoOgImageMeta($path, $title, $healthOnly);
+            if ($meta['url'] !== '') return $meta;
+        }
+    }
+    return nibblySeoOgImageMeta('');
 }
 
 /** Site-wide search engine block (staging): one switch for robots.txt, meta robots, X-Robots-Tag and sitemap. */
@@ -212,8 +241,8 @@ function nibblySeoContext(array $args): array {
     $ogDescription = trim((string)($seo['ogDescription'] ?? '')) ?: $description;
     $settings = nibblySeoSettings();
     $defaultOgImage = trim((string)($settings['seo']['defaultOgImage'] ?? ''));
-    $ogImage = trim((string)($seo['ogImage'] ?? '')) ?: ($defaultOgImage ?: nibblySeoFirstImage($data));
-    $ogImageMeta = nibblySeoOgImageMeta($ogImage, $ogTitle);
+    $ogImageMeta = nibblySeoSharingImage($data, trim((string)($seo['ogImage'] ?? '')),
+        $defaultOgImage, $ogTitle, !empty($args['healthOnly']));
 
     return [
         'title' => $title,
@@ -257,7 +286,7 @@ function nibblySeoMissingImageAlts(array $data): int {
 }
 
 /** News titles are rendered as H1 by the article template, outside the editable sections. */
-function nibblySeoNewsContext(array $post): array {
+function nibblySeoNewsContext(array $post, bool $healthOnly = false): array {
     require_once __DIR__ . '/news-helper.php';
     $post['description'] = $post['excerpt'] ?? '';
     $post['seo'] = (is_array($post['seo'] ?? null) ? $post['seo'] : []) + [
@@ -265,6 +294,7 @@ function nibblySeoNewsContext(array $post): array {
         'ogImage' => $post['image'] ?? '',
     ];
     $context = nibblySeoContext([
+        'healthOnly' => $healthOnly,
         'currentLang' => $post['lang'] ?? (defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en'),
         'currentPage' => $post['slug'] ?? '',
         'pageTitle' => $post['title'] ?? '',

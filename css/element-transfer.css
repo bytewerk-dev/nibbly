@@ -1,0 +1,106 @@
+/* Editor-only dialogs, independent of the surrounding site's font and form styles. */
+.nb-transfer-tools {display:inline-flex;align-items:center;gap:3px;flex:none;vertical-align:middle}
+.nb-transfer-tools:empty {display:none}
+.nb-transfer-trigger {display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.nb-transfer-trigger svg {flex:none;fill:none;stroke:currentColor}
+.nb-transfer-insert {flex-wrap:wrap;max-width:100%;gap:6px}
+.section-type-picker > .nb-transfer-tools {display:flex;margin-block:2px 6px}
+.section-type-picker .nb-transfer-trigger, .nb-x-first {
+    flex:auto;border:1px solid var(--nb-border,#d5dae2);background:var(--nb-bg-elevated,white);color:var(--nb-text,#27354a);
+    border-radius:6px;padding:6px 9px;font:500 13px/1.35 system-ui,sans-serif;min-height:34px;
+}
+body.edit-mode-active :is(.editable-overlay,.editable-list-overlay,.news-block-tools,.news-gallery-tools) > .nb-transfer-tools {
+    display:inline-flex;gap:1px;margin:0 2px;padding:0 2px;border-inline:1px solid rgb(255 255 255 / 28%);
+}
+body.edit-mode-active :is(.editable-overlay,.editable-list-overlay,.news-block-tools,.news-gallery-tools):has(> .nb-transfer-tools) {
+    max-width:min(100%, calc(100vw - 24px));flex-wrap:wrap;justify-content:flex-end;box-sizing:border-box;
+}
+/* An item toolbar may extend over the neighbouring card. Wrap only if the
+   controls cannot fit in the viewport, keeping their full hit targets. */
+body.edit-mode-active :is(.editable-list-overlay,.news-gallery-tools):has(> .nb-transfer-tools) {
+    width:max-content !important;
+    max-width:var(--nb-toolbar-space, calc(100vw - 24px));
+}
+body.edit-mode-active :is(.editable-list-item,figure[data-gallery-item]):is(:hover,:focus-within,.is-overlay-active)
+    > :is(.editable-list-overlay,.news-gallery-tools):has(> .nb-transfer-tools) {
+    translate:var(--nb-toolbar-shift, 0) 0;
+    z-index:13;
+}
+/* A neighbouring item can still have its delayed hover state. */
+body.edit-mode-active .editable-list-item:is(:hover,:focus-within):has(> .editable-list-overlay > .nb-transfer-tools) {
+    z-index:21;
+}
+/* An invisible toolbar must not claim a pointer entering a neighbouring item. */
+body.edit-mode-active :is(.editable-list-item,figure[data-gallery-item]):not(:hover,:focus-within)
+    > :is(.editable-list-overlay,.news-gallery-tools):has(> .nb-transfer-tools) {
+    pointer-events:none !important;
+    transition:none;
+    opacity:0;
+}
+body.edit-mode-active .nb-transfer-tools:has(> .overlay-btn) {max-width:100%;flex-wrap:wrap}
+:is(.ce-array-item-actions,.section-actions,.nb-news-gallery-actions):has(> .nb-transfer-tools) {flex-wrap:wrap}
+.ce-array-item-header:has(.nb-transfer-tools) {flex-wrap:wrap}
+dialog.nb-transfer, .nb-transfer-notice {
+    --x-accent:var(--nb-primary,#1668cf);
+    --x-line:var(--nb-border,#d8dfe8);
+    --x-paper:var(--nb-bg-elevated,#fff);
+    --x-ink:var(--nb-text,#182437);
+    --x-sub:var(--nb-text-muted,#566379);
+    background:var(--x-paper); color:var(--x-ink); padding:0;
+    font: 14px/1.45 system-ui,sans-serif; text-align:left; color-scheme:light;
+    border-radius:14px; border:1px solid var(--x-line); box-shadow:0 12px 54px #10243a33;
+}
+dialog.nb-transfer { position:fixed; margin:auto; width:min(540px,calc(100vw - 24px)); max-width:none; max-height:90dvh; overflow:auto; overscroll-behavior:contain; }
+dialog.nb-transfer::backdrop {background:rgb(10 23 43 / 42%);}
+dialog.nb-transfer * {box-sizing:border-box;letter-spacing:normal;text-transform:none;}
+.nb-transfer .nb-x-panel {padding:20px;}
+.nb-transfer .nb-x-header, .nb-transfer .nb-x-row, .nb-transfer .nb-x-filters {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.nb-transfer .nb-x-header {justify-content:space-between;margin-bottom:16px;flex-wrap:nowrap;}
+.nb-transfer .nb-x-header h2 {margin:0;color:inherit;font:650 18px/1.25 system-ui,sans-serif;overflow-wrap:anywhere;}
+.nb-transfer .nb-x-header button {border:0;font:normal 22px/1 system-ui;padding:4px 8px;min-height:32px;}
+.nb-transfer .nb-x-body {display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;}
+.nb-transfer .nb-x-body > :not(button) {flex:1 1 100%;min-width:0;}
+.nb-transfer p {margin:0; color:var(--x-sub); font:normal 13px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;}
+.nb-transfer .nb-x-button, .nb-transfer input, .nb-transfer select, .nb-transfer textarea {
+    font:inherit; border:1px solid var(--x-line); border-radius:7px; min-height:37px;
+    margin:0; padding:7px 11px; background:var(--x-paper); color:var(--x-ink); box-shadow:none;
+}
+.nb-transfer button.nb-x-button {cursor:pointer;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:auto;}
+.nb-transfer button.nb-x-button:hover {border-color:var(--x-accent);background:color-mix(in srgb,var(--x-accent) 8%,var(--x-paper));}
+.nb-transfer button.nb-x-primary {color:white;background:var(--x-accent);border-color:var(--x-accent);}
+.nb-transfer button.nb-x-primary:hover {background:color-mix(in srgb,var(--x-accent) 88%,black);}
+.nb-transfer button:disabled {opacity:.55;}
+.nb-transfer :focus-visible {outline:2px solid var(--x-accent);outline-offset:2px;}
+.nb-transfer .nb-x-filters {margin-top:5px;}
+.nb-transfer .nb-x-filters select {flex:1;min-width:110px;width:0;}
+.nb-transfer .nb-x-field {display:grid;gap:4px;font-weight:550;margin:0;}
+.nb-transfer .nb-x-field input {width:100%;min-width:0;font-weight:400;}
+.nb-transfer .nb-x-check {display:flex;align-items:center;gap:8px;margin:0;}
+.nb-transfer .nb-x-check input {width:16px;height:16px;min-height:0;}
+.nb-transfer .nb-x-json summary {cursor:pointer;font-weight:500;}
+.nb-transfer textarea.nb-x-source {display:block;width:100%;min-height:170px;height:28vh;margin-top:8px;font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;}
+.nb-transfer .nb-x-library {display:grid;gap:10px;max-height:42dvh;overflow:auto;padding:2px;}
+.nb-transfer .nb-x-card {padding:14px;border:1px solid var(--x-line);border-radius:8px;overflow-wrap:anywhere;}
+.nb-transfer .nb-x-card p {margin-top:4px;}
+.nb-transfer .nb-x-card img {width:64px;max-height:90px;object-fit:contain;float:right;margin:0 0 6px 10px;}
+.nb-transfer .nb-x-row {margin-top:10px;}
+.nb-transfer .nb-x-row button {font-size:12px;padding:5px 8px;min-height:32px;}
+.nb-transfer .nb-x-error {background:#fff0eb;color:#9e361c;border-radius:6px;padding:10px 12px;margin-top:12px;overflow-wrap:anywhere;}
+.nb-transfer p.nb-x-hint {background:#fff3d4;color:#73540b;padding:9px;border-radius:6px;}
+.nb-transfer-notice {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483646;padding:11px 20px;pointer-events:none;}
+body:not(.edit-mode-active) .nb-x-first {display:none}
+body.edit-mode-active button.nb-transfer-trigger svg {fill:none !important;stroke:currentColor !important}
+body.edit-mode-active :is(.editable-overlay,.editable-list-overlay,.news-block-tools,.news-gallery-tools):focus-within {
+    opacity:1;visibility:visible;pointer-events:auto;z-index:14;
+}
+body.edit-mode-active .nb-transfer-trigger:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+body.edit-mode-active :is(.news-block-tools,.news-gallery-tools):has(.nb-transfer-trigger) {visibility:visible}
+
+.nb-transfer .nb-x-tabs {display:flex;flex-wrap:wrap;gap:5px;padding:4px;background:var(--nb-bg-sunken,#f2f5f9);border-radius:10px}
+.nb-transfer .nb-x-tabs button {flex:1 1 auto;padding-inline:8px;font-size:13px;border-color:transparent;background:transparent}
+.nb-transfer .nb-x-tabs button[aria-pressed=true] {background:var(--x-paper);border-color:var(--x-line);color:var(--x-accent)}
+.nb-transfer .nb-x-context {font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:600px) {
+    .nb-transfer .nb-x-tabs button {flex:1 1 100%;min-height:32px;padding:5px}
+    .nb-transfer .nb-x-panel {padding:14px}
+}

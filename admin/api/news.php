@@ -112,7 +112,7 @@ switch ($action) {
             $item = nibblyNewsApiListItem($post);
             // Inspect the full article for image alternatives; keep its content out of the list response.
             $fullPost = nibblyNewsLoadPostFile($postFile) ?? $post;
-            $item['seoHealth'] = nibblySeoHealth(nibblySeoNewsContext($fullPost));
+            $item['seoHealth'] = nibblySeoHealth(nibblySeoNewsContext($fullPost, true));
             $posts[] = $item;
         }
 
@@ -304,6 +304,9 @@ switch ($action) {
             }
         }
 
+        require_once __DIR__ . '/../../includes/element-transfer.php';
+        try { nbElementValidateSave($post, $existingPost ?? [], true); }
+        catch (InvalidArgumentException $e) { $unlock(); jsonResponse(false, null, $e->getMessage()); }
         if ($settingsPatch !== null && !$existingPost) {
             $unlock();
             http_response_code(409);

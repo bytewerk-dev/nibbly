@@ -643,6 +643,9 @@ switch ($action) {
 
         $filepath = CONTENT_PATH . $page . '.json';
         $existingData = file_exists($filepath) ? (json_decode(file_get_contents($filepath), true) ?: []) : [];
+        require_once __DIR__ . '/../../includes/element-transfer.php';
+        try { nbElementValidateSave($contentData, $existingData); }
+        catch (InvalidArgumentException $e) { jsonResponse(false, null, $e->getMessage()); }
         if(($directoryParts=nibblyPageParseContentKey($page))!==null){
             $contentData['siteId']=$existingData['siteId']??$page;
             // First save of a legacy page must preserve its inferred ancestry.

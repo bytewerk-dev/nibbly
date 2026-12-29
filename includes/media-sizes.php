@@ -13,7 +13,7 @@
  * as the uploaded originals in media-web-version.php).
  *
  * Sizes are made on upload (admin/api/media.php) and by cli/media-sizes.php
- * for images that were already in the library. Rendering never writes:
+ * for images that were already in the library. Rendering responsive sizes never writes:
  * nibblyImageTag() and nibblyImageHtmlEnrich() add width/height, lazy
  * loading and, when sizes exist, srcset/sizes to public <img> tags; an image
  * without sizes gets a plain tag with its dimensions.
@@ -151,15 +151,96 @@ function nibblyMediaSizesGenerate(string $relative, bool $force = false, ?string
     return $written;
 }
 
+/** Formats that need a separate JPEG for social previews. GIFs keep their original animation. */
+function nibblyMediaOgSourceType(string $name): ?int {
+    return match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
+        'webp' => IMAGETYPE_WEBP,
+        'gif' => IMAGETYPE_GIF,
+        default => null,
+    };
+}
+
+/** Keep the source extension so e.g. logo.gif and logo.webp have separate previews. */
+function nibblyMediaOgName(string $relative): string {
+    return $relative . '.og.jpg';
+}
+
+/**
+ * Create a social JPEG on first use, outside the library. Keep the aspect ratio
+ * and composite transparency onto white. A missing codec or an unwritable cache
+ * must never interrupt a page view or a save.
+ */
+function nibblyMediaOgJpeg(string $relative): ?array {
+    $type = nibblyMediaOgSourceType($relative);
+    if ($type === null || str_contains($relative, '..')
+        || preg_match('~(?:^|/)(?:\.|/)|[\\\\:\x00-\x1f]~', $relative)) return null;
+    $source = nibblyMediaImagesPath() . $relative;
+    $name = nibblyMediaOgName($relative);
+    $target = nibblyMediaSizesPath() . $name;
+    if (!is_file($source) || is_link($source) || is_link($target)) return null;
+    $root = realpath(nibblyMediaImagesPath());
+    if (!$root || realpath($source) !== $root . '/' . $relative) return null;
+    $stamp = @filemtime($source);
+    if ($stamp === false) return null;
+    $dir = dirname($target);
+    // Never follow symlinks out of the generated sizes tree.
+    for ($d = $dir; $d !== dirname($d); $d = dirname($d)) {
+        if (is_link($d)) return null;
+        if ($d === rtrim(nibblyMediaSizesPath(), '/')) break;
+    }
+    $size = is_file($target) && @filemtime($target) === $stamp ? @getimagesize($target) : false;
+    if (!$size || $size[2] !== IMAGETYPE_JPEG) {
+        // GD reads the first frame of an animated GIF. Only the preview is static.
+        $decode = $type === IMAGETYPE_GIF ? 'imagecreatefromgif' : 'imagecreatefromwebp';
+        if (!function_exists($decode) || !function_exists('imagejpeg')) return null;
+        $info = @getimagesize($source);
+        if (!$info || $info[2] !== $type) return null;
+        [$w, $h] = $info;
+        if (min($w, $h) < 1 || max($w, $h) > NIBBLY_MEDIA_MAX_INPUT_SIDE
+            || $w * $h > NIBBLY_MEDIA_MAX_INPUT_PIXELS || !nibblyMediaImageFitsMemory($w, $h)) return null;
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) return null;
+        $temp = $dir . '/.og-' . bin2hex(random_bytes(12)) . '.tmp';
+        try {
+            $input = @$decode($source);
+            if (!$input) return null;
+            $factor = min(1, 1200 / max($w, $h));
+            $width = max(1, (int)round($w * $factor));
+            $height = max(1, (int)round($h * $factor));
+            $output = @imagecreatetruecolor($width, $height);
+            if (!$output || !imagefill($output, 0, 0, imagecolorallocate($output, 255, 255, 255))
+                || !@imagecopyresampled($output, $input, 0, 0, 0, 0, $width, $height, $w, $h)
+                || !@imagejpeg($output, $temp, 88)) return null;
+            $size = @getimagesize($temp);
+            clearstatcache(true, $source);
+            if (!$size || $size[2] !== IMAGETYPE_JPEG || @filemtime($source) !== $stamp
+                || !@touch($temp, $stamp) || !@rename($temp, $target)) return null;
+        } finally {
+            if (is_file($temp)) @unlink($temp);
+        }
+    }
+    return [
+        'path' => '/assets/images-sizes/' . str_replace('%2F', '/', rawurlencode($name)) . '?v=' . $stamp,
+        'width' => $size[0], 'height' => $size[1],
+    ];
+}
+
 /** Move the sizes along with their image (rename, move, trash, restore). */
 function nibblyMediaSizesRelocate(string $fromRelative, bool $fromTrash, string $toRelative, bool $toTrash): void {
-    if (!nibblyMediaSizesEligible($fromRelative)) return;
     $fromDir = nibblyMediaSizesPath($fromTrash);
     $toDir = nibblyMediaSizesPath($toTrash);
-    foreach (nibblyMediaSizeWidths() as $width) {
-        $from = $fromDir . nibblyMediaSizeName($fromRelative, $width);
+    $moves = [];
+    if (nibblyMediaSizesEligible($fromRelative)) {
+        foreach (nibblyMediaSizeWidths() as $width) {
+            $moves[nibblyMediaSizeName($fromRelative, $width)] = nibblyMediaSizeName($toRelative, $width);
+        }
+    }
+    if (nibblyMediaOgSourceType($fromRelative) !== null) {
+        $moves[nibblyMediaOgName($fromRelative)] = nibblyMediaOgName($toRelative);
+    }
+    foreach ($moves as $old => $new) {
+        $from = $fromDir . $old;
         if (!is_file($from) || is_link($from)) continue;
-        $to = $toDir . nibblyMediaSizeName($toRelative, $width);
+        $to = $toDir . $new;
         $dir = dirname($to);
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) continue;
         @rename($from, $to);
@@ -169,8 +250,12 @@ function nibblyMediaSizesRelocate(string $fromRelative, bool $fromTrash, string 
 
 /** Delete the sizes of an image that is being removed for good. */
 function nibblyMediaSizesForget(string $relative, bool $trash): void {
-    if (!nibblyMediaSizesEligible($relative)) return;
     $dir = nibblyMediaSizesPath($trash);
+    if (nibblyMediaOgSourceType($relative) !== null) {
+        $preview = $dir . nibblyMediaOgName($relative);
+        if (is_file($preview)) @unlink($preview);
+    }
+    if (!nibblyMediaSizesEligible($relative)) return;
     foreach (nibblyMediaSizeWidths() as $width) {
         $file = $dir . nibblyMediaSizeName($relative, $width);
         if (is_file($file)) @unlink($file);
@@ -192,6 +277,10 @@ function nibblyMediaSizesOrphans(bool $trash = false): array {
     foreach ($iterator as $entry) {
         if (!$entry->isFile() || $entry->isLink()) continue;
         $relative = str_replace('\\', '/', substr($entry->getPathname(), strlen($dir)));
+        if (preg_match('/^(.+\.\w+)\.og\.jpg$/iD', $relative, $m) && nibblyMediaOgSourceType($m[1]) !== null) {
+            if (!is_file($images . $m[1])) $orphans[] = $relative;
+            continue;
+        }
         if (!preg_match('/^(.*)-(\d+)\.webp$/', $relative, $m) || !in_array((int)$m[2], $widths, true)) { $orphans[] = $relative; continue; }
         $stem = $m[1];
         $found = false;

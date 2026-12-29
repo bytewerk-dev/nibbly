@@ -6,6 +6,17 @@
 
 <div class="hb-prose"><p>The toolbar’s <b>Page tools</b> also provides proofreading, SEO settings and the featured image with alternative text. Save pending editor changes first. See <?php echo $hb->ref('ai'); ?>.</p></div>
 
+<?php if ($hb->isAdmin && $hb->has('menus')): ?>
+<h3>Edit the menu from a page</h3>
+<div class="hb-prose">
+  <p>If your site provides a toolbar shortcut for the visual mega menu editor, look for three lines and a pencil between <b>+ New</b> and <b>Page tools</b>. Hover over the icon to see <b>Edit menu</b>.</p>
+</div>
+<?php echo $hb->shot('mega-toolbar.webp', 'Edit menu icon highlighted between + New and Page tools'); ?>
+<div class="hb-prose">
+  <p>The menu editor opens over the page. Your unsaved page edits stay in place when you open and close it. Save the menu and the page separately, then reload the page to see the updated menu. For step-by-step instructions, see <?php echo $hb->ref('menus'); ?>.</p>
+</div>
+<?php endif; ?>
+
 <h3>Create a draft</h3>
 <div class="hb-prose"><p>Choose <b>+ New</b> beside <b>Content Editor</b>, pick the content type, fill in its starting details and select <b>Create Draft</b>. Pages and posts open in the Visual Editor. The first block can be added directly on the draft. Save your work as a draft or choose <b>Publish</b> when it is ready.</p>
 <?php if ($hb->module('newsletter')): ?><p>For a newsletter, enter its subject to open a private campaign editor. Add and arrange blocks there. Open the campaign in the dashboard to choose recipients and prepare delivery.</p><?php endif; ?></div>

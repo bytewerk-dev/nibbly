@@ -57,7 +57,10 @@ with tempfile.TemporaryDirectory(prefix="nibbly-handbook-") as folder:
             settings(site, modules={"ai": True, "news": False, "events": False}, general={"adminLanguage": language})
             _, _, guide = admin.request("/admin/handbook")
             assert phrase.encode() in guide
-            for image_name in ('pages.webp', 'page-editor.webp', 'content-reference.webp', 'sortable-list.webp'):
+            assert ('Menü bearbeiten' if language == 'de' else 'Edit menu').encode() in guide
+            for image_name in ('pages.webp', 'page-editor.webp', 'content-reference.webp', 'sortable-list.webp',
+                               'adminbar.webp', 'menus.webp', 'edit-mode.webp', 'undo.webp', 'sections.webp',
+                               'mega-toolbar.webp', 'mega-overview.webp', 'mega-visual.webp', 'mega-entry.webp'):
                 assert ('handbook?img=' + image_name).encode() in guide, (language, image_name)
                 status, headers, image = admin.request('/admin/handbook?img=' + image_name)
                 assert status == 200 and image[:4] == b'RIFF', (language, image_name)
@@ -68,6 +71,10 @@ with tempfile.TemporaryDirectory(prefix="nibbly-handbook-") as folder:
         _, _, body = editor.request("/admin/handbook")
         ids = chapter_ids(body)
         assert b"menus" not in ids and b"users" not in ids and b"icons" not in ids and b"pages" in ids, ids
+        assert b'handbook?img=mega-' not in body
+        settings(site, modules={"menus": False})
+        _, _, body = admin.request("/admin/handbook")
+        assert b"menus" not in chapter_ids(body) and b'handbook?img=mega-' not in body
 
         # Site chapters: placed after the named chapter, core chapters hidden
         hook = site.root / "includes/site-handbook"

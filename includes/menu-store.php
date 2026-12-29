@@ -960,6 +960,14 @@ function nibblyMenusEditorState(): array {
     $scan = nibblyMenuScanTemplates();
     $menus = [];
     foreach (nibblyMenuDefinitions() as $id => $menu) {
+        if ($id === 'header') {
+            foreach (nibblyMegaDefinitions() as $definition) {
+                if (!empty($definition['headerLabel'])) {
+                    $menu['label'] = $definition['headerLabel'];
+                    break;
+                }
+            }
+        }
         $bindings = $scan['bound'][$id] ?? [];
         if ($id !== 'header') $bindings = array_merge($bindings, $scan['bound']['*'] ?? []);
         $entry = [
@@ -990,6 +998,7 @@ function nibblyMenusEditorState(): array {
         'languages' => $languages,
         'defaultLang' => nibblyMenusDefaultLang(),
         'menus' => $menus,
+        'mega' => nibblyMegaState($registry, array_keys($languages)),
         'pages' => $pages,
         'footer' => $footer,
         'templates' => $scan['static'],

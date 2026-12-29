@@ -11,6 +11,7 @@
             formData.append('action', 'save');
             formData.append('page', currentPage);
             formData.append('content', JSON.stringify(currentContent));
+            window.NbElements?.attach(formData,currentContent.sections,currentPage);
             // The menu checkboxes show the managed menus' state, so they decide there.
             if (document.querySelector('[data-nav-location]')) formData.append('nav_sync', '1');
             formData.append('csrf_token', CSRF_TOKEN);

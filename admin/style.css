@@ -12876,7 +12876,6 @@ html[data-sidebar="collapsed"] .admin-sidebar .sidebar-nav-item.has-unsaved::aft
  .nb-writing-view .editor-header-right{flex-direction:row;flex-wrap:wrap;align-items:center}
  .nb-writing-view .editor-header-right .last-modified{flex-basis:100%}
  .nb-writing-view .ce-editor-tabs{flex-direction:row;flex-wrap:wrap}
- :is(#editorContainer, #newsEditorContainer, #eventsEditorView, #peopleTab) .nb-page-rich-editor{min-height:20rem;padding:var(--nb-space-3)}
 }
 .nb-writing-view .nb-page-title-field .ce-field-label{text-align:left;width:auto}
 .nb-writing-view .nb-page-navigation .ce-editor-tab{width:100%;justify-content:flex-start}

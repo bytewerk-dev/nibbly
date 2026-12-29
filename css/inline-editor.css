@@ -564,6 +564,25 @@ body.edit-mode-active .nibbly-editor-bar-hint {
     text-overflow: ellipsis;
 }
 
+/* A full-width block starts below preceding floats. On pages the green toolbar
+   belongs to the section wrapper, on posts it belongs to the block itself.
+   Clearing just the inner image would leave the toolbar above the float. */
+body.edit-mode-active .editable-section:has(> .editor-clear-floats),
+body.edit-mode-active .editor-clear-floats {
+    clear: both;
+}
+
+/* Leave room for the next bar below a floated caption when the two blocks
+   are adjacent. Keep the normal wrap distance if a text block follows. */
+body.edit-mode-active .editor-before-media-bar {
+    margin-bottom: max(1.25em, var(--editor-media-bar-gap, 42px));
+}
+
+/* An invisible section bar must not take clicks meant for the previous caption. */
+body.edit-mode-active .editable-section:has(> .editor-clear-floats):not(:hover, .is-overlay-active, :focus-within) > .nibbly-editor-section-overlay {
+    pointer-events: none !important;
+}
+
 /* Section holding only a floated figure (image block "half" in running text, js: markFloated): its wrapper
    has no height, so the bar would lie exactly on the bar of the following text block. At the left edge it
    stays apart from that bar and reachable. */
@@ -1446,11 +1465,11 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
 .nibbly-editor-control-btn[data-editor-tooltip]::after,
 .nibbly-editor-drag-handle[data-editor-tooltip]::after,
 .section-add-btn-toggle[data-editor-tooltip]::after {
-    content: attr(data-editor-tooltip);
+    /* Generate the hint only while visible so it cannot widen the page. */
     position: absolute;
     left: 50%;
     bottom: calc(100% + 8px);
-    transform: translateX(-50%) translateY(2px);
+    transform: translate(var(--editor-tooltip-x, -50%), 2px);
     z-index: 10002;
     display: block;
     width: max-content;
@@ -1481,8 +1500,9 @@ dialog.editor-mode-hint .editor-btn:focus-visible { outline: 2px solid var(--edi
 .section-add-btn-toggle[data-editor-tooltip]:hover::after,
 .section-add-btn-toggle[data-editor-tooltip].is-hover::after,
 .section-add-btn-toggle[data-editor-tooltip]:focus-visible::after {
+    content: attr(data-editor-tooltip);
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translate(var(--editor-tooltip-x, -50%), 0);
 }
 
 .floating-toolbar button:active {
@@ -1920,6 +1940,12 @@ textarea.editor-html {
 
 #admin-bar .admin-bar-btn-content-editor {
     line-height: 1;
+}
+
+#admin-bar .admin-bar-btn-menu {
+    flex: none;
+    width: var(--ab-control-h);
+    padding-inline: 0;
 }
 
 /* Save: outlined in the primary colour */
@@ -2389,6 +2415,31 @@ body.edit-mode-active .editable-group-overlay:focus {
 
 .group-editor-field + .group-editor-field {
     margin-top: 18px;
+}
+
+.group-document-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.group-document-row input {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+#editable-group-modal .nb-rich-host .group-editor-field {
+    margin: 0 0 12px;
+}
+
+#editable-group-modal .nb-rich-host .group-editor-field:last-child {
+    margin-bottom: 0;
+}
+
+#editable-group-modal .nb-rich-host .group-image-preview {
+    padding: 0;
+    background: transparent;
+    border: 0;
 }
 
 .group-editor-html {

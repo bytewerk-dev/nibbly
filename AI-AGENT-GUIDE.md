@@ -993,11 +993,15 @@ block on a public host, but cannot tell a forgotten one from an intended one.
 SEO and social sharing metadata live in the optional top-level `seo` object.
 `includes/header.php` renders these fields as the visitor-facing meta tags,
 Open Graph tags, Twitter card tags, canonical URL, robots meta, and JSON-LD.
-Open Graph images must be JPG or PNG files under `/assets/images/`; do not use
-WebP for social previews because common sharing crawlers do not reliably render
-it. If no page-specific `seo.ogImage` is set, Nibbly falls back to
-`content/settings.json` → `seo.defaultOgImage`, then to the first JPG/PNG image
-found in the page content.
+Use JPG, PNG, GIF or WebP from `/assets/images/` for `seo.ogImage` and the site default.
+The editor keeps the source path. For WebP and GIF, Nibbly creates a separate JPEG in
+`assets/images-sizes/` on first use and shares its URL and dimensions. The preview
+keeps the aspect ratio and fits within 1200 × 1200 pixels. Animated GIFs use
+the first frame. PHP GD needs a decoder for the source format and JPEG
+encoding, and the sizes directory must be writable.
+An unsupported preview does not block saving page text. If a preview is unavailable,
+Nibbly tries `seo.defaultOgImage` from `content/settings.json` and then suitable
+images in the page. JPG and PNG previews keep their original URLs.
 
 ```json
 {
@@ -1982,6 +1986,10 @@ WordPress but not Nibbly. It is core behaviour; do not copy it into a site.
   disposable install with the starter content, drives
   `tests/handbook-screenshots.js` and converts to WebP with PHP's GD. Add a
   shot there by name and reference it from the chapter. Use `python3 tests/handbook-screenshots.py de directory` (and `en directory`) for the page tree, editor, content-reference and sortable-list set; neutral hierarchy examples are created only in the disposable fixture.
+  Use `python3 tests/handbook-screenshots.py de menu-guide` and repeat with
+  `en menu-guide` for the standard toolbar, menus and the optional visual
+  menu editor. The neutral menu in `tests/fixtures/handbook-menu.php` is
+  registered only in the disposable installation, after the standard shots.
 - **Site chapters (hook).** A site adds its own chapters without touching core
   in the site-owned folder `includes/site-handbook/`:
 
@@ -2113,6 +2121,37 @@ Managed item format (unknown project fields such as `class` or `icon` are kept a
 - Templates render managed and derived menus alike: `getMenuItems($id, $lang, $basePath, $navItems)` or `nibblyMenuItems($id, $lang)`, with `nibblyMenuHref($item, $basePath)` and `nibblyMenuLinkAttrs($item, $classes)` for `href`, `target`, `rel` and item classes. Desktop and mobile navigation read the same items.
 
 **Footer.** Footer fields are edited where they live, in `content/pages/footer.json`. Types: `text`, `link`, `linkgroup`, `image`, `contact`. Strings and `{lang: text}` maps are edited per field; unchanged values keep their bytes, unknown keys stay, numbered-object lists (`{"0": …}`) stay numbered objects. Fields with `html` are sanitized like rich text. Other top-level keys of `footer.json` are listed as findings with their origin and template references (`file:line`, and whether the template prints the value); the administrator assigns a type or ignores them (stored in `menus.json → footer.fields`, keyed by path, so detecting again never duplicates anything).
+
+**Optional mega menus.** Register a menu in the site-owned `includes/site-menus.php`. Use a read-only callback to supply the initial layout in each language. An empty starting point is valid.
+
+```php
+nibblyRegisterMegaMenu('primary', [
+    'label' => ['en' => 'Main navigation'],
+    'headerLabel' => ['en' => 'Additional links'],
+    'maxColumns' => 3,
+    'fallback' => static fn(string $lang): array => ['version' => 1, 'areas' => [], 'groups' => []],
+]);
+```
+
+In the site template load `includes/menu-helpers.php` and loop over `nibblyMegaMenu('primary', $lang, $basePath)`. Each area contains a resolved label, URL (`href`), path and a list of panels. Each panel contains groups with an optional heading and links. Each link has an optional description (`desc`). Escape all output in HTML. Flatten the panels in order for compact layouts. The optional `headerLabel` changes the dashboard heading for the separate standard header menu.
+
+The dashboard reads the fallback until an administrator explicitly saves a change. The stored document lives under `megaMenus[menuId][language]` in `content/menus.json`. Areas own ordered panels. Each panel lists group IDs, so a group can be shared across areas. Groups own ordered links. Give each area, panel, group and link a unique stable `uid`. A page target refers to its `siteId` or the original content key for older pages. Other target types are `category`, `archive`, `link` and, for headings, `none`. Use an empty label to follow a page title. Missing and private destinations stay available for repair and are omitted from public output. Reset removes only the selected menu and language. See `tests/mega-menu-check.py` for a complete example and `--browser` for editor tests.
+
+**Visual menu editing.** An optional `preview` callback on a mega menu receives the resolved areas and the language and returns a static HTML fragment for the administrator's preview. Reuse the public navigation template, including its stylesheets, and escape all editor text and attributes. Supply stylesheet links relative to the admin directory, then `</head><body data-nb-stage>`, the menu markup and `</body></html>`. The dashboard supplies the document head and viewport. The frame loads site styles and fonts without running site scripts or following links. The callback must have no side effects.
+
+Add the following attributes in preview mode only.
+
+| Attribute | Element |
+| --- | --- |
+| `data-nb-area="…"` | Main item container with its area UID |
+| `data-nb-open="…"` | Optional CSS class to activate on the selected main item |
+| `data-nb-toggle` and `data-nb-dropdown` | Toggle button and the corresponding flyout or accordion |
+| `data-nb-align` | Optional on the flyout to provide `--nb-offset` and `--nb-arrow` in pixels |
+| `data-nb-panel` | Column wrapper around the rendered groups |
+| `data-nb-group="…"` and `data-nb-link="…"` | Group wrapper and link with their respective UIDs |
+| `data-nb-scroll` | Optional scroll container to retain its position across updates |
+
+Call `echo nibblyMegaEditorButton('primary', $basePath, $currentLang);` after the public navigation to enable editing from the page toolbar for administrators. The Edit menu icon sits between New and Page tools. It opens a separate dialog even while editing the page. Page edits remain open when the menu is saved. The default preview and list editor are available for sites without a custom renderer. Run `python3 tests/mega-menu-check.py --browser --visual` to exercise a minimal renderer.
 
 **Adapters for custom templates.** Detection never edits a template. Hard-coded `<nav>` blocks found in `includes/header.php`, `includes/footer.php`, language templates and `templates/` are listed with file and line only. To make such markup editable, render it from a menu and register the menu and fields in `includes/site-menus.php` (site-owned, loaded by `includes/menu-adapters.php`):
 
@@ -2826,6 +2865,8 @@ writing checks. Browser fixtures contain neutral pages only.
 ## Portable site modules and content references
 
 Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
+
+For grouped list editing and element transfer, see the [publication example](examples/element-transfer/README.md). List settings belong in `layoutFields`. Use a unique `itemList.type` and an explicit item schema for transferable lists. A module can opt into creating a new list for a single item with `itemList.allowWrap`. Templates in `content/element-templates/` are installation data and stay out of publish and seed trees. When updating a custom footer, include the editor-only transfer assets and their options as shown in the stock footer.
 
 The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.
 

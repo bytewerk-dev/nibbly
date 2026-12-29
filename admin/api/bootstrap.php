@@ -822,29 +822,12 @@ function validateImageFilename(string $filename): bool {
 }
 
 function normalizeOgImagePath(string $path): string {
-    $path = trim($path);
-    if ($path === '') return '';
-    if (str_starts_with($path, '../assets/images/')) {
-        $path = '/assets/images/' . substr($path, strlen('../assets/images/'));
-    } elseif (str_starts_with($path, 'assets/images/')) {
-        $path = '/' . $path;
-    }
-    return $path;
+    return nibblySeoNormalizeAssetPath($path);
 }
 
 function validateOgImagePath(string $path): bool {
     $path = normalizeOgImagePath($path);
-    if ($path === '') return true;
-    if (
-        strpos($path, '..') !== false ||
-        !str_starts_with($path, '/assets/images/') ||
-        preg_match('#[:\x00]#', $path)
-    ) {
-        return false;
-    }
-
-    $ext = strtolower(pathinfo(parse_url($path, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
-    return in_array($ext, ['jpg', 'jpeg', 'png'], true);
+    return $path === '' || (str_starts_with($path, '/assets/images/') && nibblySeoIsSupportedOgImage($path));
 }
 
 function getMediaConfig(?string $type = null): array {
@@ -1471,10 +1454,9 @@ function normalizePageSeo(array $contentData): array {
         }
     }
 
-    $ogImage = normalizeOgImagePath((string)($seo['ogImage'] ?? ''));
-    if (!validateOgImagePath($ogImage)) {
-        jsonResponse(false, null, 'Open Graph image must be a JPG or PNG file from /assets/images/');
-    }
+    // An unsupported optional image uses the usual fallback. Never reject a page edit for it.
+    $ogImage = is_string($seo['ogImage'] ?? null) ? normalizeOgImagePath($seo['ogImage']) : '';
+    if (!validateOgImagePath($ogImage)) $ogImage = '';
 
     // Keep additional scalar SEO fields that the page editor does not manage,
     // e.g. the sitemap `priority` read by seo-helper.php or site-specific keys
@@ -2263,6 +2245,7 @@ function buildPageSeoHealth($lang, $slug, array $data) {
     }
 
     return nibblySeoHealth(nibblySeoContext([
+        'healthOnly' => true,
         'contentPage' => nibblyPageContentKey($lang, $slug),
         'currentLang' => $lang,
         'currentPage' => $slug,

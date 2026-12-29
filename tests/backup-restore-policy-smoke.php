@@ -9,6 +9,12 @@ function backupPolicyAssert(bool $condition, string $message): void {
     }
 }
 
+$templateFile = 'content/element-templates/0123456789abcdef0123456789abcdef.json';
+$policy = new NibblyProjectFiles(dirname(__DIR__));
+backupPolicyAssert($policy->role($templateFile) === 'server', 'Templates must stay out of packages and seeds.');
+backupPolicyAssert(backupRestoreDisposition($templateFile, $policy) === 'restore', 'Restore template JSON from full backups.');
+backupPolicyAssert(backupRestoreContentEntryAllowed($templateFile), 'Restore templates with site content.');
+
 $required = backupRestoreRequiredFiles();
 backupPolicyAssert(in_array('route.php', $required, true), 'Production route.php must be required.');
 backupPolicyAssert(!in_array('router.php', $required, true), 'Development-only router.php must not be required.');

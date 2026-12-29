@@ -163,6 +163,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <link rel="stylesheet" href="fonts.css?v=<?php echo @filemtime(__DIR__ . '/fonts.css') ?: time(); ?>">
     <link rel="stylesheet" href="style.css?v=<?php echo @filemtime(__DIR__ . '/style.css') ?: time(); ?>">
     <link rel="stylesheet" href="../css/rich-editor.css?v=<?php echo @filemtime(__DIR__ . '/../css/rich-editor.css') ?: time(); ?>">
+    <link rel="stylesheet" href="../css/element-transfer.css?v=<?php echo @filemtime(__DIR__ . '/../css/element-transfer.css') ?: time(); ?>">
     <link rel="stylesheet" href="../css/image-manager.css?v=<?php echo @filemtime(__DIR__ . '/../css/image-manager.css') ?: time(); ?>">
     <link rel="stylesheet" href="../css/nb-select.css?v=<?php echo @filemtime(__DIR__ . '/../css/nb-select.css') ?: time(); ?>">
     <?php if ($_aiDashboardCopilotAvailable && is_file(__DIR__ . '/../css/ai-copilot.css')): ?>
@@ -3568,6 +3569,8 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
 
     <link rel="stylesheet" href="../css/notifications.css?v=<?php echo filemtime(__DIR__ . '/../css/notifications.css'); ?>">
     <script src="../js/notifications.js?v=<?php echo filemtime(__DIR__ . '/../js/notifications.js'); ?>" data-api="api.php" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>
+    <?php require_once __DIR__ . '/../includes/element-transfer.php'; ?>
+    <script src="../js/element-transfer.js?v=<?php echo filemtime(__DIR__ . '/../js/element-transfer.js'); ?>" data-api="api.php" data-options="<?php echo nbElementEditorOptions(); ?>"></script>
     <script src="../js/session-activity.js?v=<?php echo filemtime(__DIR__ . '/../js/session-activity.js'); ?>" data-api="api.php" data-lifetime="<?php echo (int)SESSION_LIFETIME; ?>"></script>
     <link rel="stylesheet" href="../css/revision-client.css?v=<?php echo filemtime(__DIR__ . '/../css/revision-client.css'); ?>">
     <script src="../js/revision-client.js?v=<?php echo filemtime(__DIR__ . '/../js/revision-client.js'); ?>"></script>
@@ -3584,6 +3587,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     <script data-site-host="<?php require_once __DIR__ . '/../includes/html-sanitizer.php'; echo htmlspecialchars(nibblyEditorialSiteHost(), ENT_QUOTES); ?>" src="../js/rich-editor.js?v=<?php echo @filemtime(__DIR__ . '/../js/rich-editor.js') ?: time(); ?>"></script>
     <script>
     <?php require __DIR__ . '/dashboard/scripts/bootstrap.php'; ?>
+    <?php require __DIR__ . '/dashboard/scripts/element-transfer.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/list-thumbnails.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/page-writing.php'; ?>
     <?php require __DIR__ . '/dashboard/scripts/pages.php'; ?>
