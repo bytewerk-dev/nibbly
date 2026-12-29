@@ -1820,6 +1820,7 @@
         }
         html += '</div>';
         wrap.innerHTML = html;
+        if (window.NbElements) wrap.querySelector('.ce-section-insert__menu').prepend(dashboardElementButtons(null,null,index));
         return wrap;
     }
 
@@ -2202,6 +2203,7 @@
             }
             addBtnsHtml += '</div>';
             addBtns.innerHTML = addBtnsHtml;
+            if (window.NbElements) addBtns.querySelector('.add-section-buttons')?.prepend(dashboardElementButtons(null,null,currentContent.sections.length));
             editor.appendChild(addBtns);
         }
 
@@ -2261,8 +2263,6 @@
             isEditableTopLevelContentKey(key) && !isIconPlaybackProperty(currentContent, key));
         renderContentPanel(panels.content, customContentKeys);
 
-        // Auto-resize all textareas
-        container.querySelectorAll('textarea.ce-textarea:not(.ce-textarea--manual-resize)').forEach(autoResizeTextarea);
         initManualTextareaResize(container);
         // The writing view (scripts/page-writing.php) is optional; without it the plain editor stays
         window.NbPageEditor?.enhance(currentContent, { markDirty, pushUndoSnapshot });
@@ -2468,14 +2468,58 @@
         }
     }
 
+    // Share the site module's item schema with the visual editor.
+    function renderModuleField(container, field, data, prefix) {
+        const path = prefix + '.' + field.key;
+        const value = getNestedValue(data, field.key);
+        if (field.type === 'image') {
+            container.append(renderPrimitiveField(field.label, value?.src || '', path + '.src'),
+                renderPrimitiveField(t('field.alt_text'), value?.alt || '', path + '.alt'));
+            return;
+        }
+        const row = renderPrimitiveField(field.label, value ?? field.default ?? '', path, field.type);
+        if (field.type === 'select') {
+            const select = document.createElement('select');
+            select.className = 'ce-input';
+            select.dataset.path = path;
+            if (field.number) select.dataset.type = 'number';
+            for (const opt of field.options) select.add(new Option(opt.label, opt.value));
+            select.value = String(value ?? field.default ?? field.options[0].value);
+            if (value === undefined) select.dataset.defaultValue = select.value;
+            select.addEventListener('change', () => markDirty());
+            row.querySelector('[data-path]').replaceWith(select);
+        }
+        if (field.documentPicker) {
+            const input = row.querySelector('[data-path]');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-secondary btn-sm';
+            button.textContent = field.documentPicker;
+            button.onclick = () => NbImageManager.open(url => {
+                input.value = url;
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+            }, input.value, {types: ['document'], type: 'document'});
+            const line = document.createElement('div');
+            line.className = 'ce-image-input-row';
+            input.replaceWith(line);
+            line.append(input, button);
+        }
+        if (field.hint) {
+            const hint = document.createElement('small');
+            hint.textContent = field.hint;
+            row.append(hint);
+        }
+        container.append(row);
+    }
+
     // Render an array field with add/remove/reorder
-    function renderArrayField(container, arr, basePath) {
+    function renderArrayField(container, arr, basePath, def) {
         const list = document.createElement('div');
         list.className = 'ce-array-list';
         list.dataset.listPath = basePath;
 
         arr.forEach((item, index) => {
-            const itemEl = renderArrayItem(item, index, basePath, arr.length);
+            const itemEl = renderArrayItem(item, index, basePath, arr.length, def?.itemList);
             list.appendChild(itemEl);
         });
 
@@ -2485,12 +2529,15 @@
         const addBtn = document.createElement('button');
         addBtn.className = 'btn btn-secondary btn-sm ce-array-add';
         addBtn.textContent = t('editor.add_item');
-        addBtn.onclick = function() { addArrayItem(basePath); };
+        const defaults = def?.defaults?.data?.[def.itemList.key]?.[0];
+        addBtn.onclick = function() { addArrayItem(basePath, defaults); };
+        if (def?.itemList?.max!=null && arr.length>=def.itemList.max) addBtn.disabled=true;
+        if (def?.itemList?.type && window.NbElements) container.append(dashboardElementButtons(null,Number(basePath.split('.')[1]),arr.length));
         container.appendChild(addBtn);
     }
 
     // Render a single array item
-    function renderArrayItem(item, index, basePath, totalCount) {
+    function renderArrayItem(item, index, basePath, totalCount, schema) {
         const div = document.createElement('div');
         div.className = 'ce-array-item';
         div.dataset.index = index;
@@ -2504,7 +2551,7 @@
 
         if (isObject) {
             // Show a preview of the first string value
-            const preview = getObjectPreview(item);
+            const preview = schema ? (item.title || item.description?.replace(/<[^>]*>/g, ' ').trim().slice(0, 72) || item.cover?.alt || schema.label) : getObjectPreview(item);
             header.innerHTML = `<button type="button" class="ce-chevron" aria-expanded="false" aria-label="${escapeHtml(preview || String(index + 1))}" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))"></button>
                 <span class="ce-array-item-label" onclick="toggleArrayItemBody(this.closest('.ce-array-item-header'))">${index + 1} — <span class="ce-preview-text">${escapeHtml(preview)}</span></span>`;
         } else {
@@ -2517,6 +2564,8 @@
         actions.innerHTML = `<button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_up')}" aria-label="${t('news.block_up')}" onclick="moveArrayItem('${basePath}', ${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
             <button type="button" class="btn btn-sm btn-secondary nb-icon-action" title="${t('news.block_down')}" aria-label="${t('news.block_down')}" onclick="moveArrayItem('${basePath}', ${index}, 1)" ${index === totalCount - 1 ? 'disabled' : ''}>↓</button>
             <button type="button" class="btn btn-sm btn-secondary nb-icon-action nb-icon-action--danger" title="${t('btn.delete')}" aria-label="${t('btn.delete')}" onclick="removeArrayItem('${basePath}', ${index})">${icon('trash', 14)}</button>`;
+        if (schema?.min!=null && totalCount<=schema.min) actions.querySelector('.nb-icon-action--danger').disabled=true;
+        if (schema?.type && window.NbElements) actions.prepend(dashboardElementButtons(index,Number(basePath.split('.')[1])));
         header.appendChild(actions);
         const handle = document.createElement('button');
         handle.type = 'button';
@@ -2569,7 +2618,11 @@
             const body = document.createElement('div');
             body.className = 'ce-array-item-body';
             body.style.display = 'none';
-            renderObjectFields(body, item, basePath + '.' + index);
+            if (schema) {
+                for (const field of schema.fields) renderModuleField(body, field, item, basePath + '.' + index);
+            } else {
+                renderObjectFields(body, item, basePath + '.' + index);
+            }
             div.appendChild(body);
         } else {
             // Inline primitive
@@ -2656,7 +2709,7 @@
         return field;
     }
 
-    function renderPrimitiveField(label, value, path) {
+    function renderPrimitiveField(label, value, path, fieldType = '') {
         const row = document.createElement('div');
         row.className = 'ce-field';
 
@@ -2695,9 +2748,11 @@
             const fieldName = keyParts[keyParts.length - 1];
             const isImage = /\.(jpg|jpeg|png|webp|svg|gif)(\?.*)?$/i.test(strVal)
                 || /^(src|image|logo|icon|avatar|photo|thumbnail|cover|hero|poster|og_image)$/i.test(fieldName);
+            const isHtml = fieldType ? fieldType === 'wysiwyg' : htmlFieldPaths.has(path)
+                || (/^sections\.\d+\.data\./.test(path) && /<\/?(?:p|h[1-6]|ul|ol|strong|em|a|div|br)\b/i.test(strVal));
             const isLong = strVal.length > 80 || strVal.includes('\n');
 
-            if (isImage) {
+            if (isImage && !fieldType) {
                 const preview = document.createElement('div');
                 preview.className = 'ce-image-preview';
                 preview.innerHTML = `<img src="${escapeHtml(strVal.startsWith('/') ? '..' + strVal : strVal)}" alt="preview" onerror="this.style.display='none'">`;
@@ -2732,7 +2787,7 @@
                 });
                 inputRow.appendChild(browseBtn);
                 row.appendChild(inputRow);
-            } else if (htmlFieldPaths.has(path) || (path.match(/^sections\.\d+\.data\./) && /<\/?(?:p|h[1-6]|ul|ol|strong|em|a|div|br)\b/i.test(strVal))) {
+            } else if (isHtml) {
                 // same markup as a wysiwyg field of a block: scripts/page-writing.php adds toolbar and code view
                 row.classList.add('html-editor');
                 const ta = document.createElement('textarea');
@@ -2741,15 +2796,12 @@
                 ta.dataset.path = path;
                 ta.addEventListener('input', function() { markDirty(); });
                 row.appendChild(ta);
-            } else if (isLong) {
+            } else if (!fieldType && isLong) {
                 const ta = document.createElement('textarea');
                 ta.className = 'ce-textarea';
                 ta.value = strVal;
                 ta.dataset.path = path;
-                ta.addEventListener('input', function() {
-                    markDirty();
-                    autoResizeTextarea(ta);
-                });
+                ta.addEventListener('input', function() { markDirty(); });
                 row.appendChild(ta);
             } else {
                 const input = document.createElement('input');
@@ -2763,12 +2815,6 @@
         }
 
         return row;
-    }
-
-    // Auto-resize textarea
-    function autoResizeTextarea(ta) {
-        ta.style.height = 'auto';
-        ta.style.height = Math.max(60, ta.scrollHeight + 2) + 'px';
     }
 
     function initManualTextareaResize(container) {

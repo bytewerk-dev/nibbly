@@ -188,11 +188,43 @@
         }));
         return lines.map(line => `<div class="nb-code-line">${line || '​'}</div>`).join('');
     }
+    // Older engines lack field-sizing. Check the same scope as the CSS and
+    // remeasure on input, opening a collapsed panel and changes in line wrapping.
+    if (typeof CSS !== 'undefined' && !CSS.supports('field-sizing', 'content')) {
+        const widths = new WeakMap();
+        const fit = field => {
+            const style = getComputedStyle(field);
+            if (!style.getPropertyValue('--nb-grow-text') || !field.clientWidth) return;
+            field.rows = 1;
+            field.style.height = 'auto';
+            const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+            field.style.height = Math.ceil(field.scrollHeight + borders) + 'px';
+        };
+        const sizes = new ResizeObserver(entries => {
+            for (const {target, contentRect} of entries) {
+                if (widths.get(target) === contentRect.width) continue;
+                widths.set(target, contentRect.width);
+                fit(target);
+            }
+        });
+        const watch = node => {
+            if (node.nodeType !== 1) return;
+            if (node.matches('textarea')) sizes.observe(node);
+            else node.querySelectorAll('textarea').forEach(field => sizes.observe(field));
+        };
+        watch(document.documentElement);
+        new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(watch)))
+            .observe(document.documentElement, {childList: true, subtree: true});
+        document.addEventListener('input', event => {
+            if (event.target.tagName === 'TEXTAREA') fit(event.target);
+        });
+    }
+
     function codeField(source) {
         const box = document.createElement('div'); box.className = 'nb-code-field';
         const view = document.createElement('div'); view.className = 'nb-code-view'; view.setAttribute('aria-hidden', 'true');
         source.replaceWith(box); box.append(view, source);
-        source.classList.add('nb-code-input'); source.spellcheck = false; source.setAttribute('wrap', 'soft');
+        source.classList.add('nb-code-input'); source.rows = 1; source.spellcheck = false; source.setAttribute('wrap', 'soft');
         const refresh = () => {
             view.innerHTML = highlightLines(source.value);
             source.style.height = 'auto'; source.style.height = source.scrollHeight + 'px';

@@ -2,6 +2,7 @@
 if (!defined('NIBBLY_ADMIN_DIR')) { http_response_code(404); exit; }
 
 return [
+    'element-transfer' => 'element-transfer',
     'load-create-options' => 'visual-create',
     'create-visual-draft' => 'visual-create',
     'notifications' => 'notifications',

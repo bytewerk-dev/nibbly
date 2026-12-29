@@ -1,5 +1,22 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+
+async function checkTextHeight(field, short) {
+ const measure=()=>field.evaluate(el=>{
+  const {lineHeight,paddingTop,paddingBottom}=getComputedStyle(el);
+  return {height:el.clientHeight,scroll:el.scrollHeight,line:parseFloat(lineHeight),extra:parseFloat(paddingBottom)-parseFloat(paddingTop)};
+ });
+ await field.fill(short);
+ const initial=await measure();
+ assert.ok(initial.height>0 && initial.height<100, 'single-line field stays compact');
+ if(initial.line) assert.ok(Math.abs(initial.extra-initial.line)<1,'one spare line');
+ await field.fill('A long text with wrapped lines. '.repeat(180));
+ const long=await measure();
+ assert.ok(long.height>initial.height*3 && long.height>=long.scroll-1,'all lines are visible in the field');
+ await field.fill(short);
+ assert.equal((await measure()).height,initial.height,'shrinks after deletion');
+}
+
 (async()=>{
  const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(10000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -70,6 +87,13 @@ const assert=require('node:assert/strict');
   await page.locator('#nb-pt-tab-image').click();await page.locator('[data-panel=image]').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-meta="imageAlt"]').inputValue(),'Manual Alt '+process.env.REVIEW_AI);
   await page.screenshot({path:'/tmp/nibbly-manual-seo.png'});await page.locator('.nb-pt-close').click();await page.screenshot({path:'/tmp/nibbly-editor-tools.png'});
-  assert.deepEqual(errors,[]);console.log('PASS: history, keyboard/button parity, layout, local SEO health, image tab and manual SEO; AI module='+process.env.REVIEW_AI);
+  await open();
+  await page.evaluate(()=>toggleSectionOpen(0,true));
+  await checkTextHeight(first.locator('.nb-page-rich-editor'),'One line');
+  await first.locator('.nb-page-modes label').filter({hasText:'Code'}).click();
+  await checkTextHeight(code,'<p>One line</p>');
+  await page.evaluate(()=>{addSection('quote',1);toggleSectionOpen(1,true);});
+  await checkTextHeight(page.locator('.section-item[data-type=quote] textarea'),'One line');
+  assert.deepEqual(errors,[]);console.log('PASS: history, keyboard/button parity, layout, dynamic text height, local SEO health, image tab and manual SEO; AI module='+process.env.REVIEW_AI);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -1063,11 +1063,15 @@ block on a public host, but cannot tell a forgotten one from an intended one.
 SEO and social sharing metadata live in the optional top-level `seo` object.
 `includes/header.php` renders these fields as the visitor-facing meta tags,
 Open Graph tags, Twitter card tags, canonical URL, robots meta, and JSON-LD.
-Open Graph images must be JPG or PNG files under `/assets/images/`; do not use
-WebP for social previews because common sharing crawlers do not reliably render
-it. If no page-specific `seo.ogImage` is set, Nibbly falls back to
-`content/settings.json` → `seo.defaultOgImage`, then to the first JPG/PNG image
-found in the page content.
+Use JPG, PNG, GIF or WebP from `/assets/images/` for `seo.ogImage` and the site default.
+The editor keeps the source path. For WebP and GIF, Nibbly creates a separate JPEG in
+`assets/images-sizes/` on first use and shares its URL and dimensions. The preview
+keeps the aspect ratio and fits within 1200 × 1200 pixels. Animated GIFs use
+the first frame. PHP GD needs a decoder for the source format and JPEG
+encoding, and the sizes directory must be writable.
+An unsupported preview does not block saving page text. If a preview is unavailable,
+Nibbly tries `seo.defaultOgImage` from `content/settings.json` and then suitable
+images in the page. JPG and PNG previews keep their original URLs.
 
 ```json
 {
@@ -3007,6 +3011,8 @@ writing checks. Browser fixtures contain neutral pages only.
 ## Portable site modules and content references
 
 Use the shared section editor for custom site modules instead of adding a second editing mode. Register `site-*` types in site-owned `includes/site-block-types.php`, render from `templates/blocks/{type}.php`, and store fields under `sections[].data`. The optional `includes/site-sections.php` hook supports custom layouts. These files are never Core upgrade targets. See [the complete contract and neutral download/form examples](examples/site-modules/README.md).
+
+For grouped list editing and element transfer, see the [publication example](examples/element-transfer/README.md). List settings belong in `layoutFields`. Use a unique `itemList.type` and an explicit item schema for transferable lists. A module can opt into creating a new list for a single item with `itemList.allowWrap`. Templates in `content/element-templates/` are installation data and stay out of publish and seed trees. When updating a custom footer, include the editor-only transfer assets and their options as shown in the stock footer.
 
 The built-in `content-reference` block and shared picker provide filtered page/post selection, inherited titles/images and per-card overrides. Custom footers must load the picker assets before `inline-editor.js`; merge the stock footer change without replacing site markup. `css/content-reference-picker.css` is Core-owned; module visuals stay in the site theme.
 

@@ -1136,6 +1136,10 @@
                     </div>
                 </div>
                 <div class="section-fields">${fields}</div>`;
+            if (window.NbElements) {
+                item.querySelector('.section-actions').prepend(newsElementButtons(field,index));
+                item.querySelectorAll('.nb-news-gallery-actions').forEach((tools,j)=>tools.prepend(newsElementButtons(field,j,index)));
+            }
             mountSectionReferences(item, block, markDirty);
             container.appendChild(item);
         });
@@ -1143,6 +1147,7 @@
         adder.innerHTML = `<span class="nb-news-blocks-add-label">${escapeHtml(t('news.add_block'))}:</span>` + NEWS_BLOCK_TYPES[field]
             .filter(type => window.BlockTypeRegistry?.[type])
             .map(type => `<button type="button" class="btn btn-secondary btn-sm" onclick="addNewsBlock('${field}', '${type}')">${window.BlockTypeRegistry[type].iconSvg || ''} <span>${escapeHtml(window.BlockTypeRegistry[type].label)}</span></button>`).join('');
+        if (window.NbElements) adder.prepend(newsElementButtons(field,null,null,blocks.length));
         const count = document.querySelector('#newsAsidePanel .nb-news-aside-count');
         if (count && field === 'aside') count.textContent = blocks.length ? `(${blocks.length})` : '';
         if (historyPresent && !historyRestoring) {
@@ -1518,6 +1523,7 @@
             const formData = new FormData();
             formData.append('action', 'save-news');
             formData.append('post', JSON.stringify(post));
+            window.NbElements?.attach(formData,[...newsBlocks.sections,...newsBlocks.aside],editingPostId);
             if (editingPostId && editingPostRevision) {
                 formData.append('revision', editingPostRevision);
             }

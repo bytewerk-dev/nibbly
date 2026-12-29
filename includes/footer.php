@@ -742,6 +742,7 @@ if (trim($_footerSummaryHtml) === '') {
     <link rel="stylesheet" href="<?php echo $_v('css/image-manager.css'); ?>">
     <link rel="stylesheet" href="<?php echo $_v('css/inline-editor.css'); ?>">
     <link rel="stylesheet" href="<?php echo $_v('css/rich-editor.css'); ?>">
+    <link rel="stylesheet" href="<?php echo $_v('css/element-transfer.css'); ?>">
     <link rel="stylesheet" href="<?php echo $_v('css/nb-select.css'); ?>">
     <?php if ($_aiCopilotAvailable && file_exists(__DIR__ . '/../css/ai-copilot.css')): ?>
     <link rel="stylesheet" href="<?php echo $_v('css/ai-copilot.css'); ?>">
@@ -867,6 +868,8 @@ if (trim($_footerSummaryHtml) === '') {
     <script src="<?php echo $_v('js/format-review.js'); ?>"></script>
     <script src="<?php echo $_v('js/block-detect.js'); ?>"></script>
     <script data-site-host="<?php require_once __DIR__ . '/html-sanitizer.php'; echo htmlspecialchars(nibblyEditorialSiteHost(), ENT_QUOTES); ?>" src="<?php echo $_v('js/rich-editor.js'); ?>"></script>
+    <?php require_once __DIR__ . '/element-transfer.php'; ?>
+    <script src="<?php echo $_v('js/element-transfer.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-options="<?php echo nbElementEditorOptions(); ?>"></script>
     <script src="<?php echo $_v('js/icon-placement.js'); ?>"></script>
     <link rel="stylesheet" href="<?php echo $_v('css/notifications.css'); ?>">
     <script src="<?php echo $_v('js/notifications.js'); ?>" data-api="<?php echo htmlspecialchars($basePath . 'admin/api.php', ENT_QUOTES); ?>" data-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES); ?>" data-lang="<?php echo htmlspecialchars(_nbAdminLang(), ENT_QUOTES); ?>"></script>

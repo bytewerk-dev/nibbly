@@ -131,3 +131,6 @@ content/search-index.json
 # Comments module: secret for the arithmetic challenge
 content/comments-secret.json
 content/newsletter/
+
+# Private editor templates belong to the installation.
+content/element-templates/

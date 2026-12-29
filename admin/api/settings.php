@@ -242,7 +242,7 @@ switch ($action) {
                     if ($group === 'seo' && $key === 'defaultOgImage' && !$isStored($group, $key, $value)) {
                         $value = normalizeOgImagePath((string)$value);
                         if (!validateOgImagePath($value)) {
-                            jsonResponse(false, null, 'Default Open Graph image must be a JPG or PNG file from /assets/images/');
+                            jsonResponse(false, null, t('editor.seo_og_image_format'));
                         }
                     }
 

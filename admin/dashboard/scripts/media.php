@@ -66,7 +66,7 @@
         path = normalizeOgImageInputPath(path);
         if (!path) return true;
         var cleanPath = path.split('?')[0].split('#')[0].toLowerCase();
-        return /^\/assets\/images\/.+\.(jpe?g|png)$/.test(cleanPath);
+        return /^\/assets\/images\/.+\.(jpe?g|png|webp|gif)$/.test(cleanPath);
     }
     function setOgImageInputValue(input, path) {
         var normalized = normalizeOgImageInputPath(path);
@@ -395,15 +395,16 @@
         markDirty();
     }
 
-    function addArrayItem(basePath) {
+    function addArrayItem(basePath, defaults) {
         pushUndoSnapshot();
         const openPaths = getOpenGroupPaths();
         const original = getNestedValue(currentContent, basePath);
         if (!isEditorList(original, basePath)) return;
         const arr = Object.values(original);
 
-        // Clone the structure of the first item or create an empty string
-        if (arr.length > 0 && typeof arr[0] === 'object' && arr[0] !== null) {
+        if (defaults) {
+            arr.push(structuredClone(defaults));
+        } else if (arr.length > 0 && typeof arr[0] === 'object' && arr[0] !== null) {
             const blank = value => {
                 if (value?.type === 'content-reference') return {type:'content-reference',kind:value.kind||'',categories:[...(value.categories||[])],directChildren:value.directChildren===true,pageType:value.pageType||'',target:'',label:''};
                 if (Array.isArray(value)) return [];
@@ -449,6 +450,7 @@
         const editor = document.getElementById('editorContainer');
         editor.querySelectorAll('input[data-path], select[data-path], textarea[data-path]').forEach(el => {
             const path = el.dataset.path;
+            if (el.dataset.defaultValue === el.value && getNestedValue(currentContent, path) === undefined) return;
             let value;
             if (el.dataset.type === 'boolean') {
                 value = el.checked;
@@ -613,8 +615,16 @@
             </div>
             <div class="section-fields">${content}</div>
         `;
+        if (window.NbElements) div.querySelector('.section-actions').prepend(dashboardElementButtons(index));
         // A section without fields (e.g. a divider) has nothing to fold
-        if (def?.siteModule) {
+        if (def?.siteModule && def.itemList) {
+            const fields = div.querySelector('.section-fields');
+            for (const field of def.layoutFields || []) {
+                renderModuleField(fields, field, section, 'sections.' + index);
+            }
+            const key = def.itemList.key;
+            renderArrayField(fields, Object.values(section.data?.[key] || []), 'sections.' + index + '.data.' + key, def);
+        } else if (def?.siteModule) {
             const fields = div.querySelector('.section-fields');
             renderObjectFields(fields, section.data || {}, 'sections.' + index + '.data');
         }
