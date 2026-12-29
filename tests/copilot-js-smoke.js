@@ -213,7 +213,7 @@ if (draftImageBlock.includes('window.prompt') || draftImageBlock.includes('windo
 assertContains(footer, 'if ($isAdminLoggedIn):', 'Footer should load editor/Copilot assets only inside the logged-in admin block.');
 assertContains(footer, 'nibblyAiLoadSettings(true)', 'Footer should use public AI settings for Copilot gating.');
 assertContains(footer, '!empty($_aiPublicSettings[\'enabled\'])', 'Footer should require AI settings to be enabled.');
-assertContains(footer, '!empty($_aiPublicSettings[\'hasApiKey\'])', 'Footer should require an AI API key before loading Copilot.');
+assertContains(footer, '!empty($_aiPublicSettings[\'providerConfigured\'])', 'Footer should require a configured provider before loading Copilot.');
 assertContains(footer, '!empty($_aiPublicSettings[\'features\'][\'backendAssistant\'])', 'Footer should require backendAssistant before loading Copilot.');
 assertContains(footer, "$_aiPublicSettings['assistantSurfaces']['visualEditor']", 'Footer should respect the Visual Editor Assistant visibility setting.');
 assertContains(footer, "document.addEventListener('click', function(e) {\n            const adminAccess = e.target && e.target.closest ? e.target.closest('#adminAccess') : null;", 'Footer hidden admin access should use delegated click handling so inline-editor rerenders do not lose the handler.');

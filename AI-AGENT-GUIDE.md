@@ -222,6 +222,8 @@ Server-Sent Events with an automatic fallback to the buffered JSON response.
 Local/private URLs (`localhost`, private IP ranges, or self-hosted gateways)
 must only be accepted when the explicit local-provider setting is enabled.
 
+<a id="local-ai-connection"></a>
+
 On loopback requests (host and client), an admin can opt into a separate AI profile
 under `local-only/ai/`. The `active` marker selects its `ai-settings.json` and
 `ai-secrets.json` for the whole request. An overridden private secrets path uses
@@ -263,6 +265,9 @@ original. MiniMax H3 Image and Anima Turbo require the model metadata shipped
 in the registry for gRPC. No user-supplied overrides are allowed. The MiniMax
 preset uses 1K for local edits. The other models offer a 512 preview as well.
 A mask uses PNG alpha, a context crop and the original dimensions.
+Style samples follow subject references and count toward the model limit.
+For masked edits, style instructions apply but output conversion, background removal
+and trimming are disabled to preserve unselected pixels.
 The dashboard starts in whole-image mode and retains a paused selection
 without uploading it. Painting switches to flexible selection by default.
 The client sends the previewed mask, expanded by 1–15% of the shorter

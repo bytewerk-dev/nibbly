@@ -12,6 +12,10 @@ Keep higher limits in place. Upgrading Nibbly leaves hosting settings unchanged.
 
 Install the complete core together, including `includes/backup-archive.php`, `includes/backup-editorial.php`, `includes/backup-schedule.php`, `includes/media-config.php`, the shared helpers, dashboard, translations, handbook and both cron entry points. Preserve all site-owned files and existing backups. No migration or cron change is required. Leave the editorial schedule off until you have tested a restore on a copy. See [Editorial archives and recovery](AI-AGENT-GUIDE.md#editorial-archives-and-recovery).
 
+Include the new dashboard scripts, image styles, menu and element transfer helpers, and the complete `includes/ai/drawthings/` folder. Keep `content/element-templates/` with the site's private editor data. For WebP or GIF sharing previews, enable PHP GD with the relevant decoder and JPEG support, and allow writes to `assets/images-sizes/`.
+
+The existing provider remains the default. On localhost, set up and activate a local connection separately. The optional Draw Things gRPC bridge requires Python 3.10+, PHP `proc_open` and the [local setup steps](AI-AGENT-GUIDE.md#local-ai-connection). Recreate the virtual environment on each machine. Keep `local-only/`, credentials and model files out of uploads. Masked edits keep the original canvas in PNG, even if a style requests trimming, transparency or WebP.
+
 Set the optional project ID on both sites before creating an archive for transfer. Use matching Nibbly versions, languages and templates. Select remote destinations separately. Exact restore removes later additions in the selected profile, including supported media only when present in the profile. Check the removal list and keep the full safety backup.
 
 For rollback, disable the editorial schedule and restore the previous core as one unit. Preserve the current site data, private files and both backup pools. Version 2.18.0 ignores the editorial schedule and ZIP names. Keep the ZIPs for a matching profile-aware installation. Review the impact on newer live data before restoring any full archive.

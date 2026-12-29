@@ -15,6 +15,14 @@ backupPolicyAssert($policy->role($templateFile) === 'server', 'Templates must st
 backupPolicyAssert(backupRestoreDisposition($templateFile, $policy) === 'restore', 'Restore template JSON from full backups.');
 backupPolicyAssert(backupRestoreContentEntryAllowed($templateFile), 'Restore templates with site content.');
 
+foreach (['bridge.py', 'bridge_pb2.py', 'bridge.proto', 'root_ca.crt'] as $name) {
+    $path = 'includes/ai/drawthings/' . $name;
+    backupPolicyAssert(backupRestoreDisposition($path, $policy) === 'restore', 'Restore the bundled bridge file ' . $name);
+    backupPolicyAssert(!backupRestoreContentEntryAllowed($path), 'Content restore must leave the bridge untouched.');
+    backupPolicyAssert(backupRestoreDisposition('assets/' . $name, $policy) === 'skip-type', 'Only allow the bundled path.');
+}
+backupPolicyAssert(backupRestoreDisposition('includes/ai/drawthings/other.py', $policy) === 'skip-type', 'Keep other Python files excluded.');
+
 $required = backupRestoreRequiredFiles();
 backupPolicyAssert(in_array('route.php', $required, true), 'Production route.php must be required.');
 backupPolicyAssert(!in_array('router.php', $required, true), 'Development-only router.php must not be required.');

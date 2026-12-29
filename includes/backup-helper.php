@@ -1789,6 +1789,11 @@ function backupRestoreDisposition(string $entry, NibblyProjectFiles $policy): st
         $allowed = $policy->isProjectPath($entry) ? $policy->allowsPhp($entry) : backupRestorePhpEntryAllowed($entry);
         if (!$allowed) return 'reject-php';
     }
+    // Only the bundled Draw Things bridge needs these file types during full recovery.
+    if (in_array($entry, [
+        'includes/ai/drawthings/bridge.py', 'includes/ai/drawthings/bridge_pb2.py',
+        'includes/ai/drawthings/bridge.proto', 'includes/ai/drawthings/root_ca.crt',
+    ], true)) return 'restore';
     if ($ext !== '' && !in_array($ext, backupRestoreAllowedExtensions(), true)) return 'skip-type';
     return 'restore';
 }
