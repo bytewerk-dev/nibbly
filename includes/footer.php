@@ -66,11 +66,8 @@ if (!function_exists('parseFooterShortcodes')) {
 }
 
 $copyrightHtml = parseFooterShortcodes($copyrightRaw);
-$_adminAccessBase = ($basePath === '' ? '/admin/' : rtrim($basePath, '/') . '/admin/');
+$_adminAccessBase = $basePath . 'admin/';
 $_adminAccessBaseJson = json_encode($_adminAccessBase, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
-$_footerLabels = [
-    'language' => ['en' => 'Language selection', 'de' => 'Sprachauswahl', 'es' => 'Selección de idioma'],
-];
 // Editable under Menus & Footer (footer.json → summary); the core text until then.
 $_footerSummaryVal = $footerData['summary'] ?? null;
 $_footerSummaryHtml = is_array($_footerSummaryVal) ? (string)($_footerSummaryVal[$currentLang] ?? '') : (string)($_footerSummaryVal ?? '');
@@ -87,7 +84,7 @@ if (trim($_footerSummaryHtml) === '') {
         <div class="footer-accent"></div>
         <div class="footer-inner footer-product-bar">
             <div class="footer-brand-block">
-                <a href="<?php echo $basePath; ?>." class="footer-wordmark" aria-label="Home"><?php echo htmlspecialchars($siteName ?: 'nibbly'); ?></a>
+                <a href="<?php echo $basePath; ?>." class="footer-wordmark" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_home', $currentLang)); ?>"><?php echo htmlspecialchars($siteName ?: 'nibbly'); ?></a>
                 <p class="footer-copyright<?php echo $isAdminLoggedIn ? ' editable-footer-field' : ''; ?>"<?php if ($isAdminLoggedIn): ?> data-field="copyright"<?php endif; ?>><?php echo $copyrightHtml; ?></p>
                 <p class="footer-credit">
                     by <a href="https://bytewerk.dev" target="_blank" rel="noopener noreferrer">bytewerk</a>
@@ -99,7 +96,7 @@ if (trim($_footerSummaryHtml) === '') {
             </div>
 
             <div class="footer-actions">
-                <nav class="footer-links" aria-label="Footer">
+                <nav class="footer-links" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_footer', $currentLang)); ?>">
                     <?php /* Menus & Footer → "Footer-Links"; until edited: the links registered in includes/menu-adapters.php */ ?>
                     <?php foreach (nibblyMenuItems('footer-links', $currentLang) as $_footerLink): ?>
                     <a href="<?php echo htmlspecialchars(nibblyMenuHref($_footerLink, $basePath)); ?>"<?php echo nibblyMenuLinkAttrs($_footerLink); ?>><?php echo htmlspecialchars($_footerLink['label']); ?></a>
@@ -107,7 +104,7 @@ if (trim($_footerSummaryHtml) === '') {
                 </nav>
 
                 <?php if (!empty($langLinks) && count($langLinks) > 1): ?>
-                <div class="footer-lang" aria-label="<?php echo htmlspecialchars($_footerLabels['language'][$currentLang] ?? $_footerLabels['language']['en']); ?>">
+                <div class="footer-lang" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_language', $currentLang)); ?>">
                     <span class="footer-lang-globe" aria-hidden="true"></span>
                     <?php $footerLangCodes = array_keys($langLinks); ?>
                     <?php foreach ($footerLangCodes as $i => $code): ?>
@@ -177,6 +174,8 @@ if (trim($_footerSummaryHtml) === '') {
         const mobileNavOverlay = document.getElementById('mobileNavOverlay');
 
         if (hamburger && mobileNavOverlay) {
+            const openLabel = hamburger.getAttribute('aria-label');
+            const closeLabel = <?php echo json_encode(nibblyPublicString('nav_close', $currentLang), JSON_HEX_TAG); ?>;
             hamburger.addEventListener('click', function() {
                 const isOpen = mobileNavOverlay.classList.contains('active');
 
@@ -185,14 +184,14 @@ if (trim($_footerSummaryHtml) === '') {
                     mobileNavOverlay.setAttribute('aria-hidden', 'true');
                     hamburger.classList.remove('active');
                     hamburger.setAttribute('aria-expanded', 'false');
-                    hamburger.setAttribute('aria-label', 'Open menu');
+                    hamburger.setAttribute('aria-label', openLabel);
                     document.body.style.overflow = '';
                 } else {
                     mobileNavOverlay.classList.add('active');
                     mobileNavOverlay.setAttribute('aria-hidden', 'false');
                     hamburger.classList.add('active');
                     hamburger.setAttribute('aria-expanded', 'true');
-                    hamburger.setAttribute('aria-label', 'Close menu');
+                    hamburger.setAttribute('aria-label', closeLabel);
                     document.body.style.overflow = 'hidden';
                     var firstMobileLink = mobileNavOverlay.querySelector('a, button');
                     if (firstMobileLink) firstMobileLink.focus();
@@ -205,7 +204,7 @@ if (trim($_footerSummaryHtml) === '') {
                     mobileNavOverlay.setAttribute('aria-hidden', 'true');
                     hamburger.classList.remove('active');
                     hamburger.setAttribute('aria-expanded', 'false');
-                    hamburger.setAttribute('aria-label', 'Open menu');
+                    hamburger.setAttribute('aria-label', openLabel);
                     document.body.style.overflow = '';
                 });
             });
@@ -216,7 +215,7 @@ if (trim($_footerSummaryHtml) === '') {
                     mobileNavOverlay.setAttribute('aria-hidden', 'true');
                     hamburger.classList.remove('active');
                     hamburger.setAttribute('aria-expanded', 'false');
-                    hamburger.setAttribute('aria-label', 'Open menu');
+                    hamburger.setAttribute('aria-label', openLabel);
                     document.body.style.overflow = '';
                     hamburger.focus();
                 }
@@ -499,7 +498,7 @@ if (trim($_footerSummaryHtml) === '') {
             e.preventDefault();
             e.stopPropagation();
             if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-            const adminUrl = new URL(<?php echo $_adminAccessBaseJson; ?>, window.location.origin);
+            const adminUrl = new URL(<?php echo $_adminAccessBaseJson; ?>, window.location.href);
             adminUrl.searchParams.set('redirect', window.location.pathname + window.location.search + window.location.hash);
             window.location.assign(adminUrl.toString());
         };
@@ -816,7 +815,7 @@ if (trim($_footerSummaryHtml) === '') {
     $_abLogo = (string)($_abBranding['adminLogo'] ?? '') ?: (string)($_settings['logo'] ?? '') ?: $_abFavicon;
     $_abName = (string)($_settings['siteName'] ?? '') ?: (string)($_abBranding['name'] ?? '') ?: (defined('SITE_NAME') ? SITE_NAME : 'CMS');
     ?>
-    window.NB_ADMIN_BRANDING = <?php echo json_encode(['logo' => $_abLogo, 'favicon' => $_abFavicon, 'name' => $_abName, 'showBranding' => ($_abBranding['showBranding'] ?? true) !== false], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
+    window.NB_ADMIN_BRANDING = <?php echo json_encode(['logo' => nibblyAssetUrl($_abLogo), 'favicon' => nibblyAssetUrl($_abFavicon), 'name' => $_abName, 'showBranding' => ($_abBranding['showBranding'] ?? true) !== false], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;
     window.NB_SEO_HEALTH = <?php echo json_encode($_seoHealth ?? ['status' => 'yellow', 'score' => 0, 'label' => 'SEO prüfen', 'issues' => ['SEO-Daten konnten nicht berechnet werden.']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     window.NB_AI_FEATURES_ENABLED = <?php echo json_encode($_aiModuleEnabled, JSON_HEX_TAG); ?>;
     window.NB_AI_COPILOT_AVAILABLE = <?php echo json_encode($_aiCopilotAvailable, JSON_HEX_TAG); ?>;

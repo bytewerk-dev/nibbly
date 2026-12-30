@@ -2,11 +2,15 @@
 """The same URL contract on PHP's dev server and a real Apache/PHP-FPM stack."""
 import argparse
 import hashlib
+import html
 import json
+import os
+from pathlib import Path
 import re
+import subprocess
 import tempfile
 import urllib.parse
-from support import Client, Site, write_json
+from support import Client, ROOT, Site, write_json
 
 
 def local_path(base, target):
@@ -101,9 +105,68 @@ def check(site):
     print('PASS routing: login/slash aliases, preserved query/POST, future directory collisions, relative CSS, both login modes, pages/API/404/security')
 
 
+def check_subdirectory(implementation, apache, browser):
+    """The dashboard has a same-named fragment directory under the installation."""
+    prefix = '/nibbly-2.18.0'
+    with tempfile.TemporaryDirectory(prefix='nibbly-prefix-') as folder:
+        site = implementation(Path(folder) / prefix[1:])
+        # Serve the parent, with no second Nibbly installation at the document root.
+        site.root = Path(folder)
+        try:
+            if apache:
+                site.start()
+            else:
+                site.start(prefix[1:] + '/router.php')
+            client = Client(site)
+            path, status, _, body = follow(client, prefix)
+            assert path == prefix + '/' and status == 200 and b'Public fixture' in body
+            dashboard = prefix + '/admin/dashboard.php'
+            login = prefix + '/admin/'
+            query = '?tab=content&probe=a%2Fb'
+            for source, target in [('/admin', login), ('/login', login), ('/login/', login),
+                                   ('/admin/dashboard', dashboard), ('/admin/dashboard/', dashboard)]:
+                status, headers, _ = client.request(prefix + source + query)
+                assert status == 308 and local_path(prefix + source, headers['Location']) == target + query, source
+            path, status, _, body = follow(client, prefix + '/login/')
+            assert status == 200 and b'id="loginForm"' in body
+            check_assets(client, path, body)
+            for alias in ('/login', '/login/', '/admin/', '/admin/dashboard'):
+                source = login + '?logout=1&redirect=' + urllib.parse.quote(prefix + alias, safe='')
+                status, headers, _ = client.request(source)
+                assert status == 302 and headers['Location'] == prefix + '/'
+            path, status, _, body = follow(client, login, {'username': 'admin', 'password': site.password})
+            assert path == dashboard and status == 200 and b'const CSRF_TOKEN' in body
+            check_assets(client, path, body)
+            logout = html.unescape(re.search(rb'href="([^"]+)" class="[^"]*sidebar-logout', body)[1].decode())
+            assert local_path(path, logout).startswith(dashboard + '?logout=1&csrf_token=')
+            for page in ('/', '/services/test', '/services/test/', '/en/services/test'):
+                path, status, _, body = follow(client, prefix + page)
+                assert status == 200 and b'Public fixture' in body, page
+                check_assets(client, path, body)
+                for key, target in [('BASE_URL', login), ('API_URL', login + 'api.php')]:
+                    url = re.search(r'window.NB_ADMIN_' + key + r' = "([^"]+)"', body.decode())[1]
+                    assert local_path(path, url) == target, page
+            assert client.request(prefix + '/js/inline-editor.js')[0] == 200
+            assert json.loads(client.request(login + 'api.php?action=list-pages')[2])['success']
+            for private in ('/admin/config.php', '/content/users.json', '/%63ontent/users.json'):
+                assert client.request(prefix + private)[0] in (403, 404)
+            # Old bookmarks and a browser with a cached DirectorySlash redirect still work.
+            path, status, _, body = follow(client, prefix + '/admin/dashboard/?' + logout.split('?', 1)[1])
+            assert path == login + 'index.php' and status == 200 and b'id="loginForm"' in body
+            assert client.request(dashboard)[0] == 302
+            if browser:
+                subprocess.run(['node', str(ROOT / 'tests/subdirectory-check.js')], check=True, timeout=60,
+                               env=dict(os.environ, REVIEW_URL=f'http://127.0.0.1:{site.port}{prefix}',
+                                        REVIEW_PASSWORD=site.password))
+            print('PASS subdirectory: login, dashboard aliases, preview assets/API and logout at ' + prefix)
+        finally:
+            site.close()
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--apache', action='store_true')
+    parser.add_argument('--browser', action='store_true', help='Click the preview and logout links in Chromium')
     args = parser.parse_args()
     if args.apache:
         from apache_support import ApacheSite
@@ -125,3 +188,4 @@ if __name__ == '__main__':
                 print('Root installation; .htaccess SHA256 ' + hashlib.sha256((site.root / '.htaccess').read_bytes()).hexdigest())
         finally:
             site.close()
+    check_subdirectory(implementation, args.apache, args.browser)

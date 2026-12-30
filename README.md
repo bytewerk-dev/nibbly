@@ -13,7 +13,7 @@ Release metadata and historical date notes are documented in [RELEASES.md](RELEA
 
 - **No database** -- all content stored as JSON files
 - **Inline editing** -- click and edit text, images, and links on the live page
-- **Multi-language** -- built-in language switching and per-language content files
+- **Multi-language** -- built-in language switching and per-language content files. Setup includes starter pages in English, German, Spanish and Polish.
 - **Block-based content** -- 12 block types (text, heading, quote, list, image, card, youtube, soundcloud, embed, audio, divider, spacer)
 - **Render components** -- pricing tables, FAQ accordions, team grids, feature grids, galleries, timelines, stats, testimonials, comparison tables, news listings, breadcrumbs
 - **Dark/light theme** -- toggle with localStorage persistence

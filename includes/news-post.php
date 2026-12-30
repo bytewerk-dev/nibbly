@@ -52,10 +52,10 @@ $_postIsPublic = $post && nibblyNewsIsPublic($post);
 
 if (!$post || (!$_postIsPublic && !$_isAdmin)) {
     http_response_code(404);
-    $pageTitle = 'Not Found';
+    $pageTitle = nibblyPublicString('not_found', $currentLang);
     $pageDescription = '';
     include $_includeBase . 'includes/header.php';
-    echo '<main class="main-content"><div class="content-inner"><h1>Not found</h1><p><a href="' . htmlspecialchars($basePath . $_newsPath) . '">' . $_backLabel . '</a></p></div></main>';
+    echo '<main class="main-content"><div class="content-inner"><h1>' . htmlspecialchars($pageTitle) . '</h1><p><a href="' . htmlspecialchars($basePath . $_newsPath) . '">' . $_backLabel . '</a></p></div></main>';
     include $_includeBase . 'includes/footer.php';
     exit;
 }
@@ -188,7 +188,7 @@ $_showImage = !empty($post['image']) && ($_imageLayout !== 'hidden' || $_isAdmin
                 <figure class="news-post-page__hero news-post-page__hero--<?php echo $_imageLayout; ?>"<?php echo $_newsField('image'); ?><?php echo $_imageLayout === 'hidden' ? ' data-hidden-label="' . htmlspecialchars(nibblyPublicString('news_image_hidden', $currentLang)) . '"' : ''; ?>>
                     <?php // visitors get sizes and srcset; admins keep a plain tag, the visual editor swaps its src
                     echo $_isAdmin
-                        ? '<img src="' . htmlspecialchars((string)$post['image']) . '" alt="' . htmlspecialchars((string)($post['imageAlt'] ?? $pageTitle)) . '">'
+                        ? '<img src="' . htmlspecialchars(nibblyAssetUrl((string)$post['image'])) . '" alt="' . htmlspecialchars((string)($post['imageAlt'] ?? $pageTitle)) . '">'
                         : nibblyImageTag((string)$post['image'], (string)($post['imageAlt'] ?? $pageTitle), ['lazy' => false]);
                     echo nibblyAiLabelHtml((string)$post['image']); ?>
                     <?php if ($_isAdmin || !empty($post['imageCaption']) || !empty($post['imageCredit'])): ?>

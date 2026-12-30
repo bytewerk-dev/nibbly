@@ -126,6 +126,11 @@ PHPTPL;
 
         // 2. Create content JSON files
         // Homepage
+        if ($lang !== $primaryLang) {
+            foreach (['home_intro', 'home_getting_started'] as $field) {
+                $t[$field] = str_replace('href="admin/"', 'href="../admin/"', $t[$field]);
+            }
+        }
         $homeContent = getHomeContent($lang, $siteName, $t);
         file_put_contents($contentDir . '/' . $lang . '_home.json', json_encode($homeContent, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
@@ -142,11 +147,25 @@ PHPTPL;
         file_put_contents($contentDir . '/' . $lang . '_components.json', json_encode($compContent, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
         // Contact page (JSON only — front controller serves it; "form" names the JSON form below the content)
-        $contactSlug = $lang === 'de' ? 'kontakt' : ($lang === 'es' ? 'contacto' : 'contact');
-        $contactTitle = $lang === 'de' ? 'Kontakt' : ($lang === 'es' ? 'Contacto' : 'Contact');
-        $contactHeadingText = $lang === 'de' ? 'Kontakt aufnehmen' : ($lang === 'es' ? 'Ponte en contacto' : 'Get in Touch');
-        $contactSubtitle = $lang === 'de' ? 'Wir freuen uns auf deine Nachricht' : ($lang === 'es' ? 'Nos encantaría saber de ti' : 'We\'d love to hear from you');
-        $contactIntro = $lang === 'de' ? '<p>Hast du eine Frage, Feedback oder möchtest du einfach Hallo sagen? Füll das Formular aus und wir melden uns so schnell wie möglich bei dir.</p>' : ($lang === 'es' ? '<p>¿Tienes una pregunta, comentario o simplemente quieres saludar? Rellena el formulario y te responderemos lo antes posible.</p>' : '<p>Have a question, feedback, or just want to say hello? Fill out the form below and we\'ll get back to you as soon as possible.</p>');
+        $contactSlug = getStarterContactSlug($lang);
+        [$contactTitle, $contactHeadingText, $contactSubtitle, $contactIntro] = match ($lang) {
+            'de' => [
+                'Kontakt', 'Kontakt aufnehmen', 'Wir freuen uns auf deine Nachricht',
+                '<p>Hast du eine Frage, Feedback oder möchtest du einfach Hallo sagen? Füll das Formular aus und wir melden uns so schnell wie möglich bei dir.</p>',
+            ],
+            'es' => [
+                'Contacto', 'Ponte en contacto', 'Nos encantaría saber de ti',
+                '<p>¿Tienes una pregunta, comentario o simplemente quieres saludar? Rellena el formulario y te responderemos lo antes posible.</p>',
+            ],
+            'pl' => [
+                'Kontakt', 'Skontaktuj się z nami', 'Czekamy na twoją wiadomość',
+                '<p>Masz pytanie, chcesz podzielić się opinią lub po prostu się przywitać? Wypełnij formularz, a odpowiemy tak szybko, jak to możliwe.</p>',
+            ],
+            default => [
+                'Contact', 'Get in Touch', 'We\'d love to hear from you',
+                '<p>Have a question, feedback, or just want to say hello? Fill out the form below and we\'ll get back to you as soon as possible.</p>',
+            ],
+        };
         $contactContent = [
             'page' => $lang . '_' . $contactSlug,
             'lang' => $lang,
@@ -190,12 +209,16 @@ PHPTPL;
             $footerData['tagline'][$lang] = 'Un CMS ligero de archivos planos para sitios web editables.';
             $footerData['services'][$lang] = 'Edita contenido en línea, gestiona páginas como JSON y mantén diseños personalizados.';
             $footerData['claim'][$lang] = 'Sin base de datos. Sin stack pesado. Solo contenido que tus clientes pueden actualizar.';
+        } elseif ($lang === 'pl') {
+            $footerData['tagline'][$lang] = 'Lekki flat-file CMS do tworzenia łatwo edytowalnych stron.';
+            $footerData['services'][$lang] = 'Edytuj treści bezpośrednio na stronie, zarządzaj podstronami jako JSON i zachowuj przejrzystość własnych układów.';
+            $footerData['claim'][$lang] = 'Bez bazy danych. Bez ciężkich technologii. Tylko treści, które Twoi klienci mogą sami aktualizować.';
         } else {
             $footerData['tagline'][$lang] = 'A lightweight flat-file CMS for editable websites.';
             $footerData['services'][$lang] = 'Edit content inline, manage pages as JSON, and keep custom layouts maintainable.';
             $footerData['claim'][$lang] = 'No database. No heavy stack. Just content your clients can update.';
         }
-        $footerData['contactHeading'][$lang] = $lang === 'de' ? 'Kontakt' : ($lang === 'es' ? 'Contacto' : 'Contact');
+        $footerData['contactHeading'][$lang] = in_array($lang, ['de', 'pl'], true) ? 'Kontakt' : ($lang === 'es' ? 'Contacto' : 'Contact');
     }
     file_put_contents($root . '/content/pages/footer.json', json_encode($footerData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
@@ -205,11 +228,9 @@ PHPTPL;
         'footer-pages' => ['label' => [], 'weight' => 10],
         'footer-legal' => ['label' => [], 'weight' => 20],
     ]];
-    foreach ($languages as $lang) {
-        $menusData['menus']['header']['label'][$lang] = $lang === 'de' ? 'Kopfzeile' : ($lang === 'es' ? 'Encabezado' : 'Header');
-        $menusData['menus']['footer-pages']['label'][$lang] = $lang === 'de' ? 'Seiten' : ($lang === 'es' ? 'Páginas' : 'Pages');
-        $menusData['menus']['footer-legal']['label'][$lang] = $lang === 'de' ? 'Rechtliches' : 'Info';
-    }
+    $menusData['menus']['header']['label'] = buildLangMap($languages, 'Header', 'Kopfzeile', 'Encabezado', 'Nagłówek');
+    $menusData['menus']['footer-pages']['label'] = buildLangMap($languages, 'Pages', 'Seiten', 'Páginas', 'Strony');
+    $menusData['menus']['footer-legal']['label'] = buildLangMap($languages, 'Info', 'Rechtliches', 'Info', 'Informacje prawne');
     file_put_contents($root . '/content/menus.json', json_encode($menusData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
     // 5. Create nav-config.php (includes all demo pages)
@@ -254,7 +275,7 @@ PHPTPL;
 
     // 8a. Contact form with its texts in the installed languages
     if (!is_dir($root . '/content/forms')) @mkdir($root . '/content/forms', 0755, true);
-    file_put_contents($root . '/content/forms/contact.json', json_encode(getStarterContactForm($languages), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    file_put_contents($root . '/content/forms/contact.json', json_encode(getStarterContactForm($languages, $primaryLang), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
     // 8b. Label the bundled AI-generated starter images (merged, existing entries win)
     $mediaMetaPath = $root . '/content/media-meta.json';

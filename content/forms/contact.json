@@ -3,7 +3,8 @@
     "label": {
         "en": "Contact form",
         "de": "Kontaktformular",
-        "es": "Formulario de contacto"
+        "es": "Formulario de contacto",
+        "pl": "Formularz kontaktowy"
     },
     "description": "",
     "enabled": true,
@@ -14,7 +15,8 @@
         "successText": {
             "en": "Thank you for your message.",
             "de": "Vielen Dank für deine Nachricht.",
-            "es": "Gracias por tu mensaje."
+            "es": "Gracias por tu mensaje.",
+            "pl": "Dziękujemy za wiadomość."
         }
     },
     "fields": [
@@ -24,7 +26,8 @@
             "label": {
                 "en": "Name",
                 "de": "Name",
-                "es": "Nombre"
+                "es": "Nombre",
+                "pl": "Imię i nazwisko"
             },
             "placeholder": "",
             "help": "",
@@ -38,7 +41,8 @@
             "label": {
                 "en": "Email",
                 "de": "E-Mail",
-                "es": "Correo electrónico"
+                "es": "Correo electrónico",
+                "pl": "Adres e-mail"
             },
             "placeholder": "",
             "help": "",
@@ -52,7 +56,8 @@
             "label": {
                 "en": "Phone",
                 "de": "Telefon",
-                "es": "Teléfono"
+                "es": "Teléfono",
+                "pl": "Telefon"
             },
             "placeholder": "",
             "help": "",
@@ -66,7 +71,8 @@
             "label": {
                 "en": "Message",
                 "de": "Nachricht",
-                "es": "Mensaje"
+                "es": "Mensaje",
+                "pl": "Wiadomość"
             },
             "placeholder": "",
             "help": "",

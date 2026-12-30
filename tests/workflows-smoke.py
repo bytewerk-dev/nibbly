@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix='nibbly-workflows-') as folder:
         token = re.search(rb'name="csrf_token" value="([^"]+)"', body)[1].decode()
         fields = {'site_name': 'Workflow fixture', 'username': 'admin', 'email': 'admin@example.invalid',
                   'password': site.password, 'password_confirm': site.password,
-                  'languages[0]': 'en', 'languages[1]': 'de', 'primary_lang': 'en'}
+                  'languages[0]': 'en', 'languages[1]': 'de', 'languages[2]': 'pl', 'primary_lang': 'en'}
         guest.request('/admin/setup.php', fields)
         assert not (site.root / 'admin/config.php').exists(), 'Setup accepted a missing CSRF token'
         status, _, body = guest.request('/admin/setup.php', {**fields, 'csrf_token': token})
@@ -96,6 +96,12 @@ with tempfile.TemporaryDirectory(prefix='nibbly-workflows-') as folder:
         status, result = admin.api('save', page='en_home', revision=page['revision'], content=json.dumps(content), render_sections='1')
         assert status == 200 and result['success'] and 'sectionsHtml' in result['data'], result
         assert guest.request('/')[0] == 200 and guest.request('/de/')[0] == 200
+        for path, phrase in [('/pl/', 'Witamy w Workflow fixture'), ('/pl/kontakt', 'Wyślij'),
+                             ('/pl/news', 'Aktualności'), ('/pl/news/demo-welcome', 'Wróć do aktualności')]:
+            status, _, page = guest.request(path)
+            assert status == 200 and phrase.encode() in page and 'Wybór języka'.encode() in page, path
+        footer = json.loads((site.root / 'content/pages/footer.json').read_text())
+        assert footer['tagline']['pl'].startswith('Lekki') and 'Workflow fixture' in footer['copyright']
         # A real multipart upload goes through MIME validation and the complete trash lifecycle.
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVwAAAABJRU5ErkJggg==')
         boundary = 'nibbly-fixture-boundary'

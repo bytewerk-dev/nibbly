@@ -87,12 +87,12 @@ function nibblyMenuAdaptersLoad(): void {
     $footer = (string)@file_get_contents($root . '/includes/footer.php');
     if (str_contains($footer, "nibblyMenuItems('footer-links'")) {
         $labels = [
-            'docs' => ['en' => 'Docs', 'de' => 'Dokumentation', 'es' => 'Docs'],
-            'privacy' => ['en' => 'Privacy', 'de' => 'Datenschutz', 'es' => 'Privacidad'],
-            'imprint' => ['en' => 'Imprint', 'de' => 'Impressum', 'es' => 'Aviso legal'],
+            'docs' => ['en' => 'Docs', 'de' => 'Dokumentation', 'es' => 'Docs', 'pl' => 'Dokumentacja'],
+            'privacy' => ['en' => 'Privacy', 'de' => 'Datenschutz', 'es' => 'Privacidad', 'pl' => 'Polityka prywatności'],
+            'imprint' => ['en' => 'Imprint', 'de' => 'Impressum', 'es' => 'Aviso legal', 'pl' => 'Nota prawna'],
         ];
         nibblyRegisterMenu('footer-links', [
-            'label' => ['en' => 'Footer links', 'de' => 'Footer-Links', 'es' => 'Enlaces del pie'],
+            'label' => ['en' => 'Footer links', 'de' => 'Footer-Links', 'es' => 'Enlaces del pie', 'pl' => 'Linki w stopce'],
             'template' => 'includes/footer.php',
             'depth' => 1,
             'weight' => 30,
@@ -107,7 +107,7 @@ function nibblyMenuAdaptersLoad(): void {
     if (str_contains($footer, "\$footerData['summary']")) {
         nibblyRegisterFooterField('summary', [
             'type' => 'text',
-            'label' => ['en' => 'Summary', 'de' => 'Kurzbeschreibung'],
+            'label' => ['en' => 'Summary', 'de' => 'Kurzbeschreibung', 'pl' => 'Podsumowanie'],
             'html' => true,
             'multiline' => true,
             'template' => 'includes/footer.php',
@@ -117,7 +117,7 @@ function nibblyMenuAdaptersLoad(): void {
     if (str_contains($footer, "\$footerData['copyright']")) {
         nibblyRegisterFooterField('copyright', [
             'type' => 'text',
-            'label' => ['en' => 'Copyright line', 'de' => 'Copyright-Zeile'],
+            'label' => ['en' => 'Copyright line', 'de' => 'Copyright-Zeile', 'pl' => 'Informacja o prawach autorskich'],
             'html' => true,
             'template' => 'includes/footer.php',
         ]);
@@ -133,6 +133,7 @@ function nibblyCoreFooterSummary(string $lang): string {
         'en' => 'nibbly is a flat-file CMS written in PHP.<br>Small. Friendly. Open source.',
         'de' => 'nibbly ist ein Flat-File-CMS in PHP.<br>Klein. Freundlich. Open Source.',
         'es' => 'nibbly es un CMS flat-file escrito en PHP.<br>Pequeño. Amable. Open source.',
+        'pl' => 'nibbly to flat-file CMS napisany w PHP.<br>Mały. Przyjazny. Open source.',
     ];
     return $summary[$lang] ?? $summary['en'];
 }

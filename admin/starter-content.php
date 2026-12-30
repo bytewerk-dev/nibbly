@@ -3,7 +3,7 @@
  * nibbly CMS — Starter Content Generator
  *
  * Called by setup.php to generate demo pages after initial installation.
- * Contains all i18n strings (en/de/es) and content generators for:
+ * Contains all i18n strings (en/de/es/pl) and content generators for:
  *   - Enhanced homepage
  *   - Block types demo page
  *   - Components demo page (PHP template + JSON)
@@ -569,6 +569,191 @@ function getStarterI18n($siteName) {
             'nav_blocks' => 'Tipos de bloque',
             'nav_components' => 'Componentes',
             'nav_news' => 'Noticias',
+        ],
+
+        'pl' => [
+            // Homepage
+            'home_title' => 'Witamy w ' . $siteName,
+            'home_intro' => '<p>Twoja witryna jest gotowa. Na początek przygotowaliśmy przykładowe treści. Po zalogowaniu możesz je zmienić w <a href="admin/">panelu administracyjnym</a> lub bezpośrednio na stronie.</p>',
+            'home_features_title' => 'Co możesz zrobić',
+            'home_feature_1' => 'Edytuj treść bezpośrednio na stronie. Kliknij i zacznij pisać.',
+            'home_feature_2' => 'Dodawaj sekcje z tekstem, zdjęciami, cytatami i listami.',
+            'home_feature_3' => 'Przechowuj treści w prostych plikach JSON bez bazy danych.',
+            'home_feature_4' => 'Twórz wiele wersji językowych witryny.',
+            'home_quote' => 'Najlepszy CMS to taki, o którym nie trzeba myśleć.',
+            'home_quote_author' => 'Pewien mądry programista',
+            'home_getting_started_title' => 'Pierwsze kroki',
+            'home_getting_started' => '<p>W <a href="admin/">panelu administracyjnym</a> możesz zarządzać stronami, przesyłać zdjęcia i zmieniać ustawienia witryny. Po zalogowaniu wybierz <strong>Edytuj stronę</strong> na pasku narzędzi, aby wprowadzić zmiany bezpośrednio na stronie.</p><p>Zobacz też pozostałe przykłady. Na stronie <a href="blocks">Typy bloków</a> znajdziesz wszystkie bloki treści, a w zakładce <a href="components">Komponenty</a> poznasz interaktywne elementy witryny. Strona <a href="about">O nas</a> może posłużyć jako wzór do tworzenia kolejnych stron.</p>',
+            'home_cta_title' => 'Zacznij tworzyć',
+            'home_cta_text' => '<p>Przykładowe treści możesz w każdej chwili usunąć w panelu administracyjnym lub w edytorze na stronie. Zastąp je własnymi materiałami i dostosuj witrynę do swoich potrzeb.</p>',
+            'home_img_caption' => 'Papier, zagięcia i światło. Te przykładowe zdjęcia dołączamy do nibbly. W każdej chwili możesz je zastąpić własnymi.',
+            'home_img_alt' => 'Krajobraz ze złożonego białego papieru z niebieskim akcentem',
+            'about_img_alt' => 'Pięć papierowych żurawi origami stojących obok siebie',
+            'blocks_image_alt' => 'Papier złożony w powtarzający się zygzakowaty wzór',
+            'home_card_1_title' => 'Do tworzenia stron',
+            'home_card_1_desc' => 'Witryny firmowe, portfolio i strony docelowe, których treść można łatwo edytować bez bazy danych.',
+            'home_card_2_title' => 'Dla klientów',
+            'home_card_2_desc' => 'Przekaż klientom witrynę, którą mogą samodzielnie aktualizować. Tekst edytują jednym kliknięciem, a zdjęcia przeciągają w wybrane miejsce.',
+            'home_card_3_title' => 'Dla programistów',
+            'home_card_3_desc' => 'Szablony PHP, treść w plikach JSON i zmienne CSS. Bez frameworka i dodatkowego etapu kompilacji.',
+            'home_card_4_title' => 'Do pracy z AI',
+            'home_card_4_desc' => 'Poproś asystenta AI o stworzenie witryny w nibbly. Otrzymasz działający system zarządzania treścią z gotowym zapleczem.',
+
+            // About page
+            'about_title' => 'O nas',
+            'about_heading' => 'O nas',
+            'about_intro' => '<p>Tak wygląda typowa strona w nibbly. Składa się ze standardowych bloków nagłówka, tekstu, obrazu i cytatu. Ich treść pochodzi z pliku JSON.</p>',
+            'about_mission_title' => 'Nasza misja',
+            'about_mission' => '<p>Chcemy, aby tworzenie stron było proste, a ich utrzymanie jeszcze łatwiejsze. Wystarczą pliki na serwerze, nad którym masz pełną kontrolę. Nie potrzebujesz bazy danych ani złożonego procesu wdrażania i nie zależysz od jednego dostawcy.</p><p>Treści tej witryny zapisujemy w zwykłych plikach JSON. Możesz je otworzyć w dowolnym edytorze tekstu, utworzyć kopię zapasową przez skopiowanie katalogu i opublikować zmiany przez przesłanie plików na serwer.</p>',
+            'about_quote' => 'Prostota jest szczytem wyrafinowania.',
+            'about_quote_author' => 'Leonardo da Vinci',
+            'about_values_title' => 'Co jest dla nas ważne',
+            'about_team_heading' => 'Nasz zespół',
+            'about_value_1' => 'Proste rozwiązania',
+            'about_value_2' => 'Niezależność i kontrola nad danymi',
+            'about_value_3' => 'Przejrzyste zasady działania',
+            'about_value_4' => 'Dostępność dla wszystkich',
+            'about_closing' => '<p>To przykładowa treść. Zastąp ją własną historią. Po zalogowaniu możesz edytować stronę bezpośrednio w przeglądarce lub zmienić plik <code>content/pages/pl_about.json</code>.</p>',
+
+            // Block types demo
+            'blocks_title' => 'Typy bloków',
+            'blocks_heading' => 'Wszystkie typy bloków',
+            'blocks_intro' => '<p>Na tej stronie znajdziesz wszystkie bloki treści dostępne w nibbly. Każda sekcja ma inną wartość pola <code>type</code> w pliku JSON. Tworząc stronę, możesz je dowolnie łączyć.</p>',
+            'blocks_text_heading' => 'Blok tekstowy',
+            'blocks_text_title' => 'Tekst formatowany',
+            'blocks_text_content' => '<p>Blok tekstowy pozwala stosować <strong>pogrubienie</strong>, <em>kursywę</em>, <a href="#">linki</a> i inne formatowanie HTML. Możesz go używać do akapitów, artykułów i innych tekstów.</p><p>Każdy blok może mieć własny tytuł wyświetlany jako nagłówek nad treścią.</p>',
+            'blocks_quote_heading' => 'Blok cytatu',
+            'blocks_quote_text' => 'Treść jest jak woda. Przybiera kształt naczynia, w którym się znajduje.',
+            'blocks_quote_author' => 'Strateg treści',
+            'blocks_image_heading' => 'Blok obrazu',
+            'blocks_image_caption' => 'Obraz może zajmować całą szerokość strony albo mieć średni lub mały rozmiar. Ten zajmuje całą szerokość i ma podpis.',
+            'blocks_list_heading' => 'Blok listy',
+            'blocks_list_title' => 'Możliwości listy',
+            'blocks_list_1' => 'Listy punktowane i numerowane',
+            'blocks_list_2' => 'Oddzielna edycja każdej pozycji przez administratorów',
+            'blocks_list_3' => 'Dodawanie, usuwanie i zmiana kolejności pozycji',
+            'blocks_list_4' => 'Wygodny sposób na przedstawienie funkcji, instrukcji lub listy zadań',
+            'blocks_card_heading' => 'Blok kart',
+            'blocks_card_1_title' => 'Pierwsze zagięcie',
+            'blocks_card_1_desc' => 'Karty automatycznie układają się w siatkę dopasowaną do ekranu. Każda ma obraz, tytuł i opis.',
+            'blocks_card_2_title' => 'Harmonijka',
+            'blocks_card_2_desc' => 'Na kartach możesz przedstawić zespół, usługi, prace z portfolio i inne treści, które warto pokazać obok siebie.',
+            'blocks_card_3_title' => 'Płaszczyzny',
+            'blocks_card_3_desc' => 'Treść kart możesz edytować bezpośrednio na stronie. Kliknij tekst, aby go zmienić, lub obraz, aby go zastąpić.',
+            'blocks_card_4_title' => 'Żuraw',
+            'blocks_card_4_desc' => 'Zależnie od szerokości ekranu cztery karty tworzą układ 2×2 lub 4×1. Możesz dodać dowolną liczbę kart.',
+            'blocks_media_heading' => 'Bloki multimedialne',
+            'blocks_media_text' => '<p>W nibbly możesz osadzać filmy z <strong>YouTube</strong>, utwory z <strong>SoundCloud</strong> i pliki <strong>audio</strong>. Podaj identyfikator filmu lub utworu albo ścieżkę do pliku, a na stronie pojawi się odpowiedni odtwarzacz.</p><p>Poniżej znajdziesz przykład filmu z YouTube.</p>',
+            'blocks_layout_heading' => 'Bloki układu',
+            'blocks_layout_text' => '<p>Dwa bloki pomagają uporządkować stronę. <strong>Separator</strong> dodaje poziomą linię, a <strong>Odstęp</strong> wprowadza pionowy odstęp w rozmiarze sm, md, lg lub xl. Oba znajdziesz na tej stronie.</p>',
+            'blocks_closing' => '<p>Wszystkie bloki możesz dodawać w panelu administracyjnym lub bezpośrednio w pliku JSON. Na stronie <a href="components">Komponenty</a> znajdziesz też rozwijane odpowiedzi na pytania, cenniki i inne interaktywne elementy.</p>',
+
+            // Components page
+            'comp_title' => 'Komponenty',
+            'comp_heading' => 'Komponenty interaktywne',
+            'comp_intro' => 'Oprócz podstawowych bloków treści nibbly oferuje gotowe komponenty do często spotykanych elementów stron. Każdy z nich wyświetla funkcja PHP korzystająca z danych JSON.',
+            'comp_features_heading' => 'Siatka funkcji',
+            'comp_features_desc' => 'Karty z ikonami w układzie dopasowanym do szerokości ekranu.',
+            'comp_feat_1_title' => 'Bez bazy danych',
+            'comp_feat_1_desc' => 'Treści są zapisane w plikach JSON. Aby utworzyć kopię zapasową, skopiuj katalog.',
+            'comp_feat_2_title' => 'Edycja na stronie',
+            'comp_feat_2_desc' => 'Kliknij dowolny tekst na stronie, aby go zmienić.',
+            'comp_feat_3_title' => 'Automatyczne kopie zapasowe',
+            'comp_feat_3_desc' => 'Przy każdym zapisie powstaje kopia z datą i godziną, którą możesz przywrócić.',
+            'comp_feat_4_title' => 'Wiele języków',
+            'comp_feat_4_desc' => 'Twórz wersje językowe bez instalowania wtyczek.',
+            'comp_feat_5_title' => 'Bez zależności',
+            'comp_feat_5_desc' => 'Wystarczą PHP i serwer WWW. Nie potrzebujesz Composera ani npm.',
+            'comp_feat_6_title' => 'Czytelne adresy URL',
+            'comp_feat_6_desc' => 'Adresy przyjazne wyszukiwarkom działają na serwerze Apache i na serwerze deweloperskim.',
+            'comp_stats_heading' => 'Statystyki',
+            'comp_stats_desc' => 'Pokaż najważniejsze liczby w jednym miejscu.',
+            'comp_stat_1_value' => '0',
+            'comp_stat_1_label' => 'Zależności',
+            'comp_stat_2_value' => '< 500 KB',
+            'comp_stat_2_label' => 'Rozmiar instalacji',
+            'comp_stat_3_value' => '11+',
+            'comp_stat_3_label' => 'Typy bloków',
+            'comp_stat_4_value' => '< 5 min',
+            'comp_stat_4_label' => 'Czas konfiguracji',
+            'comp_testimonials_heading' => 'Opinie',
+            'comp_testimonials_desc' => 'Wypowiedzi klientów na kartach.',
+            'comp_test_1_quote' => 'Zmieniliśmy CMS w jedno popołudnie. Wystarczyło przesłać pliki. Obyło się bez migracji bazy danych i konfliktów wtyczek.',
+            'comp_test_1_author' => 'Alex Demo',
+            'comp_test_1_role' => 'Programista stron internetowych',
+            'comp_test_2_quote' => 'Mój klient opanował edycję na stronie w pięć minut. Przy WordPressie nigdy mi się to nie zdarzyło.',
+            'comp_test_2_author' => 'Jordan Example',
+            'comp_test_2_role' => 'Właściciel agencji',
+            'comp_test_3_quote' => 'Zwykłe pliki pozwalają mi śledzić wszystkie zmiany w Git. Chcę cofnąć zmianę treści? Wystarczy git revert.',
+            'comp_test_3_author' => 'Sam Placeholder',
+            'comp_test_3_role' => 'Programista full stack',
+            'comp_team_heading' => 'Zespół',
+            'comp_team_desc' => 'Lista osób z imionami, stanowiskami i krótkimi biogramami.',
+            'comp_team_1_name' => 'Alex Demo',
+            'comp_team_1_role' => 'Programista',
+            'comp_team_1_bio' => 'Tworzy rozwiązania, które działają. Woli proste pliki od rozbudowanych baz danych.',
+            'comp_team_2_name' => 'Jordan Example',
+            'comp_team_2_role' => 'Projektant',
+            'comp_team_2_bio' => 'Porządkuje piksele. Uważa, że dobry interfejs jest niewidoczny.',
+            'comp_team_3_name' => 'Sam Placeholder',
+            'comp_team_3_role' => 'Dokumentacja',
+            'comp_team_3_bio' => 'Pisze dokumentację, którą ludzie naprawdę czytają. To rzadki i cenny talent.',
+            'comp_team_4_name' => 'Taylor Test',
+            'comp_team_4_role' => 'DevOps',
+            'comp_team_4_bio' => 'Wdraża zmiany za pomocą rsync i śpi spokojnie. Dba o ciągłą dostępność witryny.',
+            'comp_faq_heading' => 'Najczęściej zadawane pytania',
+            'comp_faq_desc' => 'Kliknij pytanie, aby rozwinąć odpowiedź.',
+            'comp_faq_1_q' => 'Jak dodać nową stronę?',
+            'comp_faq_1_a' => 'Utwórz plik JSON z treścią w katalogu content/pages/ lub dodaj stronę w panelu administracyjnym. Strona automatycznie otrzyma czytelny adres URL.',
+            'comp_faq_2_q' => 'Czy mogę użyć własnego projektu?',
+            'comp_faq_2_a' => 'Tak. Ustaw kolory, czcionki i odstępy za pomocą zmiennych CSS w pliku css/website.css. Aby zmienić układ, utwórz szablon PHP w katalogu danego języka.',
+            'comp_faq_3_q' => 'Jak działają kopie zapasowe?',
+            'comp_faq_3_a' => 'Przy każdym zapisie treści nibbly tworzy w katalogu backups/ kopię pliku JSON z datą i godziną. Poprzednią wersję możesz przywrócić w panelu administracyjnym.',
+            'comp_faq_4_q' => 'Czy trzeba kompilować projekt?',
+            'comp_faq_4_a' => 'Nie. nibbly działa w PHP. Zmiany w plikach są widoczne od razu, bez kompilacji i pakowania.',
+            'comp_buttons_heading' => 'Przyciski i linki',
+            'comp_buttons_desc' => 'Trzy style linków o różnym stopniu wyróżnienia. W trybie edycji kliknij link, aby zmienić jego tekst i adres.',
+            'comp_btn_primary' => 'Przycisk główny',
+            'comp_btn_secondary' => 'Przycisk dodatkowy',
+            'comp_btn_text' => 'Link tekstowy',
+            'comp_timeline_heading' => 'Oś czasu',
+            'comp_timeline_desc' => 'Pionowa lista ważnych wydarzeń lub kolejnych wersji.',
+            'comp_tl_1_date' => 'Dzisiaj',
+            'comp_tl_1_title' => 'Instalacja zakończona',
+            'comp_tl_1_desc' => 'System nibbly jest gotowy do pracy. Zacznij edytować treści w przeglądarce.',
+            'comp_tl_1_version' => 'v1.0',
+            'comp_tl_2_date' => 'Dalej',
+            'comp_tl_2_title' => 'Dostosuj witrynę',
+            'comp_tl_2_desc' => 'Zastąp przykłady własną treścią. Zmień kolory, czcionki i układ za pomocą zmiennych CSS.',
+            'comp_tl_2_version' => 'Krok 2',
+            'comp_tl_3_date' => 'Następnie',
+            'comp_tl_3_title' => 'Opublikuj witrynę',
+            'comp_tl_3_desc' => 'Prześlij pliki na serwer i pokaż witrynę światu. Wystarczy hosting z obsługą PHP.',
+            'comp_tl_3_version' => 'Krok 3',
+            'comp_events_heading' => 'Nadchodzące wydarzenia',
+            'comp_events_empty' => 'Brak nadchodzących wydarzeń. Dodaj je w panelu administracyjnym.',
+            'comp_closing' => '<p>W tych przykładach używamy funkcji nibbly <code>renderFeatureGrid()</code>, <code>renderStats()</code>, <code>renderTestimonials()</code>, <code>renderTeamGrid()</code>, <code>renderFaqAccordion()</code>, <code>renderTimeline()</code> i <code>renderEventList()</code>. Standardową treść strony wyświetla funkcja <code>renderAllSections()</code> wraz z funkcjami poszczególnych bloków.</p>',
+
+            // News
+            'news_title' => 'Aktualności',
+            'news_page_title' => 'Aktualności',
+            'news_intro' => 'Najnowsze wiadomości i ogłoszenia.',
+            'news_back' => '&larr; Wróć do aktualności',
+            'news_post_1_title' => 'Witamy na nowej stronie',
+            'news_post_1_excerpt' => 'System nibbly jest już zainstalowany. Poznaj jego najważniejsze możliwości.',
+            'news_post_1_content' => '<p>Gratulacje, twoja witryna działa! Ten przykładowy wpis pokazuje, jak publikować aktualności.</p><h2>Jak są przechowywane wpisy?</h2><p>Każdy wpis to oddzielny plik JSON w katalogu <code>content/news/</code>. Zawiera tytuł, datę, autora, krótkie wprowadzenie, opcjonalny obraz tytułowy i pełną treść w formacie HTML.</p><h2>Zarządzanie wpisami</h2><p>W panelu administracyjnym możesz tworzyć, edytować i usuwać wpisy. Możesz formatować tekst, przesyłać obrazy i zapisywać szkice przed publikacją.</p><p>W każdej chwili możesz usunąć ten przykład i zastąpić go własną treścią.</p>',
+            'news_post_1_author' => 'nibbly CMS',
+            'news_post_2_title' => 'Pierwsze kroki w edycji treści',
+            'news_post_2_excerpt' => 'Krótki przewodnik po edycji na stronie, panelu administracyjnym i plikach z treścią.',
+            'news_post_2_content' => '<p>W nibbly masz trzy sposoby edycji treści.</p><h2>1. Edycja na stronie</h2><p>Zaloguj się i wybierz <strong>Edytuj stronę</strong> na pasku narzędzi. Kliknij tekst, obraz lub link, aby go zmienić. Zmiany zostaną zapisane w plikach JSON.</p><h2>2. Panel administracyjny</h2><p>W panelu znajdziesz wszystkie strony, wpisy, zdjęcia i ustawienia witryny. Tutaj możesz tworzyć strony, zarządzać multimediami i konfigurować witrynę.</p><h2>3. Edycja plików</h2><p>Pliki JSON można otwierać w dowolnym edytorze tekstu. To przydatne przy wprowadzaniu wielu zmian naraz. Pliki z treścią znajdziesz w katalogach <code>content/pages/</code> i <code>content/news/</code>.</p>',
+            'news_post_2_author' => 'nibbly CMS',
+
+            // Nav labels
+            'nav_home' => 'Strona główna',
+            'nav_about' => 'O nas',
+            'nav_blocks' => 'Typy bloków',
+            'nav_components' => 'Komponenty',
+            'nav_news' => 'Aktualności',
         ],
     ];
 }
@@ -1285,48 +1470,37 @@ function getStarterMediaMeta($root) {
     return $meta;
 }
 
+function getStarterContactSlug(string $lang): string {
+    return match ($lang) {
+        'de', 'pl' => 'kontakt',
+        'es' => 'contacto',
+        default => 'contact',
+    };
+}
+
 /**
  * Starter contact form (content/forms/contact.json) with its texts in the
- * installed languages (English, German, Spanish; other languages fall back to
+ * installed languages (English, German, Spanish and Polish; other languages fall back to
  * English). Texts are {lang: text} maps, see includes/forms.php.
  */
-function getStarterContactForm($languages) {
-    $texts = [
-        'label'       => ['en' => 'Contact form', 'de' => 'Kontaktformular', 'es' => 'Formulario de contacto'],
-        'successText' => ['en' => 'Thank you for your message.', 'de' => 'Vielen Dank für deine Nachricht.', 'es' => 'Gracias por tu mensaje.'],
-        'name'        => ['en' => 'Name', 'de' => 'Name', 'es' => 'Nombre'],
-        'email'       => ['en' => 'Email', 'de' => 'E-Mail', 'es' => 'Correo electrónico'],
-        'phone'       => ['en' => 'Phone', 'de' => 'Telefon', 'es' => 'Teléfono'],
-        'message'     => ['en' => 'Message', 'de' => 'Nachricht', 'es' => 'Mensaje'],
-    ];
-    $pick = function ($map) use ($languages) {
+function getStarterContactForm($languages, $primaryLang = 'en') {
+    require_once __DIR__ . '/../includes/forms.php';
+    $form = nibblyFormDefaultDefinition('contact');
+    $pick = static function ($map) use ($languages) {
         $out = [];
         foreach ($languages as $lang) {
             $out[$lang] = $map[$lang] ?? $map['en'];
         }
         return $out;
     };
-    $field = function ($key, $type, $required, $width) use ($texts, $pick) {
-        return ['key' => $key, 'type' => $type, 'label' => $pick($texts[$key]), 'placeholder' => '', 'help' => '', 'required' => $required, 'width' => $width, 'options' => []];
-    };
-    return [
-        'id' => 'contact',
-        'label' => $pick($texts['label']),
-        'description' => '',
-        'enabled' => true,
-        'submit' => [
-            'store' => true,
-            'email' => true,
-            'subject' => 'Kontaktanfrage: {name}',
-            'successText' => $pick($texts['successText']),
-        ],
-        'fields' => [
-            $field('name', 'text', true, 6),
-            $field('email', 'email', true, 6),
-            $field('phone', 'tel', false, 12),
-            $field('message', 'textarea', true, 12),
-        ],
-    ];
+    $form['label'] = $pick($form['label']);
+    $form['submit']['successText'] = $pick($form['submit']['successText']);
+    $form['submit']['subject'] = $primaryLang === 'pl' ? 'Wiadomość z formularza: {name}' : 'Kontaktanfrage: {name}';
+    foreach ($form['fields'] as $index => $field) {
+        $form['fields'][$index]['label'] = $pick($field['label']);
+        $form['fields'][$index] += ['placeholder' => '', 'help' => '', 'options' => []];
+    }
+    return $form;
 }
 
 /**
@@ -1352,7 +1526,7 @@ function getNavConfig($languages, $primaryLang, $setupLanguages) {
     // Contact page slugs per language
     $contactSlugs = [];
     foreach ($languages as $lang) {
-        $contactSlugs[$lang] = $lang === 'de' ? 'kontakt' : ($lang === 'es' ? 'contacto' : 'contact');
+        $contactSlugs[$lang] = getStarterContactSlug($lang);
     }
 
     // $PAGE_MAPPING
@@ -1426,15 +1600,17 @@ function getStarterEvents($languages) {
         'title' => buildLangMap($languages,
             'Beaver Burrow Breakfast (demo event)',
             'Biberbau-Frühstück (Demo-Event)',
-            'Desayuno de la madriguera (evento de demostración)'
+            'Desayuno de la madriguera (evento de demostración)',
+            'Śniadanie w bobrzej norze (przykładowe wydarzenie)'
         ),
-        'location' => buildLangMap($languages, 'Online (Zoom)', 'Online (Zoom)', 'En línea (Zoom)'),
+        'location' => buildLangMap($languages, 'Online (Zoom)', 'Online (Zoom)', 'En línea (Zoom)', 'Online (Zoom)'),
         'description' => buildLangMap($languages,
             'Placeholder event. Delete or edit it in the admin panel under Events.',
             'Platzhalter-Termin. Lösche oder bearbeite ihn im Admin-Bereich unter Events.',
-            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.'
+            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.',
+            'Przykładowe wydarzenie. Możesz je usunąć lub edytować w sekcji Wydarzenia w panelu administracyjnym.'
         ),
-        'admission' => buildLangMap($languages, 'Free', 'Kostenlos', 'Gratis'),
+        'admission' => buildLangMap($languages, 'Free', 'Kostenlos', 'Gratis', 'Bezpłatny'),
         'image' => '/assets/images/starter/event-beaver.webp',
     ];
 
@@ -1451,15 +1627,17 @@ function getStarterEvents($languages) {
         'title' => buildLangMap($languages,
             'Nibbling Symposium (fictional)',
             'nibbly-Symposium (fiktiv)',
-            'Simposio Nibbling (ficticio)'
+            'Simposio Nibbling (ficticio)',
+            'Sympozjum nibbly (fikcyjne)'
         ),
-        'location' => buildLangMap($languages, 'Imagineland', 'Fantasialand', 'Tierra imaginaria'),
+        'location' => buildLangMap($languages, 'Imagineland', 'Fantasialand', 'Tierra imaginaria', 'Kraina Wyobraźni'),
         'description' => buildLangMap($languages,
             'Placeholder event. Delete or edit it in the admin panel under Events.',
             'Platzhalter-Termin. Lösche oder bearbeite ihn im Admin-Bereich unter Events.',
-            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.'
+            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.',
+            'Przykładowe wydarzenie. Możesz je usunąć lub edytować w sekcji Wydarzenia w panelu administracyjnym.'
         ),
-        'admission' => buildLangMap($languages, 'Ticket required', 'Ticket erforderlich', 'Entrada con ticket'),
+        'admission' => buildLangMap($languages, 'Ticket required', 'Ticket erforderlich', 'Entrada con ticket', 'Wymagany bilet'),
         'image' => '/assets/images/starter/event-symposium.webp',
     ];
 
@@ -1475,15 +1653,17 @@ function getStarterEvents($languages) {
         'title' => buildLangMap($languages,
             'Fictional Framework Festival',
             'Fiktives Framework-Festival',
-            'Festival de Framework Ficticio'
+            'Festival de Framework Ficticio',
+            'Fikcyjny festiwal frameworków'
         ),
-        'location' => buildLangMap($languages, 'Nowhereland', 'Nirgendwoland', 'Tierra de ninguna parte'),
+        'location' => buildLangMap($languages, 'Nowhereland', 'Nirgendwoland', 'Tierra de ninguna parte', 'Nigdzie'),
         'description' => buildLangMap($languages,
             'Placeholder event. Delete or edit it in the admin panel under Events.',
             'Platzhalter-Termin. Lösche oder bearbeite ihn im Admin-Bereich unter Events.',
-            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.'
+            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.',
+            'Przykładowe wydarzenie. Możesz je usunąć lub edytować w sekcji Wydarzenia w panelu administracyjnym.'
         ),
-        'admission' => buildLangMap($languages, 'Free registration', 'Kostenlose Registrierung', 'Registro gratuito'),
+        'admission' => buildLangMap($languages, 'Free registration', 'Kostenlose Registrierung', 'Registro gratuito', 'Bezpłatna rejestracja'),
         'image' => '/assets/images/starter/event-festival.webp',
     ];
 
@@ -1500,15 +1680,17 @@ function getStarterEvents($languages) {
         'title' => buildLangMap($languages,
             'Placeholder Playground (demo)',
             'Platzhalter-Spielplatz (Demo)',
-            'Parque de marcadores (demostración)'
+            'Parque de marcadores (demostración)',
+            'Przykładowy plac zabaw (demo)'
         ),
-        'location' => buildLangMap($languages, 'Demo City', 'Demo-Stadt', 'Ciudad Demo'),
+        'location' => buildLangMap($languages, 'Demo City', 'Demo-Stadt', 'Ciudad Demo', 'Miasto Demo'),
         'description' => buildLangMap($languages,
             'Placeholder event. Delete or edit it in the admin panel under Events.',
             'Platzhalter-Termin. Lösche oder bearbeite ihn im Admin-Bereich unter Events.',
-            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.'
+            'Evento de marcador de posición. Bórralo o edítalo en el panel de administración, en Eventos.',
+            'Przykładowe wydarzenie. Możesz je usunąć lub edytować w sekcji Wydarzenia w panelu administracyjnym.'
         ),
-        'admission' => buildLangMap($languages, 'Ticket required', 'Ticket erforderlich', 'Entrada con ticket'),
+        'admission' => buildLangMap($languages, 'Ticket required', 'Ticket erforderlich', 'Entrada con ticket', 'Wymagany bilet'),
         'image' => '/assets/images/starter/event-playground.webp',
     ];
 
@@ -1569,8 +1751,7 @@ function getStarterPeople($languages, $primaryLang) {
     $profile = function ($name, $photo, array $alt, $order, array $texts, $website = '') use ($languages, $primaryLang, $now) {
         $translations = [];
         foreach (['role', 'organization', 'summary', 'biography', 'quote'] as $field) {
-            [$en, $de, $es] = $texts[$field] ?? ['', '', ''];
-            foreach (buildLangMap($languages, $en, $de, $es) as $lang => $value) {
+            foreach (buildLangMap($languages, ...($texts[$field] ?? [''])) as $lang => $value) {
                 $translations[$lang][$field] = $value;
             }
         }
@@ -1594,34 +1775,36 @@ function getStarterPeople($languages, $primaryLang) {
         ];
     };
     return ['people' => [
-        $profile('Alex Demo', '/assets/images/starter/team-1.webp', ['Origami fox made of paper', 'Origami-Fuchs aus Papier', 'Zorro de origami de papel'], 1, [
-            'role' => ['Development', 'Entwicklung', 'Desarrollo'],
+        $profile('Alex Demo', '/assets/images/starter/team-1.webp', ['Origami fox made of paper', 'Origami-Fuchs aus Papier', 'Zorro de origami de papel', 'Papierowy lis origami'], 1, [
+            'role' => ['Development', 'Entwicklung', 'Desarrollo', 'Programowanie'],
             'organization' => ['Origami Studio', 'Origami Studio', 'Origami Studio'],
-            'summary' => ['Builds things that work.', 'Baut Dinge, die funktionieren.', 'Construye cosas que funcionan.'],
-            'biography' => ['<p>Prefers flat files over databases.</p>', '<p>Bevorzugt Flat Files gegenüber Datenbanken.</p>', '<p>Prefiere archivos planos a bases de datos.</p>'],
-            'quote' => ['Simple is hard enough.', 'Einfach ist schwer genug.', 'Lo simple ya es bastante difícil.'],
+            'summary' => ['Builds things that work.', 'Baut Dinge, die funktionieren.', 'Construye cosas que funcionan.', 'Tworzy rozwiązania, które działają.'],
+            'biography' => ['<p>Prefers flat files over databases.</p>', '<p>Bevorzugt Flat Files gegenüber Datenbanken.</p>', '<p>Prefiere archivos planos a bases de datos.</p>', '<p>Woli proste pliki od baz danych.</p>'],
+            'quote' => ['Simple is hard enough.', 'Einfach ist schwer genug.', 'Lo simple ya es bastante difícil.', 'Prostota sama w sobie jest trudna.'],
         ]),
-        $profile('Jordan Beispiel', '/assets/images/starter/team-2.webp', ['Origami owl made of paper', 'Origami-Eule aus Papier', 'Búho de origami de papel'], 2, [
-            'role' => ['Design', 'Design', 'Diseño'],
+        $profile('Jordan Beispiel', '/assets/images/starter/team-2.webp', ['Origami owl made of paper', 'Origami-Eule aus Papier', 'Búho de origami de papel', 'Papierowa sowa origami'], 2, [
+            'role' => ['Design', 'Design', 'Diseño', 'Projektowanie'],
             'organization' => ['Origami Studio', 'Origami Studio', 'Origami Studio'],
-            'summary' => ['Makes pixels behave.', 'Bringt Pixel in Ordnung.', 'Pone orden en los píxeles.'],
-            'biography' => ['<p>Believes good UI is invisible.</p>', '<p>Glaubt, dass gutes UI unsichtbar ist.</p>', '<p>Cree que la buena interfaz es invisible.</p>'],
+            'summary' => ['Makes pixels behave.', 'Bringt Pixel in Ordnung.', 'Pone orden en los píxeles.', 'Porządkuje piksele.'],
+            'biography' => ['<p>Believes good UI is invisible.</p>', '<p>Glaubt, dass gutes UI unsichtbar ist.</p>', '<p>Cree que la buena interfaz es invisible.</p>', '<p>Uważa, że dobry interfejs jest niewidoczny.</p>'],
         ]),
-        $profile('Sam Platzhalter', '/assets/images/starter/team-3.webp', ['Origami rabbit made of paper', 'Origami-Hase aus Papier', 'Conejo de origami de papel'], 3, [
-            'role' => ['Documentation', 'Dokumentation', 'Documentación'],
-            'summary' => ['Writes docs people read.', 'Schreibt Doku, die man liest.', 'Escribe documentación que se lee.'],
-            'biography' => ['<p>A rare skill.</p>', '<p>Eine seltene Gabe.</p>', '<p>Un don poco común.</p>'],
+        $profile('Sam Platzhalter', '/assets/images/starter/team-3.webp', ['Origami rabbit made of paper', 'Origami-Hase aus Papier', 'Conejo de origami de papel', 'Papierowy królik origami'], 3, [
+            'role' => ['Documentation', 'Dokumentation', 'Documentación', 'Dokumentacja'],
+            'summary' => ['Writes docs people read.', 'Schreibt Doku, die man liest.', 'Escribe documentación que se lee.', 'Pisze dokumentację, którą ludzie czytają.'],
+            'biography' => ['<p>A rare skill.</p>', '<p>Eine seltene Gabe.</p>', '<p>Un don poco común.</p>', '<p>To rzadki talent.</p>'],
         ], 'https://example.org'),
     ]];
 }
 
-function buildLangMap($languages, $en, $de = '', $es = '') {
+function buildLangMap($languages, $en, $de = '', $es = '', $pl = '') {
     $map = [];
     foreach ($languages as $lang) {
         if ($lang === 'de' && $de) {
             $map[$lang] = $de;
         } elseif ($lang === 'es' && $es) {
             $map[$lang] = $es;
+        } elseif ($lang === 'pl' && $pl) {
+            $map[$lang] = $pl;
         } else {
             $map[$lang] = $en;
         }

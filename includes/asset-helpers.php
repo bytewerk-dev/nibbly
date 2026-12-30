@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/routing-helper.php';
+
 /**
  * Asset Loader Helpers
  *
@@ -76,7 +78,7 @@ function nibblyIconOrImg(string $path, string $alt = '', array $opts = [], strin
         }
     }
 
-    $imgAttrs = ' src="' . htmlspecialchars($path) . '" alt="' . htmlspecialchars($alt) . '"';
+    $imgAttrs = ' src="' . htmlspecialchars(nibblyAssetUrl($path)) . '" alt="' . htmlspecialchars($alt) . '"';
     if ($width)     $imgAttrs .= ' width="' . (int)$width . '"';
     if ($height)    $imgAttrs .= ' height="' . (int)$height . '"';
     if ($class !== '') $imgAttrs .= ' class="' . htmlspecialchars($class) . '"';

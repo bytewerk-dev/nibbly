@@ -134,20 +134,20 @@ function nibblyFormDefaultDefinition(string $id = 'contact'): array
     $id = nibblyFormIdClean($id);
     return [
         'id' => $id,
-        'label' => $id === 'contact' ? ['en' => 'Contact form', 'de' => 'Kontaktformular', 'es' => 'Formulario de contacto'] : ucfirst(str_replace('-', ' ', $id)),
+        'label' => $id === 'contact' ? ['en' => 'Contact form', 'de' => 'Kontaktformular', 'es' => 'Formulario de contacto', 'pl' => 'Formularz kontaktowy'] : ucfirst(str_replace('-', ' ', $id)),
         'description' => '',
         'enabled' => true,
         'submit' => [
             'store' => true,
             'email' => true,
             'subject' => '{form}: {name}',
-            'successText' => ['en' => 'Thank you for your message.', 'de' => 'Vielen Dank für deine Nachricht.', 'es' => 'Gracias por tu mensaje.'],
+            'successText' => ['en' => 'Thank you for your message.', 'de' => 'Vielen Dank für deine Nachricht.', 'es' => 'Gracias por tu mensaje.', 'pl' => 'Dziękujemy za wiadomość.'],
         ],
         'fields' => [
-            ['key' => 'name', 'type' => 'text', 'label' => ['en' => 'Name', 'de' => 'Name', 'es' => 'Nombre'], 'required' => true, 'width' => 6],
-            ['key' => 'email', 'type' => 'email', 'label' => ['en' => 'Email', 'de' => 'E-Mail', 'es' => 'Correo electrónico'], 'required' => true, 'width' => 6],
-            ['key' => 'phone', 'type' => 'tel', 'label' => ['en' => 'Phone', 'de' => 'Telefon', 'es' => 'Teléfono'], 'required' => false, 'width' => 12],
-            ['key' => 'message', 'type' => 'textarea', 'label' => ['en' => 'Message', 'de' => 'Nachricht', 'es' => 'Mensaje'], 'required' => true, 'width' => 12],
+            ['key' => 'name', 'type' => 'text', 'label' => ['en' => 'Name', 'de' => 'Name', 'es' => 'Nombre', 'pl' => 'Imię i nazwisko'], 'required' => true, 'width' => 6],
+            ['key' => 'email', 'type' => 'email', 'label' => ['en' => 'Email', 'de' => 'E-Mail', 'es' => 'Correo electrónico', 'pl' => 'Adres e-mail'], 'required' => true, 'width' => 6],
+            ['key' => 'phone', 'type' => 'tel', 'label' => ['en' => 'Phone', 'de' => 'Telefon', 'es' => 'Teléfono', 'pl' => 'Telefon'], 'required' => false, 'width' => 12],
+            ['key' => 'message', 'type' => 'textarea', 'label' => ['en' => 'Message', 'de' => 'Nachricht', 'es' => 'Mensaje', 'pl' => 'Wiadomość'], 'required' => true, 'width' => 12],
         ],
     ];
 }

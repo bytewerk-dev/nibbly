@@ -8,7 +8,21 @@
  *   php -d upload_max_filesize=256M -d post_max_size=272M -S localhost:3000 router.php
  */
 
-$uri = rawurldecode((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH));
+require_once __DIR__ . '/includes/routing-helper.php';
+$prefix = nibblyRoutingPrefix();
+if ($prefix !== '') {
+    $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    if ($requestPath === $prefix) {
+        $query = (string)($_SERVER['QUERY_STRING'] ?? '');
+        header('Location: ' . $prefix . '/' . ($query === '' ? '' : '?' . $query), true, 308);
+        return true;
+    }
+    if (!is_string($requestPath) || !str_starts_with($requestPath, $prefix . '/')) {
+        http_response_code(404);
+        return true;
+    }
+}
+$uri = '/' . ltrim(rawurldecode(nibblyRoutingPath()), '/');
 if (preg_match('/[\x00-\x1f\x7f\\\\]/', $uri) || preg_match('#(^|/)\.\.?(/|$)#', $uri)) {
     http_response_code(403);
     return true;
@@ -117,7 +131,6 @@ if (preg_match('#^/assets/.+\.(php[0-9]?|phtml|phtm|pht|phar|phps|cgi|pl|py|shtm
 }
 
 // Run the same route-specific normalization as Apache before directory lookup.
-require_once $root . '/includes/routing-helper.php';
 nibblyRoutingCanonicalize($root);
 
 // Serve existing files directly (CSS, JS, images, etc.)
@@ -157,7 +170,7 @@ if (is_dir($filePath)) {
     $index = rtrim($filePath, '/') . '/index.php';
     if (is_file($index)) {
         $_SERVER['SCRIPT_FILENAME'] = $index;
-        $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = rtrim($uri, '/') . '/index.php';
+        $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $prefix . rtrim($uri, '/') . '/index.php';
         require_once $root . '/includes/analytics-helper.php';
         nibblyAnalyticsScheduleTrack(null, null, basename(rtrim($uri, '/')) ?: 'home');
         include $index;

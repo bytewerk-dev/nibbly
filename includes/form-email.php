@@ -14,8 +14,8 @@ function nibblyFormsEmailRows(array $form, array $values): array
         $value = nibblyFormsEmailValue($values[$field['key']] ?? '');
         if ($type === 'checkbox') {
             $value = $value === '1'
-                ? nibblyFormText(['en' => 'Yes', 'de' => 'Ja', 'es' => 'Sí'])
-                : nibblyFormText(['en' => 'No', 'de' => 'Nein', 'es' => 'No']);
+                ? nibblyFormText(['en' => 'Yes', 'de' => 'Ja', 'es' => 'Sí', 'pl' => 'Tak'])
+                : nibblyFormText(['en' => 'No', 'de' => 'Nein', 'es' => 'No', 'pl' => 'Nie']);
         } elseif ($value === '') {
             continue;
         }

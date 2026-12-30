@@ -52,7 +52,7 @@ if ($editable) {
     $img = nibblyAiLabelAttach(nibblyImageTag((string)$src, (string)$rawAlt), (string)$src, true);
     $isImageFile = (bool)preg_match('/\.(jpe?g|png|gif|webp|avif|svg)$/i', (string)(parse_url((string)$src, PHP_URL_PATH) ?: ''));
     if (!empty($section['lightbox']) && $isImageFile) {
-        $html .= '    <a href="' . htmlspecialchars($src) . '" data-lightbox="image">' . $img . '</a>' . "\n";
+        $html .= '    <a href="' . htmlspecialchars(nibblyAssetUrl((string)$src)) . '" data-lightbox="image">' . $img . '</a>' . "\n";
     } else {
         $html .= '    ' . $img . "\n";
     }

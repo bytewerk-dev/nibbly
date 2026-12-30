@@ -293,7 +293,7 @@ nibblyStartEmailObfuscation();
             $_showFavicon = !$_headerLogo && $_logoDisplay !== 'text';
             $_showText    = $_siteName && !$_headerLogo && $_logoDisplay !== 'favicon';
             ?>
-            <a href="<?php echo $basePath; ?>." class="site-logo site-logo--size-<?php echo htmlspecialchars($_logoSize); ?>" aria-label="Home">
+            <a href="<?php echo $basePath; ?>." class="site-logo site-logo--size-<?php echo htmlspecialchars($_logoSize); ?>" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_home', $currentLang)); ?>">
                 <?php
                 if ($_headerLogo):
                     $_headerLogoDarkSrc = $_headerLogoDark ?: $_headerLogo;
@@ -312,7 +312,7 @@ nibblyStartEmailObfuscation();
             </a>
 
             <!-- Desktop Navigation -->
-            <nav class="nav-main" aria-label="Primary navigation">
+            <nav class="nav-main" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_primary', $currentLang)); ?>">
                 <ul class="nav-list">
                     <?php foreach ($navItems as $item):
                         $hasChildren = !empty($item['children']);
@@ -351,7 +351,7 @@ nibblyStartEmailObfuscation();
 
                 <!-- Language Selector -->
                 <?php if (count($SITE_LANGUAGES) > 1): ?>
-                <div class="nav-lang" aria-label="Language selection">
+                <div class="nav-lang" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_language', $currentLang)); ?>">
                     <?php $langCodes = array_keys($SITE_LANGUAGES); ?>
                     <?php foreach ($langCodes as $i => $code): ?>
                         <?php if ($i > 0): ?><span class="lang-separator">|</span><?php endif; ?>
@@ -366,14 +366,14 @@ nibblyStartEmailObfuscation();
                 <?php endif; ?>
 
                 <!-- Theme Toggle -->
-                <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme" title="Toggle theme">
+                <button class="theme-toggle" id="themeToggle" aria-label="<?php echo htmlspecialchars(nibblyPublicString('theme_toggle', $currentLang)); ?>" title="<?php echo htmlspecialchars(nibblyPublicString('theme_toggle', $currentLang)); ?>">
                     <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
                     <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
                 </button>
             </nav>
 
             <!-- Hamburger Menu Button -->
-            <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNavOverlay">
+            <button class="hamburger" id="hamburger" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_open', $currentLang)); ?>" aria-expanded="false" aria-controls="mobileNavOverlay">
                 <span></span>
                 <span></span>
                 <span></span>
@@ -383,7 +383,7 @@ nibblyStartEmailObfuscation();
 
     <!-- Mobile Navigation Overlay -->
     <div class="mobile-nav-overlay" id="mobileNavOverlay" aria-hidden="true">
-        <nav class="mobile-nav" aria-label="Mobile navigation">
+        <nav class="mobile-nav" aria-label="<?php echo htmlspecialchars(nibblyPublicString('nav_mobile', $currentLang)); ?>">
             <ul class="mobile-nav-list">
                 <?php foreach ($navItems as $item):
                     $hasChildren = !empty($item['children']);
@@ -434,10 +434,10 @@ nibblyStartEmailObfuscation();
             <?php endif; ?>
 
             <div class="mobile-theme-toggle">
-                <button class="theme-toggle-mobile" data-theme-choice="light" aria-label="Light theme">
+                <button class="theme-toggle-mobile" data-theme-choice="light" aria-label="<?php echo htmlspecialchars(nibblyPublicString('theme_light', $currentLang)); ?>">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
                 </button>
-                <button class="theme-toggle-mobile" data-theme-choice="dark" aria-label="Dark theme">
+                <button class="theme-toggle-mobile" data-theme-choice="dark" aria-label="<?php echo htmlspecialchars(nibblyPublicString('theme_dark', $currentLang)); ?>">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
                 </button>
             </div>

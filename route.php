@@ -23,7 +23,7 @@ nibblyRoutingCanonicalize(__DIR__);
 // Load config
 $configPath = __DIR__ . '/admin/config.php';
 if (!file_exists($configPath)) {
-    header('Location: /admin/setup.php');
+    header('Location: ' . nibblyRoutingPrefix() . '/admin/setup.php');
     exit;
 }
 require_once $configPath;
@@ -50,7 +50,7 @@ applyRedirects($_SERVER['REQUEST_URI'] ?? '/');
 $primaryLang = defined('SITE_LANG_DEFAULT') ? SITE_LANG_DEFAULT : 'en';
 
 // Parse the clean URI
-$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$uri = nibblyRoutingPath();
 $cleanUri = trim($uri, '/');
 
 if ($cleanUri === 'sitemap.xml') {
@@ -118,7 +118,7 @@ $newsRoute = nibblyNewsRoute($cleanUri, (string)$uri);
 if ($newsRoute !== null) {
     if (isset($newsRoute['redirect'])) {
         $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-        header('Location: ' . $newsRoute['redirect'] . ($query !== '' ? '?' . $query : ''), true, 301);
+        header('Location: ' . nibblyRoutingPrefix() . $newsRoute['redirect'] . ($query !== '' ? '?' . $query : ''), true, 301);
         exit;
     }
     $currentLang = $newsRoute['lang'];
@@ -148,7 +148,7 @@ if ($newsArchive !== null) {
     if (!$archiveHasPage) {
         if (str_ends_with((string)$uri, '/') && $cleanUri !== '') {
             $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-            header('Location: /' . $cleanUri . ($query !== '' ? '?' . $query : ''), true, 301);
+            header('Location: ' . nibblyRoutingPrefix() . '/' . $cleanUri . ($query !== '' ? '?' . $query : ''), true, 301);
             exit;
         }
         $currentLang = $archiveLang;
@@ -173,7 +173,7 @@ if ($searchRoute !== null) {
     if (!$searchHasPage) {
         if (str_ends_with((string)$uri, '/')) {
             $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-            header('Location: /' . $cleanUri . ($query !== '' ? '?' . $query : ''), true, 301);
+            header('Location: ' . nibblyRoutingPrefix() . '/' . $cleanUri . ($query !== '' ? '?' . $query : ''), true, 301);
             exit;
         }
         $currentLang = $searchLang;

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/routing-helper.php';
+
 /**
  * Responsive sizes for library images, and the <img> markup that uses them.
  *
@@ -366,9 +368,10 @@ function nibblyImageSizeSrc(string $src, string $relative, int $width): string {
  * A public <img> tag: width/height from the file, lazy loading, and srcset/sizes when sizes
  * exist. Options: class, lazy (default true; false adds fetchpriority="high" for the hero
  * image), sizes (the sizes attribute, default 100vw), srcset (false leaves it out), attrs
- * (raw extra attributes). The src is emitted as given, so the caller keeps control of paths.
+ * (raw extra attributes). Site assets resolve under the current installation.
  */
 function nibblyImageTag(string $src, string $alt = '', array $options = []): string {
+    $src = nibblyAssetUrl($src);
     $class = (string)($options['class'] ?? '');
     $lazy = array_key_exists('lazy', $options) ? (bool)$options['lazy'] : true;
     $attrs = ' src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '"';
