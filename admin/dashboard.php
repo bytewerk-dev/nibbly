@@ -158,7 +158,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
     $_dashFavicon = !empty($siteSettings['favicon']) ? $siteSettings['favicon'] : $_defaultFavicon;
     $_dashFaviconType = pathinfo($_dashFavicon, PATHINFO_EXTENSION) === 'svg' ? 'image/svg+xml' : 'image/png';
     ?>
-    <link rel="icon" href="<?php echo htmlspecialchars($_dashFavicon); ?>" type="<?php echo $_dashFaviconType; ?>">
+    <link rel="icon" href="<?php echo htmlspecialchars(nibblyAssetUrl($_dashFavicon)); ?>" type="<?php echo $_dashFaviconType; ?>">
     <meta name="csrf-token" content="<?php echo htmlspecialchars($csrfToken); ?>">
     <link rel="stylesheet" href="fonts.css?v=<?php echo @filemtime(__DIR__ . '/fonts.css') ?: time(); ?>">
     <link rel="stylesheet" href="style.css?v=<?php echo @filemtime(__DIR__ . '/style.css') ?: time(); ?>">
@@ -327,7 +327,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
             </button>
                 <button class="sidebar-nav-item" data-tab="system" onclick="switchTab('system')"><?php echo nbIcon('alert'); ?><span><?php echo t('system.title'); ?></span><span class="mail-badge mail-badge--hidden system-badge" id="systemBadge"></span></button>
             <?php endif; ?>
-            <a href="?logout=1&csrf_token=<?php echo htmlspecialchars(urlencode($csrfToken), ENT_QUOTES, 'UTF-8'); ?>" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
+            <a href="dashboard.php?logout=1&amp;csrf_token=<?php echo htmlspecialchars(urlencode($csrfToken), ENT_QUOTES, 'UTF-8'); ?>" class="sidebar-nav-item sidebar-nav-link sidebar-logout">
                 <?php echo nbIcon('logout'); ?>
                 <span><?php echo t('nav.logout'); ?></span>
             </a>
@@ -1492,7 +1492,7 @@ $_themeFontSize = in_array($siteSettings['theme']['fontSize'] ?? '', ['small', '
                                         <small class="form-hint branding-favicon-hint"><?php echo t('settings.favicon_hint'); ?></small>
                                         <div class="logo-preview-group">
                                             <div class="logo-preview" id="faviconPreview">
-                                                <img src="<?php echo htmlspecialchars($_dashFavicon); ?>" alt="<?php echo t('settings.favicon'); ?>" id="faviconPreviewImg">
+                                                <img src="<?php echo htmlspecialchars(nibblyAssetUrl($_dashFavicon)); ?>" alt="<?php echo t('settings.favicon'); ?>" id="faviconPreviewImg">
                                             </div>
                                             <div class="logo-controls">
                                                 <div class="logo-path-input">

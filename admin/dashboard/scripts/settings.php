@@ -390,10 +390,14 @@
         }
     }
 
+    function brandingPreviewUrl(path) {
+        return path.startsWith('/assets/') ? '..' + path : path;
+    }
+
     function updateLogoPreview(path) {
         var img = document.getElementById('logoPreviewImg');
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');
@@ -405,7 +409,7 @@
     function updateFaviconPreview(path) {
         var img = document.getElementById('faviconPreviewImg');
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');
@@ -417,7 +421,7 @@
         var img = document.getElementById('faviconPngPreviewImg');
         if (!img) return;
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');
@@ -429,7 +433,7 @@
         var img = document.getElementById('adminLogoPreviewImg');
         if (!img) return;
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');
@@ -441,7 +445,7 @@
         var img = document.getElementById('logoDarkPreviewImg');
         if (!img) return;
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');
@@ -453,7 +457,7 @@
         var img = document.getElementById('defaultOgPreviewImg');
         if (!img) return;
         if (path) {
-            img.src = path;
+            img.src = brandingPreviewUrl(path);
             img.style.display = 'block';
         } else {
             img.removeAttribute('src');

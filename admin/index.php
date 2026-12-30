@@ -403,7 +403,7 @@ if ($loginImageLayout === 'background') {
 } elseif ($loginImageLayout === 'right') {
     $loginBodyClass .= ' login-page--split login-page--image-right';
 }
-$loginCssImage = nibblyLoginCssUrl($loginImage);
+$loginCssImage = nibblyLoginCssUrl(nibblyAssetUrl($loginImage));
 $loginOverlayColor = trim((string)($loginSettings['overlayColor'] ?? ''));
 $loginOverlayOpacity = (int)($loginSettings['overlayOpacity'] ?? 86);
 $loginOverlayRgba = nibblyLoginRgbaFromHex($loginOverlayColor, $loginOverlayOpacity);
@@ -438,7 +438,7 @@ $loginBoxStyleAttr = $loginBoxVariables
     $_loginFavicon = $siteSettings['favicon'] ?? $brandLogo;
     $_loginFaviconType = pathinfo($_loginFavicon, PATHINFO_EXTENSION) === 'svg' ? 'image/svg+xml' : 'image/png';
     ?>
-    <link rel="icon" href="<?php echo htmlspecialchars($_loginFavicon); ?>" type="<?php echo $_loginFaviconType; ?>">
+    <link rel="icon" href="<?php echo htmlspecialchars(nibblyAssetUrl($_loginFavicon)); ?>" type="<?php echo $_loginFaviconType; ?>">
     <link rel="stylesheet" href="fonts.css">
     <link rel="stylesheet" href="style.css">
     <?php if ($adminTheme === 'system'): ?>

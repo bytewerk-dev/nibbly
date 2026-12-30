@@ -9,6 +9,13 @@ Git milestones and the gaps in publication records.
 
 ## [Unreleased]
 
+## [2.19.1] – 2026-12-30
+
+### Fixed
+
+- Polish now covers the starter pages, contact forms, navigation, footer, news and event dates, visitor messages and element template controls. Thanks to Leszek for contributing translations and reporting the subdirectory issues.
+- When Nibbly runs in a subdirectory, the dashboard link in the visual editor and the logout link keep the installation path. Both dashboard aliases retain the query string. Preview images, editor API requests and login links now resolve inside the installation.
+
 ## [2.19.0] – 2026-12-29
 
 ### Added

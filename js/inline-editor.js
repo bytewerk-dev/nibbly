@@ -14,6 +14,9 @@
 (function() {
     'use strict';
 
+    const adminBaseUrl = window.NB_ADMIN_BASE_URL || '/admin/';
+    const dashboardUrl = adminBaseUrl + 'dashboard.php';
+
     // Intercept fetch — redirect to login on session expiry (guard against double-wrap)
     if (!window._nibblyFetchWrapped) {
         const _origFetch = window.fetch;
@@ -24,7 +27,7 @@
                     const clone = response.clone();
                     const data = await clone.json();
                     if (data.session_expired) {
-                        window.location.href = '/admin/index.php?timeout=' + Math.floor(Date.now() / 1000);
+                        window.location.href = adminBaseUrl + 'index.php?timeout=' + Math.floor(Date.now() / 1000);
                         return response;
                     }
                 } catch(e) {}
@@ -170,7 +173,7 @@
     // ============================================================
 
     const EditorConfig = {
-        apiUrl: '/admin/api.php',
+        apiUrl: window.NB_ADMIN_API_URL || adminBaseUrl + 'api.php',
         csrfToken: null,
         currentPage: null,
         currentSection: null,
@@ -1058,7 +1061,7 @@
             showBranding = inlineBranding.showBranding !== false;
         } else try {
             // Site footers without NB_ADMIN_BRANDING
-            const settingsResp = await fetch('/admin/api.php?action=load-settings');
+            const settingsResp = await fetch(EditorConfig.apiUrl + '?action=load-settings');
             const settingsResult = await settingsResp.json();
             if (settingsResult.success && settingsResult.data) {
                 const d = settingsResult.data;
@@ -1087,10 +1090,9 @@
         const seoDetail = seoIssues.map(issue => `<li>${escHtml(issue)}</li>`).join('');
         const seoA11yLabel = [seoHealth.label || 'SEO', `${Number(seoHealth.score || 0)}/100`].concat(seoIssues).join('. ');
         const contentEditorHref = EditorConfig.isNewsPost
-            ? '/admin/dashboard.php?tab=news&post=' + encodeURIComponent(EditorConfig.newsPostId || '')
-            : '/admin/dashboard.php#page/' + encodeURIComponent(EditorConfig.currentPage || '');
-        const adminBaseUrl = window.NB_ADMIN_BASE_URL || '/admin/';
-        const logoutUrl = new URL(adminBaseUrl, window.location.origin);
+            ? dashboardUrl + '?tab=news&post=' + encodeURIComponent(EditorConfig.newsPostId || '')
+            : dashboardUrl + '#page/' + encodeURIComponent(EditorConfig.currentPage || '');
+        const logoutUrl = new URL(adminBaseUrl, window.location.href);
         logoutUrl.searchParams.set('logout', '1');
         logoutUrl.searchParams.set('redirect', window.location.pathname + window.location.search + window.location.hash);
         if (EditorConfig.csrfToken) logoutUrl.searchParams.set('csrf_token', EditorConfig.csrfToken);
@@ -1098,7 +1100,7 @@
         const handbookHtml = window.NB_HANDBOOK_ENABLED === false ? '' : `
             <a href="${escHtml(adminBaseUrl)}handbook" class="admin-bar-link admin-bar-link--handbook" aria-label="${escHtml(t('handbook.link'))}" target="_blank" rel="noopener" title="${escHtml(t('handbook.link_title'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg> <span class="admin-bar-link-label">${escHtml(t('handbook.link'))}</span></a>`;
         const seoHtml = `
-            <a class="admin-bar-seo admin-bar-seo--${escHtml(seoHealth.status || 'yellow')}" href="${contentEditorHref}" aria-label="${escHtml(seoA11yLabel)}">
+            <a class="admin-bar-seo admin-bar-seo--${escHtml(seoHealth.status || 'yellow')}" href="${escHtml(contentEditorHref)}" aria-label="${escHtml(seoA11yLabel)}">
                 <span class="admin-bar-seo-dot" aria-hidden="true"></span>
                 <span class="admin-bar-seo-label">${escHtml(seoHealth.label || 'SEO')}</span>
                 <span class="admin-bar-seo-short" aria-hidden="true">${escHtml(t('page_tools.seo'))}</span>
@@ -1113,7 +1115,7 @@
             <div class="admin-bar-inner">
                 <div class="admin-bar-left">
                     ${logoHtml}
-                    <a href="/admin/dashboard" class="admin-bar-link" aria-label="${escHtml(t('dashboard'))}" title="${escHtml(t('dashboard'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></g></svg> <span class="admin-bar-link-label">${escHtml(t('dashboard'))}</span></a>
+                    <a href="${escHtml(dashboardUrl)}" class="admin-bar-link" aria-label="${escHtml(t('dashboard'))}" title="${escHtml(t('dashboard'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></g></svg> <span class="admin-bar-link-label">${escHtml(t('dashboard'))}</span></a>
                     ${handbookHtml}
                 </div>
                 <div class="admin-bar-center">
@@ -1145,7 +1147,7 @@
                         <button type="button" class="admin-bar-btn admin-bar-btn-edit" id="admin-btn-edit">
                             ${t('visual_editor')}
                         </button>
-                        <a href="${contentEditorHref}" class="admin-bar-btn admin-bar-btn-content-editor" id="admin-btn-content-editor">
+                        <a href="${escHtml(contentEditorHref)}" class="admin-bar-btn admin-bar-btn-content-editor" id="admin-btn-content-editor">
                             ${t('content_editor')}
                         </a>
                     </div>

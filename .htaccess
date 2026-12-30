@@ -40,10 +40,10 @@ RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L,NC]
 
 # Route news detail URLs before Apache can resolve language-local
 # listing templates such as de/news.php or es/news.php.
-RewriteRule ^([a-z]{2}/)?news/[a-z0-9-]+/?$ /route.php [END,QSA]
+RewriteRule ^([a-z]{2}/)?news/[a-z0-9-]+/?$ route.php [END,QSA]
 # Date-based post URLs (settings news.urlPattern = /{yyyy}/{mm}/{dd}/{slug}) win over
 # physical folders such as /2026/ or uploads mirrored under the same years.
-RewriteRule ^([a-z]{2}/)?[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-z0-9-]+/?$ /route.php [END,QSA]
+RewriteRule ^([a-z]{2}/)?[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-z0-9-]+/?$ route.php [END,QSA]
 
 # ============================================
 # Upload limits (optional)
@@ -62,24 +62,26 @@ RewriteRule ^([a-z]{2}/)?[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-z0-9-]+/?$ /route.php [EN
 # Static files & directories
 # ============================================
 
-# Route-specific canonical URLs; mirror includes/routing-helper.php.
-# /login is a compatibility entry point, never a second asset base directory.
-RewriteRule ^login/?$ /admin/ [R=308,L]
+# Mirror includes/routing-helper.php. Keep the installation prefix from the
+# URL in redirects. Relative redirect targets can expose a filesystem path.
+RewriteCond %{REQUEST_URI} ^(.*)/login/?$
+RewriteRule ^login/?$ %1/admin/ [R=308,L]
 
-# PHP endpoints win over same-named directories (e.g. dashboard.php alongside
-# dashboard/scripts/). A new implementation directory must not break its URL.
-RewriteCond %{DOCUMENT_ROOT}/$1.php -f
-RewriteCond %{DOCUMENT_ROOT}/$1 -d
-RewriteRule ^(.+?)/?$ /$1.php [R=308,L]
+# PHP endpoints win over same-named directories (e.g. admin/dashboard).
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^.*[^/]$ %{REQUEST_URI}.php [R=308,L]
 
 # Slash variants of existing PHP scripts use an explicit file URL.
-RewriteCond %{DOCUMENT_ROOT}/$1.php -f
-RewriteRule ^(.+)/$ /$1.php [R=308,L]
+RewriteCond %{REQUEST_FILENAME} ^(.+?)/?$
+RewriteCond %1.php -f
+RewriteCond %{REQUEST_URI} ^(.+)/$
+RewriteRule ^.+/$ %1.php [R=308,L]
 
 # Directory entry points need a slash for relative assets. 308 preserves POSTs.
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteCond %{REQUEST_FILENAME}/index.php -f
-RewriteRule ^(.*[^/])$ /$1/ [R=308,L]
+RewriteRule ^.*[^/]$ %{REQUEST_URI}/ [R=308,L]
 
 # Serve existing files directly (CSS, JS, images, fonts, etc.)
 RewriteCond %{REQUEST_FILENAME} -f
@@ -92,17 +94,16 @@ RewriteRule ^ - [L]
 
 # Clean URLs: if slug.php exists as a file, serve it directly
 RewriteCond %{REQUEST_FILENAME}.php -f
-RewriteRule ^(.+)$ /$1.php [END]
+RewriteRule ^(.+)$ $1.php [END]
 
 # ============================================
 # Front Controller
 # ============================================
 
 # Everything else goes to route.php (language routing, news, JSON pages).
-# Use an absolute target and END so requests below real language
-# directories (/de/..., /es/...) cannot enter another per-directory
-# rewrite round.
-RewriteRule ^ /route.php [END,QSA]
+# Keep targets relative to this installation. END prevents a second rewrite
+# round below real language directories (/de/..., /es/...).
+RewriteRule ^ route.php [END,QSA]
 
 # ============================================
 # Error Pages

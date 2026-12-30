@@ -3,6 +3,22 @@
 Read every section between the installed version and the target version, oldest
 first. Installations before 2.0.0 start with [Upgrading to 2.0.0](#upgrading-to-200).
 
+## Upgrading from 2.19.0 to 2.19.1
+
+Update the core together and merge the new root `.htaccess` rules with any
+site-specific redirects and access restrictions. Keep the existing configuration,
+content and media. No data migration is required.
+
+For customized templates, merge the translated navigation labels in
+`includes/header.php` and `includes/footer.php`. The footer should build
+`NB_ADMIN_BASE_URL` from `$basePath . 'admin/'` and resolve the login URL
+against `window.location.href`. Follow the [routing checks](ROUTING.md#required-verification)
+under the actual installation path, including preview, dashboard return and logout.
+
+New installations with Polish selected get Polish starter content. Existing
+sites keep their own pages, menus and forms. Review their Polish text in the
+dashboard and preserve any custom translations.
+
 ## Upgrading to 2.19.0
 
 Check **System status** on the target site before uploading a backup ZIP.

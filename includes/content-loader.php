@@ -649,7 +649,7 @@ function editableImage($page, $fieldKey, $defaultSrc = '', $defaultAlt = '', $cl
 
     if (isAdminLoggedIn()) {
         $hiddenAttr = $hidden ? ' data-hidden="true"' : '';
-        return '<img src="' . htmlspecialchars($src) . '" alt="' . htmlspecialchars($alt) . '"' . $classAttr
+        return '<img src="' . htmlspecialchars(nibblyAssetUrl((string)$src)) . '" alt="' . htmlspecialchars($alt) . '"' . $classAttr
             . ' data-editable-image data-page="' . htmlspecialchars($page) . '" data-field="' . htmlspecialchars($fieldKey) . '"' . $hiddenAttr . '>'
             . nibblyAiLabelHtml((string)$src);
     }
@@ -687,7 +687,7 @@ function editableImageSplit($page, $srcFieldKey, $altFieldKey, $defaultSrc = '',
 
     if (isAdminLoggedIn()) {
         $hiddenAttr = $hidden ? ' data-hidden="true"' : '';
-        return '<img src="' . htmlspecialchars($src) . '" alt="' . htmlspecialchars($alt) . '"' . $classAttr
+        return '<img src="' . htmlspecialchars(nibblyAssetUrl((string)$src)) . '" alt="' . htmlspecialchars($alt) . '"' . $classAttr
             . ' data-editable-image data-image-format="split"'
             . ' data-page="' . htmlspecialchars($page) . '"'
             . ' data-field="' . htmlspecialchars($srcFieldKey) . '"'
@@ -2158,7 +2158,7 @@ function renderNewsList($limit = 0, $lang = 'en', array $options = []) {
         $date = $post['date'] ?? '';
         $author = htmlspecialchars($post['author'] ?? '');
         $image = htmlspecialchars($post['image'] ?? '');
-        $postUrl = htmlspecialchars(nibblyNewsUrl($post, $lang));
+        $postUrl = htmlspecialchars(nibblyRoutingPrefix() . nibblyNewsUrl($post, $lang));
 
         // Format date
         try {
@@ -2177,7 +2177,7 @@ function renderNewsList($limit = 0, $lang = 'en', array $options = []) {
             $html .= '</div>';
         } elseif ($_isAdmin) {
             $html .= '<div class="news-card__image">';
-            $html .= '<img src="/assets/images/placeholder-image.webp" alt="" loading="lazy">';
+            $html .= '<img src="' . htmlspecialchars(nibblyAssetUrl('/assets/images/placeholder-image.webp')) . '" alt="" loading="lazy">';
             $html .= '</div>';
         }
         $html .= '<div class="news-card__body">';
@@ -2287,7 +2287,7 @@ function renderNewsTimeline($lang = 'en', array $options = []) {
             }
         }
         $title = htmlspecialchars((string)($post['title'] ?? ''));
-        $url = htmlspecialchars($basePath === '' ? nibblyNewsUrl($post, $lang) : $basePath . ltrim(nibblyNewsUrl($post, $lang), '/'));
+        $url = htmlspecialchars($basePath === '' ? nibblyRoutingPrefix() . nibblyNewsUrl($post, $lang) : $basePath . ltrim(nibblyNewsUrl($post, $lang), '/'));
         $date = (string)($post['date'] ?? '');
         try {
             $formattedDate = nibblyFormatNewsDate(new DateTime($date), $lang, true);
@@ -2476,7 +2476,7 @@ function getNextEvent() {
 /**
  * Format a date for display
  * @param string $date Date in Y-m-d format
- * @param string $lang Language ('de' or 'en')
+ * @param string $lang Page language
  * @return string Formatted date
  */
 function formatEventDate($date, $lang = 'de') {
@@ -2504,6 +2504,9 @@ function formatEventDate($date, $lang = 'de') {
         $year = date('Y', $timestamp);
 
         return ucfirst($dayName) . ", $day de $month de $year";
+    } elseif ($lang === 'pl') {
+        $days = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+        return $days[date('w', $timestamp)] . ', ' . formatEventDateShort($date, $lang);
     } else {
         return date('l, F j, Y', $timestamp);
     }
@@ -2529,6 +2532,8 @@ function formatEventDateShort($date, $lang = 'de') {
         $month = $months[(int)date('n', $timestamp)];
         $year = date('Y', $timestamp);
         return "$day de $month de $year";
+    } elseif ($lang === 'pl') {
+        return nibblyPolishDate((new DateTimeImmutable())->setTimestamp((int)$timestamp));
     } else {
         return date('F j, Y', $timestamp);
     }
@@ -2572,7 +2577,7 @@ function renderEvent($event, $lang = 'de', $showImage = true, $editable = false)
     // Banner image
     if ($showImage && (!empty($event['image']) || $editable)) {
         $html .= '<div class="event-card__image">';
-        $imgSrc = htmlspecialchars($event['image']);
+        $imgSrc = htmlspecialchars(nibblyAssetUrl((string)$event['image']));
         $imgAlt = htmlspecialchars($title);
         if ($editable) {
             $html .= '<img src="' . $imgSrc . '" alt="' . $imgAlt . '" data-editable-image data-page="events" data-field="' . $eventIdHtml . '.image">';
@@ -2636,13 +2641,11 @@ function renderEvent($event, $lang = 'de', $showImage = true, $editable = false)
     // Footer: admission + link
     $html .= '<div class="event-card__footer">';
     if (!empty($admission) || $editable) {
-        $admissionLabels = ['de' => 'Eintritt: ', 'en' => 'Admission: ', 'es' => 'Entrada: '];
-        $admissionLabel = $admissionLabels[$lang] ?? 'Admission: ';
+        $admissionLabel = nibblyPublicString('event_admission', $lang) . ': ';
         $html .= '<span class="event-card__admission">' . $admissionLabel . htmlspecialchars($admission) . '</span>';
     }
     if (!empty($url)) {
-        $linkLabels = ['de' => 'Zur Website', 'en' => 'Visit website', 'es' => 'Visitar web'];
-        $linkLabel = $linkLabels[$lang] ?? 'Visit website';
+        $linkLabel = nibblyPublicString('event_website', $lang);
         $html .= '<a href="' . htmlspecialchars(nibblySanitizeHref((string)$url)) . '" target="_blank" rel="noopener noreferrer" class="event-card__link">' . $linkLabel . ' &rarr;</a>';
     }
     $html .= '</div>';
@@ -2669,7 +2672,7 @@ function renderEventList($events, $lang = 'de', $showImages = true, $showAddButt
     $html = '';
 
     if (empty($events)) {
-        $noEventsTexts = ['de' => 'Derzeit keine Termine geplant.', 'en' => 'No events scheduled at this time.', 'es' => 'No hay eventos programados en este momento.'];
+        $noEventsTexts = ['de' => 'Derzeit keine Termine geplant.', 'en' => 'No events scheduled at this time.', 'es' => 'No hay eventos programados en este momento.', 'pl' => 'Obecnie nie ma zaplanowanych wydarzeń.'];
         $noEventsText = $noEventsTexts[$lang] ?? $noEventsTexts['en'];
         $html .= '<p class="no-events">' . $noEventsText . '</p>';
     } else {
@@ -2681,7 +2684,7 @@ function renderEventList($events, $lang = 'de', $showImages = true, $showAddButt
     }
 
     if ($isEditable && $showAddButton) {
-        $addLabels = ['de' => '+ Neues Event', 'en' => '+ New Event', 'es' => '+ Nuevo evento'];
+        $addLabels = ['de' => '+ Neues Event', 'en' => '+ New Event', 'es' => '+ Nuevo evento', 'pl' => '+ Nowe wydarzenie'];
         $addLabel = $addLabels[$lang] ?? $addLabels['en'];
         $html .= '<div class="event-add-wrapper">';
         $html .= '<button type="button" class="event-add-btn" onclick="InlineEditor.openEventEditor()">' . $addLabel . '</button>';

@@ -1,16 +1,16 @@
 {
     "menus": {
         "header": {
-            "label": { "en": "Header", "de": "Kopfzeile", "es": "Encabezado" },
+            "label": { "en": "Header", "de": "Kopfzeile", "es": "Encabezado", "pl": "Nagłówek" },
             "type": "standard",
             "weight": 0
         },
         "footer-pages": {
-            "label": { "en": "Pages", "de": "Seiten", "es": "Páginas" },
+            "label": { "en": "Pages", "de": "Seiten", "es": "Páginas", "pl": "Strony" },
             "weight": 10
         },
         "footer-legal": {
-            "label": { "en": "Info", "de": "Rechtliches", "es": "Info" },
+            "label": { "en": "Info", "de": "Rechtliches", "es": "Info", "pl": "Informacje prawne" },
             "weight": 20
         }
     }

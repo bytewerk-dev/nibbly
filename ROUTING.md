@@ -64,9 +64,18 @@ the site's explicit detail rules when merging updated core rewrite rules.
 - Merge `.htaccess` deliberately during upgrades and include hidden files in
   upload checks. Preserve customer security, redirects and news/event rules.
   Uploading only PHP files can leave obsolete production routing in place.
-- The bundled Apache substitutions use root-absolute paths. Do not claim
-  subdirectory hosting works based on a root installation test; verify rewrite
-  targets, cookies, assets and redirects under the actual deployment prefix.
+- Use installation-relative Apache rewrites for internal handlers and preserve
+  the request prefix in external redirects. The PHP router derives the prefix
+  from the installation directory below the document root. For aliases,
+  reverse proxies and custom error pages, check the host mapping separately.
+- When upgrading a site in a subdirectory, merge the root `.htaccess` changes
+  with the site's rules. In a customized footer, use `$basePath . 'admin/'`
+  for `NB_ADMIN_BASE_URL` and resolve the login link against `window.location.href`.
+  Preserve the site's own templates and content.
+- Verify rewrite targets, cookies, assets and redirects under the actual
+  deployment prefix. The routing suite covers both the root and a physical
+  subdirectory. Add `--browser` with Playwright and Chromium installed to
+  exercise the dashboard, preview, return link and logout in the browser.
 
 ## Hosting upload limits
 

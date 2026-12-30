@@ -96,23 +96,31 @@ function nibblySessionValidate(bool $refresh = false, bool $touch = true): bool 
 
 /** Return a site-relative login destination; reject browser URL ambiguities. */
 function nibblySessionRedirectUrl(string $url): string {
+    require_once __DIR__ . '/routing-helper.php';
+    $home = nibblyRoutingPrefix() . '/';
     $url = trim($url);
-    if ($url === '' || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) return '/';
+    if ($url === '' || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) return $home;
     $parts = parse_url($url);
-    if (!is_array($parts) || isset($parts['user']) || isset($parts['pass'])) return '/';
+    if (!is_array($parts) || isset($parts['user']) || isset($parts['pass'])) return $home;
     if (isset($parts['scheme']) || isset($parts['host'])) {
-        if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) return '/';
+        if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) return $home;
         $origin = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''));
         if (strtolower($parts['host'] ?? '') !== strtolower($origin['host'] ?? '')
             || (int)($parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80))
-                !== (int)($origin['port'] ?? (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 443 : 80))) return '/';
+                !== (int)($origin['port'] ?? (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 443 : 80))) return $home;
         $url = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '')
             . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
     }
     $path = rawurldecode((string)($parts['path'] ?? ''));
     if (str_starts_with($url, '//') || preg_match('/[\x00-\x20\x7f\\\\]/', $path)
-        || preg_match('#(^|/)\.\.?(/|$)#', $path)) return '/';
+        || preg_match('#(^|/)\.\.?(/|$)#', $path)) return $home;
     $path = '/' . ltrim($path, '/');
-    if ($path === '/admin' || str_starts_with($path, '/admin/') || $path === '/login' || $path === '/login/') return '/';
+    // Check login and dashboard aliases relative to this installation, too.
+    if ($home !== '/') {
+        $prefix = rawurldecode($home);
+        if (!str_starts_with($path, $prefix)) return $home;
+        $path = '/' . ltrim(substr($path, strlen($prefix)), '/');
+    }
+    if ($path === '/admin' || str_starts_with($path, '/admin/') || $path === '/login' || $path === '/login/') return $home;
     return str_starts_with($url, '/') || str_starts_with($url, '#') ? $url : '/' . $url;
 }

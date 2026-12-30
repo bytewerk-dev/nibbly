@@ -50,8 +50,8 @@ function nibblyAccessIsLoggedIn(): bool {
 }
 
 function nibblyAccessCurrentPath(): string {
-    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-    return '/' . ltrim((string)$path, '/');
+    require_once __DIR__ . '/routing-helper.php';
+    return '/' . ltrim(nibblyRoutingPath(), '/');
 }
 
 function nibblyAccessIsBackendOrAssetPath(string $path): bool {
